@@ -61,7 +61,7 @@ export const SceneSpecSchema = z
     // Any non-empty name; membership is deliberately not schema-enforced
     // (T4-Q3). T14 rejects unknown names when the scene graph loads, where the
     // graph exists to check them against.
-    anchors: z.array(z.string()).min(1),
+    anchors: z.array(z.string().min(1)).min(1),
     objects: z.array(SceneObjectSchema),
     lights: z.array(LightSpecSchema),
     manipulables: z.array(ManipulableSchema),
