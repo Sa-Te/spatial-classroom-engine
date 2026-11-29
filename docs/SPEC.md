@@ -71,7 +71,7 @@ V1 covers the session-to-lesson pipeline, deterministic playback, manipulable de
 
 | ID | Requirement | Provenance |
 |---|---|---|
-| FR-15 | `resolve(input: ResolveInput)` returns a `ResolveResult` carrying a `Timeline` with entries, duration and `approximateCueIds`. | [DERIVED: docs/TECHNICAL_DESIGN.md §10.1] |
+| FR-15 | `resolve(input: ResolveInput)` returns a `ResolveResult` carrying a `Timeline` with entries, `durationMs` and `approximateCueIds`. | [DERIVED: docs/TECHNICAL_DESIGN.md §10.1] |
 | FR-16 | Every cue is either word-anchored (`utteranceId`, `wordIndex`) or explicitly offset. | [DERIVED: docs/TECHNICAL_DESIGN.md §8.2] |
 | FR-17 | Missing word timings follow a documented fallback and mark the cue `approximate`. | [DERIVED: docs/TECHNICAL_DESIGN.md §10.2, §10.3] |
 | FR-18 | The resolver enforces deixis and ordering rules and rejects violations. | [DERIVED: docs/TECHNICAL_DESIGN.md §10.4; AGENTS.md §1.7.2] |
