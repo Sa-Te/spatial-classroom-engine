@@ -66,7 +66,11 @@ export function computeDrift(
   const cues: DriftCue[] = [];
 
   for (const entry of timeline.entries) {
-    const intendedMs = intendedMsByCueId[entry.cueId];
+    // Own property only: a cue id such as `toString` would otherwise read
+    // Object.prototype's member, look paired, and publish NaN as its drift.
+    const intendedMs = Object.hasOwn(intendedMsByCueId, entry.cueId)
+      ? intendedMsByCueId[entry.cueId]
+      : undefined;
     if (intendedMs === undefined) {
       problems.push({
         cueId: entry.cueId,

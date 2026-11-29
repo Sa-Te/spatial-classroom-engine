@@ -45,7 +45,6 @@ describe('computeDrift', () => {
       'e-late': 2_950,
     });
 
-    expect(result).toBeDefined();
     expect(result.ok).toBe(true);
     const report = reportOf(result);
     // A merged worst case would report 120 for exact too, hiding that every
@@ -106,6 +105,17 @@ describe('computeDrift', () => {
     expect(result.problems).toHaveLength(1);
     expect(result.problems[0]).toMatchObject({
       cueId: 'e2',
+      code: 'DRIFT_INTENDED_UNPAIRED',
+    });
+  });
+
+  it('rejects a cue id that only exists on Object.prototype', () => {
+    const result = computeDrift(timelineOf([entryOf('toString', 1_000)]), {});
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.problems[0]).toMatchObject({
+      cueId: 'toString',
       code: 'DRIFT_INTENDED_UNPAIRED',
     });
   });
