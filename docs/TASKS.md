@@ -10,7 +10,35 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-(nothing)
+### T14 — Scene package scaffolding, SceneGraph and anchor resolution
+
+- **Status:** ready
+- **Phase:** P1
+- **Files (only these):**
+  - `packages/scene/package.json`, `packages/scene/tsconfig.json`, `packages/scene/vitest.config.ts` — a node-environment package mirroring `packages/timeline`.
+  - `packages/scene/src/graph.ts` — new.
+  - `packages/scene/src/graph.test.ts` — new.
+  - `packages/scene/src/purity.test.ts` — new.
+  - `packages/scene/fixtures/scene-spec.ts` — one concrete `SceneSpec` fixture.
+  - `docs/TECHNICAL_DESIGN.md` §11.
+- **Contract:** `SceneSpec`, `SceneObject`, `Manipulable` and `SceneSpecSchema` come from `@sce/contracts`; `packages/scene` imports them and parses the fixture with the schema rather than restating a shape. `AGENTS.md` §1.7.3 and the ten OPEN-7 anchor names govern naming. ROADMAP `T4-units` ("Vec3 and `src/units.ts` move from T4 to T14") is **superseded by this task and needs a human ROADMAP amendment**, because no coordinates ship here.
+- **Decisions (architect, 2026-11-29):**
+  - `SceneGraph` is the anchor index only: `{ anchors: ReadonlyMap<string, AnchorRef> }`. §11's `objects` and `manip` maps are not built — no consumer exists until T15's validator and P3's renderer, and `AGENTS.md` §1.6 forbids scaffolding for later. §11 is corrected to the shipped shape.
+  - One local result type, mirroring `packages/timeline/src/result.ts` without importing it, because `packages/scene` does not depend on `packages/timeline`: `SceneResult<T> = ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<SceneProblem> }`, with `SceneProblem = { code: 'DUPLICATE_ANCHOR'; anchorName: string } | { code: 'ANCHOR_NOT_FOUND'; anchorName: string }`. One result type and one problem shape, both in `graph.ts`.
+  - `AnchorRef` is `{ name: string }` and nothing else: no `Vec3`, no position, no transform.
+- **Done when:**
+  1. `buildSceneGraph(spec: SceneSpec): SceneResult<{ graph: SceneGraph }>` indexes every name in `spec.anchors` and refuses a duplicate name with `DUPLICATE_ANCHOR` carrying that name. It never throws on authored data and never returns `undefined`.
+  2. `resolveAnchor(graph: SceneGraph, name: string): SceneResult<{ anchor: AnchorRef }>` returns `ok: true` with `{ name }` for a known name, and `ok: false` with `ANCHOR_NOT_FOUND` carrying the requested name otherwise. There is no default, no zero vector and no fallback entry.
+  3. The no-placeholder claim is proved by behaviour, not by a source grep: on an unknown name, `Object.keys(result).sort()` is exactly `['ok', 'problems']`, `'anchor' in result` is `false`, and the problem names the requested anchor. Say in the test comment that this technique was chosen over a grep.
+  4. `AnchorRef` has one field: a `// @ts-expect-error` on `anchor.position` (an unused directive fails `pnpm typecheck`) pins it, and no `Vec3` or transform type exists in the package.
+  5. `docs/TECHNICAL_DESIGN.md` §11 records that `SceneGraph` ships the anchor index only, that `AnchorRef` is name-only, that transforms arrive in P3 with the glTF asset — superseding the P1 note that put `Vec3` in T14 — and that the object and manipulable indexes arrive with their first consumer.
+  6. `purity.test.ts` scans `packages/scene/src/**/*.ts` excluding `*.test.ts` for `Date.now`, `performance.now`, `fetch`, `node:fs` and `Math.random`, asserts at least one file was scanned, and is demonstrated failing on a temporary violation in `graph.ts` (paste `src/graph.ts:<line> <pattern>`) before removal.
+  7. The package declares its own `test` and `typecheck` scripts, so root `pnpm test` runs it instead of skipping silently; `pnpm --filter @sce/scene exec vitest run` reports its tests.
+  8. The lockfile changes only by the `packages/scene` importer. No new external dependency beyond the workspace link and the dev tooling `packages/timeline` already uses.
+- **Out of scope:** validating cues against the graph (T15), checking anchors against the signed ten (T14 indexes what the spec declares), any physics helper, any `Vec3`, `units.ts` or transform value, any renderer, any change to `packages/contracts` or `packages/timeline`.
+- **Proving command:** `pnpm --filter @sce/scene exec vitest run src/graph.test.ts src/purity.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development
+- **Estimated:** about 170 changed lines
 
 ## Deferred housekeeping
 
