@@ -18,12 +18,15 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: deny
+    effect: ask
   - action: shell
     resource: "git status*"
     effect: allow
   - action: shell
     resource: "git diff*"
+    effect: allow
+  - action: shell
+    resource: "graphify*"
     effect: allow
   - action: webfetch
     resource: "*"
@@ -75,6 +78,10 @@ Delegate each review, delta review and retro review as its own standalone proces
 turn that has already returned. Evidence: fifteen denials, all on nested calls;
 standalone execution succeeded on the same configuration (`docs/GOTCHAS.md` §7.4).
 The delegation must not carry shell restrictions.
+
+## When a command prompts or is denied
+
+If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
 
 ## Hard limits
 - One task in flight.

@@ -45,6 +45,21 @@
       "effect": "ask"
     },
     {
+      "action": "shell",
+      "resource": "git push --force*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose down -v*",
+      "effect": "deny"
+    },
+    {
       "action": "webfetch",
       "resource": "*",
       "effect": "allow"

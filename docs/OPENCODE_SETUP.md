@@ -61,14 +61,71 @@ At the repository root.
   "default_agent": "architect",
   "instructions": ["AGENTS.md"],
   "permissions": [
-    { "action": "edit",   "resource": ".env",    "effect": "deny" },
-    { "action": "edit",   "resource": ".env.*",  "effect": "deny" },
-    { "action": "edit",   "resource": "AGENTS.md","effect": "deny" },
-    { "action": "shell",  "resource": "git push*", "effect": "ask" },
-    { "action": "shell",  "resource": "docker compose down -v*", "effect": "ask" },
-    { "action": "shell",  "resource": "rm -rf*", "effect": "ask" },
-    { "action": "webfetch", "resource": "*", "effect": "allow" },
-    { "action": "skill",  "resource": "*",       "effect": "allow" }
+    {
+      "action": "edit",
+      "resource": ".env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".env.local",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".env.*.local",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "AGENTS.md",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose down -v*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git push --force*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "docker compose down -v*",
+      "effect": "deny"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "allow"
+    }
   ]
 }
 ```
@@ -83,7 +140,17 @@ Why each entry exists:
 
 - The deny rules on .env and AGENTS.md prevent the two most expensive accidental edits.
 
-- The ask rules are the three commands that can destroy work or publish prematurely.
+- The ask rules are the commands that can destroy work or publish prematurely; the deny rules beneath them are the irreversible subset that is not approval-shaped.
+
+### 4.1  Permission model
+
+Three levels, and only three:
+
+- **deny** means never. The command cannot run, and no approval changes that.
+- **ask** means it prompts TJ in the UI, and he approves or refuses it per command.
+- **allow** means silent: the command runs without a prompt.
+
+On 2026-11-29, at TJ's instruction, the architect's and reviewer's `shell "*"` rules changed from `deny` to `ask`, so a command that used to vanish now becomes a decision he can see and answer. The tradeoff is written down rather than hidden: a prompt that is reflexively approved is weaker than a deny, so the irreversible operations — force-pushing, dropping a database volume — stay denied rather than askable.
 
 ## 5  The four agents
 
@@ -112,12 +179,15 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: deny
+    effect: ask
   - action: shell
     resource: "git status*"
     effect: allow
   - action: shell
     resource: "git diff*"
+    effect: allow
+  - action: shell
+    resource: "graphify*"
     effect: allow
   - action: webfetch
     resource: "*"
@@ -169,6 +239,10 @@ Delegate each review, delta review and retro review as its own standalone proces
 turn that has already returned. Evidence: fifteen denials, all on nested calls;
 standalone execution succeeded on the same configuration (`docs/GOTCHAS.md` §7.4).
 The delegation must not carry shell restrictions.
+
+## When a command prompts or is denied
+
+If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
 
 ## Hard limits
 - One task in flight.
@@ -332,7 +406,7 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
-    effect: deny
+    effect: ask
   - action: shell
     resource: "git diff*"
     effect: allow
@@ -385,6 +459,8 @@ unrun check as passed, and never mark a task FAIL solely because you could not
 execute it — that is a process failure to escalate, not a code finding.
 
 Precedence: a shell denial produces the `PARTIAL VERIFICATION` headline and is escalated to the human. A delta you could not run is different — record it as a blocking FINDING, never fold it into the headline.
+
+A prompt is not a denial: if a command prompts, say so and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
 
 Run the tests yourself. Do not take the coder's word for it.
 The proving command in every task uses the `pnpm --filter` form and ends with `pnpm format:check`, so a reviewer that cannot run both is verifying a subset while claiming the whole.
