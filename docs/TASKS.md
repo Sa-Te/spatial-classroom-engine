@@ -10,39 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-### T13 — Drift report
-
-- **Status:** ready
-- **Phase:** P1
-- **Files (only these):**
-  - `packages/timeline/src/result.ts` — add the generic `Result<T>` and the code `DRIFT_INTENDED_UNPAIRED`.
-  - `packages/timeline/src/drift.ts` — new.
-  - `packages/timeline/src/drift.test.ts` — new.
-  - `docs/TECHNICAL_DESIGN.md` §10.2 and §10.3.
-  - `docs/SPEC.md` FR-15 — `duration` → `durationMs`. Carried here because the docs PR that would have carried it was skipped on 2026-11-29: the rest of that PR was already on `main`.
-  - `docs/GOTCHAS.md` §7.4 — re-snapshot the reviewer-denial counter at this docs commit.
-- **Contract:** `Timeline` and `TimelineEntry` are `docs/TECHNICAL_DESIGN.md` §10.1–§10.2 — the report reads `{ entries, durationMs, approximateCueIds }`. `ResolutionProblem` and `ProblemCode` live in `packages/timeline/src/result.ts`; the problem shape is reused, never duplicated. OPEN-2 (the drift ceiling) is unanswered: `docs/SPEC.md` §8, deferred to P3.
-- **Decisions (architect, 2026-11-29, both approved by the human):**
-  - `Result<T> = ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<ResolutionProblem> }`, with `ResolveResult = Result<{ timeline: Timeline }>`. That is structurally identical to today's `ResolveResult`, so `resolve`, `checkOrdering` and every existing test are untouched. `DriftResult = Result<{ report: DriftReport }>` is declared in `drift.ts`, so `result.ts` need not import the report type and no cycle exists.
-  - There is no all-cues drift figure. `DriftReport` carries the exact summary, the approximate summary and the per-cue list. A top-level merged `worstCaseDriftMs` is forbidden by the "never merged into one number" rule.
-- **Done when:**
-  1. `computeDrift(timeline: Timeline, intendedMsByCueId: Record<string, number>): DriftResult` in `drift.ts` returns the shared `Result` from `result.ts`. It does not throw and does not return `undefined`.
-  2. `DriftReport = { exact: DriftSummary; approximate: DriftSummary; cues: ReadonlyArray<DriftCue> }`, with `DriftSummary = { worstCaseDriftMs: number; cueCount: number }` and `DriftCue = { cueId: string; atMs: number; intendedMs: number; driftMs: number; approximate: boolean }`. Drift for one cue is `Math.abs(atMs - intendedMs)`; a summary's `worstCaseDriftMs` is the maximum over its own cues and `0` when its `cueCount` is `0`.
-  3. Exact and approximate are split by membership in `timeline.approximateCueIds` (one `Set`), never by a re-derived flag, and the two summaries are never collapsed into one number.
-  4. When `approximateCueIds` is empty, the approximate summary is present with `{ worstCaseDriftMs: 0, cueCount: 0 }`, not omitted. A test asserts that object, not merely that some field is falsy.
-  5. An intended cue id with no timeline entry, and a timeline entry with no intended value, are both rejected with `ok: false`, code `DRIFT_INTENDED_UNPAIRED`, the offending `cueId` in the problem, and no `report`. One test per direction. `DRIFT_INTENDED_UNPAIRED` joins `ProblemCode`, so §10.2's "closed at nine" becomes ten and names the drift report's own code.
-  6. There is no threshold, ceiling, budget, gate or failure path: no such field, no comparison against a constant. A test asserts the report type carries no threshold field (`// @ts-expect-error` on `report.threshold`; an unused directive fails `pnpm typecheck`) and that the runtime keys are exactly `approximate`, `cues`, `exact`.
-  7. `cues` preserves the resolved timeline's entry order. `drift.ts` does not sort and does not import `sortTimeline` — a second sort is a review failure.
-  8. `docs/TECHNICAL_DESIGN.md` §10.3 records that this is measurement only, that nothing is compared against a ceiling, and that the ceiling arrives with OPEN-2. The standing sentence "A named budget (to be fixed at the first golden test) is enforced in CI. Exceeding it fails the build." is replaced, and the formula block's `worstCaseDrift = max over all cues` becomes a per-summary maximum.
-  9. `docs/SPEC.md` FR-15 says `durationMs` and `approximateCueIds`.
-  10. TDD red is assertion-level, not module-not-found: paste a failing run whose failures name wrong values — the empty-approximate summary, the split, and both unpaired codes. Green: the proving command passes.
-  11. The purity guard already covers `drift.ts` because it scans `src/**/*.ts`. Prove it by a temporary impure line in `drift.ts` producing `src/drift.ts:<line> <pattern>` in the purity output, then removing it; paste both runs. Do not add a second purity test and do not edit `purity.test.ts`.
-  12. The lockfile does not change. No new dependency.
-  13. `docs/GOTCHAS.md` §7.4's counter reads **seventy-one** — sixty-seven through the T12 delta review plus four denials on the T4 retro review of 2026-11-29 — and names where those four came from. The section's heading bytes are untouched.
-- **Out of scope:** any ceiling or failing gate (OPEN-2), any ordering rule, validation, executor or `checkOrdering` wiring, any change to `resolve` or `checkOrdering` behaviour, a second `Result` type, a second problem shape, a second sorter, any scene, player or server work, any new dependency.
-- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/drift.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** test-driven-development
-- **Estimated:** about 110 changed lines
+(nothing)
 
 ## Deferred housekeeping
 
@@ -140,3 +108,15 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - Deviation from the file list: `TECHNICAL_DESIGN` §10.2 and the `resolve.ts` comment were corrected because the widened `ProblemCode` made "closed at four" and "scene-aware T12/T15" false; the cross-utterance test was added on review. No Done-when deviation.
   - Judge observations not taken: cross-rule dedup by `code:cueId` is undocumented (low-risk); a degenerate anchor with no letters passes `POINT_AFTER_WORD` vacuously, which §10.4 states.
   - The GOTCHAS §7.4 counter is a snapshot (51) and is not re-stamped for this review, per its own clause.
+- T13 — Drift report — `feat(timeline): add the drift report` (branch `feat/timeline-drift`, `2b9293b` … `dfb20f8`, six commits; the judged HEAD is `dfb20f8`). Proving command: `pnpm --filter @sce/timeline exec vitest run src/drift.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder** — 8 drift tests, 65 in the package, typecheck, `format:check`, `pnpm test`, `pnpm build` and `pnpm verify` green. **Standalone reviewer: PARTIAL VERIFICATION, not a verdict** — it executed the proving command (7 tests at that HEAD) and was denied every `git log` form and `graphify` (10 denials in that invocation). **Judge: PASS** on the accumulated `origin/main...HEAD` diff, after a first pass spent its eight steps reading and answering the five questions without emitting a verdict; a follow-up wrote the verdict from that analysis.
+  - Red was assertion-level: 6 of 7 failed on values (`expected { worstCaseDriftMs: 0, cueCount: 0 } to deeply equal { worstCaseDriftMs: 50, cueCount: 2 }`), one passed; no module-not-found. Green 7/7, then 8/8 after the prototype fix.
+  - Reviewer finding taken (blocking): `docs/SPEC.md:78` FR-19 promised a build-failing budget while §10.3 now says there is no failure path. Resolved in `dfb20f8` by making §10.3 state that FR-19's gate is the P3 obligation, not T13's — rewording SPEC would change V1 scope and needs a human decision.
+  - Reviewer finding taken (medium): `drift.ts:69` read an inherited `Object.prototype` member, so a cue id of `toString` looked paired and published `driftMs: NaN`. Fixed in `c3ad574` with `Object.hasOwn` and a `'toString'` test that reds on `result.ok` before the fix.
+  - Reviewer findings not taken: a `NaN`/`Infinity` intended value still propagates into `driftMs`; the task's out-of-scope list forbids input validation, and such a value is a fixture defect. `docs/adr/0003-pure-timeline-resolver.md`'s "measurable against a fixed budget" sentence predates T13 and is carried as doc debt rather than rewriting an accepted ADR.
+  - Evidence for the five claims: no merged figure (`drift.ts:40-41`; `drift.test.ts:126` pins `Object.keys(report)` to `['approximate', 'cues', 'exact']`); the empty approximate is asserted as `{ worstCaseDriftMs: 0, cueCount: 0 }` (`drift.test.ts:59`); no threshold (`report.threshold` is a consumed `@ts-expect-error`, `drift.test.ts:127`); both unpaired directions name the cue (`'ghost'`, `'e2'`, `'toString'`); one `Result` (`result.ts:50-54`) and no `sortTimeline` import (`drift.test.ts:82`).
+  - `ProblemCode` is "closed at ten" in §10.2; `fe78e54` corrected a false claim that `checkOrdering` declares its own payload (`ordering.ts:49` returns `ResolveResult`).
+  - Purity: `drift.ts` carries only `import type`, no clock, I/O or randomness. The item-11 probe ran — `src/drift.ts:64 Date.now` appeared in the purity output, then green after removal; `purity.test.ts` untouched.
+  - Deviations from the dictated file list: `result.ts` (the shared `Result<T>` needs it), §10.2 (the tenth code makes "closed at nine" false), `docs/GOTCHAS.md` §7.4 (the counter is defined as a snapshot at the last docs commit, and the T4 retro moved it 67 → 71), and `docs/SPEC.md` FR-15 (rode here because PR A was skipped). The branch is six commits because each review fix is its own logical change.
+  - Judge observations not taken: two unpaired problems in one refusal are untested though the loops accumulate them; the `TimelineEntry.approximate` vs `approximateCueIds` disagreement path is untested; the success arm's keys are not pinned, so a leaked `problems: []` would pass.
+  - The reviewer's ten denials moved the §7.4 counter from 71 to 81; per its own clause the number is a snapshot and is not re-stamped for this review.
+  - Merge SHA: recorded in the next docs delta, because this entry is written before the merge.
