@@ -67,6 +67,22 @@ describe('SceneSpecSchema', () => {
     expect(issuePaths(SceneSpecSchema, spec)).toContain('anchors');
   });
 
+  it('rejects an empty anchor name, because an anchor nothing can address is not a name', () => {
+    // Membership stays unenforced (T4-Q3), but a name of zero characters cannot
+    // be addressed by a cue at all, so it is not a name the schema can carry.
+    const spec = { ...sceneSpecExample, anchors: [''] };
+
+    expect(SceneSpecSchema.safeParse(spec).success).toBe(false);
+    expect(issuePaths(SceneSpecSchema, spec)).toContain('anchors.0');
+  });
+
+  it('rejects an empty sceneId, because the scene is addressed by id', () => {
+    const spec = { ...sceneSpecExample, sceneId: '' };
+
+    expect(SceneSpecSchema.safeParse(spec).success).toBe(false);
+    expect(issuePaths(SceneSpecSchema, spec)).toContain('sceneId');
+  });
+
   it('accepts an anchor name outside the signed ten, because membership is not schema-enforced', () => {
     // Deliberately not a member of the OPEN-7 set: the schema accepts any name,
     // and T14 rejects unknown names when the scene graph loads, where the graph
@@ -148,9 +164,30 @@ describe('ManipulableSchema', () => {
     expect(ManipulableSchema.safeParse(manipulable).success).toBe(false);
     expect(issuePaths(ManipulableSchema, manipulable)).toContain('unit');
   });
+
+  it('rejects an unknown key on a manipulable, because the schema is strict', () => {
+    const manipulable = { ...manipulableExample, stepDeg: 1 };
+
+    expect(ManipulableSchema.safeParse(manipulable).success).toBe(false);
+    expect(unrecognizedKeys(ManipulableSchema, manipulable)).toContain('stepDeg');
+  });
+
+  it('rejects an affordance outside the closed three', () => {
+    const manipulable = { ...manipulableExample, affordance: 'pinch' };
+
+    expect(ManipulableSchema.safeParse(manipulable).success).toBe(false);
+    expect(issuePaths(ManipulableSchema, manipulable)).toContain('affordance');
+  });
 });
 
 describe('SceneObjectSchema', () => {
+  it('rejects an empty id, because a cue addresses an object by id', () => {
+    const object = { ...sceneObjectExample, id: '' };
+
+    expect(SceneObjectSchema.safeParse(object).success).toBe(false);
+    expect(issuePaths(SceneObjectSchema, object)).toContain('id');
+  });
+
   it('rejects a kind outside the closed four', () => {
     const object = { ...sceneObjectExample, kind: 'torus' };
 
@@ -181,5 +218,14 @@ describe('LightSpecSchema', () => {
 
     expect(LightSpecSchema.safeParse(light).success).toBe(false);
     expect(issuePaths(LightSpecSchema, light)).toContain('kind');
+  });
+
+  it('rejects an unknown key on a light, because the schema is strict', () => {
+    // T7's light.keyFromSun is the single authoring site for intensity; a
+    // light-level intensity field is a guess the contract must not absorb.
+    const light = { ...lightExample, intensity: 1 };
+
+    expect(LightSpecSchema.safeParse(light).success).toBe(false);
+    expect(unrecognizedKeys(LightSpecSchema, light)).toContain('intensity');
   });
 });
