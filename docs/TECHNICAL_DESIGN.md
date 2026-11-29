@@ -495,12 +495,24 @@ expect(world.teacher.pointTarget).toBe('earth.patch');
 ## 11  Scene graph and anchors
 
 ```ts
+export interface AnchorRef {
+  name: string;                       // the anchor's contract name; no transform
+}
+
 export interface SceneGraph {
-  anchors: Map<string, Anchor>;       // name → transform provider
-  objects: Map<string, SceneObject>;
-  manip: Map<string, Manipulable>;
+  anchors: ReadonlyMap<string, AnchorRef>;   // names indexed from the spec
 }
 ```
+
+`SceneGraph` ships the anchor index only (T14). `AnchorRef` carries the name and
+no transform: transforms arrive in P3 with the glTF asset, which supersedes the
+P1 note that put `Vec3` in T14 — no coordinate, `units.ts` or transform value
+exists in `packages/scene`. The object and manipulable indexes arrive with their
+first consumer (T15's validator, P3's renderer), because a map nothing reads is
+scaffolding. `buildSceneGraph` indexes the names a spec declares and refuses a
+repeated name with `DUPLICATE_ANCHOR`; `resolveAnchor` returns a typed refusal
+naming the name asked for (`ANCHOR_NOT_FOUND`), never a default position, a zero
+vector or `undefined`.
 
 **Anchor naming is a contract with the art pipeline.** Renaming one is a breaking change requiring an ADR.
 
