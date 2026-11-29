@@ -13,18 +13,34 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 ### T13 — Drift report
 
 - **Status:** ready
-- **Files:** `packages/timeline/src/drift.ts`, `packages/timeline/src/drift.test.ts`, `docs/TECHNICAL_DESIGN.md` §10.3.
+- **Phase:** P1
+- **Files (only these):**
+  - `packages/timeline/src/result.ts` — add the generic `Result<T>` and the code `DRIFT_INTENDED_UNPAIRED`.
+  - `packages/timeline/src/drift.ts` — new.
+  - `packages/timeline/src/drift.test.ts` — new.
+  - `docs/TECHNICAL_DESIGN.md` §10.2 and §10.3.
+  - `docs/SPEC.md` FR-15 — `duration` → `durationMs`. Carried here because the docs PR that would have carried it was skipped on 2026-11-29: the rest of that PR was already on `main`.
+- **Contract:** `Timeline` and `TimelineEntry` are `docs/TECHNICAL_DESIGN.md` §10.1–§10.2 — the report reads `{ entries, durationMs, approximateCueIds }`. `ResolutionProblem` and `ProblemCode` live in `packages/timeline/src/result.ts`; the problem shape is reused, never duplicated. OPEN-2 (the drift ceiling) is unanswered: `docs/SPEC.md` §8, deferred to P3.
+- **Decisions (architect, 2026-11-29, both approved by the human):**
+  - `Result<T> = ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<ResolutionProblem> }`, with `ResolveResult = Result<{ timeline: Timeline }>`. That is structurally identical to today's `ResolveResult`, so `resolve`, `checkOrdering` and every existing test are untouched. `DriftResult = Result<{ report: DriftReport }>` is declared in `drift.ts`, so `result.ts` need not import the report type and no cycle exists.
+  - There is no all-cues drift figure. `DriftReport` carries the exact summary, the approximate summary and the per-cue list. A top-level merged `worstCaseDriftMs` is forbidden by the "never merged into one number" rule.
 - **Done when:**
-  - A drift report is computed from a fixture carrying an `intendedMs` per cue, and reports `worstCaseDrift` as the maximum absolute difference between each entry's resolved `atMs` and its `intendedMs`.
-  - Approximate cues are reported separately, taken from `Timeline.approximateCueIds`, with their own worst-case figure alongside the exact cues' figure rather than merged into one number.
-  - There is no threshold, no comparison to a ceiling, and no failure path. OPEN-2 is unanswered, so the report measures and reports only. A test asserts the report contains no threshold field.
-  - A fixture with zero approximate cues reports an empty approximate section rather than omitting the field.
-  - §10.3 records that this report is measurement only and that the ceiling arrives with OPEN-2.
-  - No ordering, no validation, no executor, and no wiring of `checkOrdering`.
-- **Out of scope:** any ceiling, failing gate, ordering rule, scene or executor work. The ceiling waits for OPEN-2.
+  1. `computeDrift(timeline: Timeline, intendedMsByCueId: Record<string, number>): DriftResult` in `drift.ts` returns the shared `Result` from `result.ts`. It does not throw and does not return `undefined`.
+  2. `DriftReport = { exact: DriftSummary; approximate: DriftSummary; cues: ReadonlyArray<DriftCue> }`, with `DriftSummary = { worstCaseDriftMs: number; cueCount: number }` and `DriftCue = { cueId: string; atMs: number; intendedMs: number; driftMs: number; approximate: boolean }`. Drift for one cue is `Math.abs(atMs - intendedMs)`; a summary's `worstCaseDriftMs` is the maximum over its own cues and `0` when its `cueCount` is `0`.
+  3. Exact and approximate are split by membership in `timeline.approximateCueIds` (one `Set`), never by a re-derived flag, and the two summaries are never collapsed into one number.
+  4. When `approximateCueIds` is empty, the approximate summary is present with `{ worstCaseDriftMs: 0, cueCount: 0 }`, not omitted. A test asserts that object, not merely that some field is falsy.
+  5. An intended cue id with no timeline entry, and a timeline entry with no intended value, are both rejected with `ok: false`, code `DRIFT_INTENDED_UNPAIRED`, the offending `cueId` in the problem, and no `report`. One test per direction. `DRIFT_INTENDED_UNPAIRED` joins `ProblemCode`, so §10.2's "closed at nine" becomes ten and names the drift report's own code.
+  6. There is no threshold, ceiling, budget, gate or failure path: no such field, no comparison against a constant. A test asserts the report type carries no threshold field (`// @ts-expect-error` on `report.threshold`; an unused directive fails `pnpm typecheck`) and that the runtime keys are exactly `approximate`, `cues`, `exact`.
+  7. `cues` preserves the resolved timeline's entry order. `drift.ts` does not sort and does not import `sortTimeline` — a second sort is a review failure.
+  8. `docs/TECHNICAL_DESIGN.md` §10.3 records that this is measurement only, that nothing is compared against a ceiling, and that the ceiling arrives with OPEN-2. The standing sentence "A named budget (to be fixed at the first golden test) is enforced in CI. Exceeding it fails the build." is replaced, and the formula block's `worstCaseDrift = max over all cues` becomes a per-summary maximum.
+  9. `docs/SPEC.md` FR-15 says `durationMs` and `approximateCueIds`.
+  10. TDD red is assertion-level, not module-not-found: paste a failing run whose failures name wrong values — the empty-approximate summary, the split, and both unpaired codes. Green: the proving command passes.
+  11. The purity guard already covers `drift.ts` because it scans `src/**/*.ts`. Prove it by a temporary impure line in `drift.ts` producing `src/drift.ts:<line> <pattern>` in the purity output, then removing it; paste both runs. Do not add a second purity test and do not edit `purity.test.ts`.
+  12. The lockfile does not change. No new dependency.
+- **Out of scope:** any ceiling or failing gate (OPEN-2), any ordering rule, validation, executor or `checkOrdering` wiring, any change to `resolve` or `checkOrdering` behaviour, a second `Result` type, a second problem shape, a second sorter, any scene, player or server work, any new dependency.
 - **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/drift.test.ts && pnpm typecheck && pnpm format:check`
 - **Skill:** test-driven-development
-- **Estimated:** about 100 changed lines
+- **Estimated:** about 110 changed lines
 
 ## Deferred housekeeping
 
