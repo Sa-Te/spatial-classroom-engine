@@ -10,35 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-### T14 — Scene package scaffolding, SceneGraph and anchor resolution
-
-- **Status:** ready
-- **Phase:** P1
-- **Files (only these):**
-  - `packages/scene/package.json`, `packages/scene/tsconfig.json`, `packages/scene/vitest.config.ts` — a node-environment package mirroring `packages/timeline`.
-  - `packages/scene/src/graph.ts` — new.
-  - `packages/scene/src/graph.test.ts` — new.
-  - `packages/scene/src/purity.test.ts` — new.
-  - `packages/scene/fixtures/scene-spec.ts` — one concrete `SceneSpec` fixture.
-  - `docs/TECHNICAL_DESIGN.md` §11.
-- **Contract:** `SceneSpec`, `SceneObject`, `Manipulable` and `SceneSpecSchema` come from `@sce/contracts`; `packages/scene` imports them and parses the fixture with the schema rather than restating a shape. `AGENTS.md` §1.7.3 and the ten OPEN-7 anchor names govern naming. ROADMAP `T4-units` ("Vec3 and `src/units.ts` move from T4 to T14") is **superseded by this task and needs a human ROADMAP amendment**, because no coordinates ship here.
-- **Decisions (architect, 2026-11-29):**
-  - `SceneGraph` is the anchor index only: `{ anchors: ReadonlyMap<string, AnchorRef> }`. §11's `objects` and `manip` maps are not built — no consumer exists until T15's validator and P3's renderer, and `AGENTS.md` §1.6 forbids scaffolding for later. §11 is corrected to the shipped shape.
-  - One local result type, mirroring `packages/timeline/src/result.ts` without importing it, because `packages/scene` does not depend on `packages/timeline`: `SceneResult<T> = ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<SceneProblem> }`, with `SceneProblem = { code: 'DUPLICATE_ANCHOR'; anchorName: string } | { code: 'ANCHOR_NOT_FOUND'; anchorName: string }`. One result type and one problem shape, both in `graph.ts`.
-  - `AnchorRef` is `{ name: string }` and nothing else: no `Vec3`, no position, no transform.
-- **Done when:**
-  1. `buildSceneGraph(spec: SceneSpec): SceneResult<{ graph: SceneGraph }>` indexes every name in `spec.anchors` and refuses a duplicate name with `DUPLICATE_ANCHOR` carrying that name. It never throws on authored data and never returns `undefined`.
-  2. `resolveAnchor(graph: SceneGraph, name: string): SceneResult<{ anchor: AnchorRef }>` returns `ok: true` with `{ name }` for a known name, and `ok: false` with `ANCHOR_NOT_FOUND` carrying the requested name otherwise. There is no default, no zero vector and no fallback entry.
-  3. The no-placeholder claim is proved by behaviour, not by a source grep: on an unknown name, `Object.keys(result).sort()` is exactly `['ok', 'problems']`, `'anchor' in result` is `false`, and the problem names the requested anchor. Say in the test comment that this technique was chosen over a grep.
-  4. `AnchorRef` has one field: a `// @ts-expect-error` on `anchor.position` (an unused directive fails `pnpm typecheck`) pins it, and no `Vec3` or transform type exists in the package.
-  5. `docs/TECHNICAL_DESIGN.md` §11 records that `SceneGraph` ships the anchor index only, that `AnchorRef` is name-only, that transforms arrive in P3 with the glTF asset — superseding the P1 note that put `Vec3` in T14 — and that the object and manipulable indexes arrive with their first consumer.
-  6. `purity.test.ts` scans `packages/scene/src/**/*.ts` excluding `*.test.ts` for `Date.now`, `performance.now`, `fetch`, `node:fs` and `Math.random`, asserts at least one file was scanned, and is demonstrated failing on a temporary violation in `graph.ts` (paste `src/graph.ts:<line> <pattern>`) before removal.
-  7. The package declares its own `test` and `typecheck` scripts, so root `pnpm test` runs it instead of skipping silently; `pnpm --filter @sce/scene exec vitest run` reports its tests.
-  8. The lockfile changes only by the `packages/scene` importer. No new external dependency beyond the workspace link and the dev tooling `packages/timeline` already uses.
-- **Out of scope:** validating cues against the graph (T15), checking anchors against the signed ten (T14 indexes what the spec declares), any physics helper, any `Vec3`, `units.ts` or transform value, any renderer, any change to `packages/contracts` or `packages/timeline`.
-- **Proving command:** `pnpm --filter @sce/scene exec vitest run src/graph.test.ts src/purity.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** test-driven-development
-- **Estimated:** about 170 changed lines
+(nothing)
 
 ## Deferred housekeeping
 
@@ -147,4 +119,15 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - Deviations from the dictated file list: `result.ts` (the shared `Result<T>` needs it), §10.2 (the tenth code makes "closed at nine" false), `docs/GOTCHAS.md` §7.4 (the counter is defined as a snapshot at the last docs commit, and the T4 retro moved it 67 → 71), and `docs/SPEC.md` FR-15 (rode here because PR A was skipped). The branch is six commits because each review fix is its own logical change.
   - Judge observations not taken: two unpaired problems in one refusal are untested though the loops accumulate them; the `TimelineEntry.approximate` vs `approximateCueIds` disagreement path is untested; the success arm's keys are not pinned, so a leaked `problems: []` would pass.
   - The reviewer's ten denials moved the §7.4 counter from 71 to 81; per its own clause the number is a snapshot and is not re-stamped for this review.
-  - Merge SHA: recorded in the next docs delta, because this entry is written before the merge.
+  - Merge SHA: `e1fe98f` (PR #28), CI green on the merge commit.
+- T14 — Scene package scaffolding, SceneGraph and anchor resolution — `feat(scene): add the scene graph and anchor resolution` (branch `feat/scene-graph`, `3a89d7c` the task record and `0f7db90` the package; judged HEAD `0f7db90`). Proving command: `pnpm --filter @sce/scene exec vitest run src/graph.test.ts src/purity.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder** — 9 scene tests, 65 timeline, 131 contracts, 6 server; typecheck, `format:check`, `pnpm build` and `pnpm verify` exit 0. **Standalone reviewer: executed, no verdict** — it ran the proving command (9 tests, typecheck, format) and root `pnpm test`, then exhausted its step budget; recorded as an execution, not a review. Its `git log`, `git show`, `cat` and `command -v` calls were auto-rejected because a non-interactive run cannot answer an `ask` (GOTCHAS §7.4 records the correction). **Judge: PASS** on the accumulated `origin/main...HEAD` diff with two informational observations.
+  - Red was assertion-level: 4 failed / 5 passed, e.g. `expected true to be false` on the duplicate refusal and `expected { ok: false, problems: [...] } to deeply equal { ok: true, ... }` on a known anchor; no module-not-found. Green 9/9.
+  - The no-placeholder claim is proved by behaviour, not a grep: on an unknown name, `Object.keys(result).sort()` is `['ok','problems']`, `'anchor' in result` is `false`, and the problem carries `anchorName` (`graph.test.ts:74-76`). `AnchorRef` is pinned to `['name']` by `Object.keys` and a consumed `@ts-expect-error` on `anchor.position` (`graph.test.ts:87-91`).
+  - Duplicates: one `DUPLICATE_ANCHOR` per duplicated name, in first-occurrence order — `['earth','sun','sun','sun','earth']` yields `earth` then `sun` (`graph.test.ts:43-46`), which a first-sighting walk would not produce.
+  - Purity: `src/graph.ts:92 Date.now` appeared in the purity output, then green after removal; one purity test, and `purity.test.ts` scans `src/**/*.ts` minus `*.test.ts` while asserting a non-empty scan.
+  - graphify `update .` rebuilt: 1622 nodes, 2073 edges, 117 communities; `AnchorRef`, `SceneGraph`, `SceneProblem`, `SceneResult`, `buildSceneGraph()` and `resolveAnchor()` are indexed, with `graph.test.ts --imports--> buildSceneGraph()`.
+  - Deviations from the dictated text, all disclosed: `buildSceneGraph` returns a typed `SceneResult` rather than throwing on duplicates, which is the resolver's pattern; `SceneGraph` ships the anchor index only, and §11's `objects`/`manip` maps are corrected away because no consumer exists until T15/P3; the branch is two commits so task state is not written inside a code commit.
+  - Post-judge corrections in the same branch: the fixture comment said "the signed ten" while listing seven, and GOTCHAS §7.4 claimed the ask rules stop the denial counter — a non-interactive `opencode run` auto-rejects an `ask`, so the counter still grows. Both were corrected before merge.
+  - Judge observation not taken: `node:fs` is a substring match that would also flag `node:fs/promises`; it mirrors `packages/timeline`'s guard, and diverging one package's detector would be the worse inconsistency.
+  - Debt carried: ROADMAP `T4-units` still says `Vec3` and `src/units.ts` move to T14; no coordinates shipped, so the row needs a human amendment because ROADMAP changes need sign-off. The lockfile changed only by the `packages/scene` importer.
+  - Merge SHA: recorded in the next docs delta.
