@@ -42,9 +42,10 @@ export interface ResolutionProblem {
  *
  * `T` is intersected with `{ ok: true }` rather than nested under a field, so
  * `ResolveResult` stays structurally what it has always been and no caller or
- * test changes. A pass declares its payload in its own module (`checkOrdering`
- * in §10.4, the drift report in §10.3), which keeps this file free of imports
- * that would point outward.
+ * test changes. A pass that returns something other than a timeline declares
+ * its payload in its own module (`DriftResult` in `drift.ts`); `checkOrdering`
+ * keeps `ResolveResult`, because it returns the timeline it was given. This
+ * file imports nothing outward.
  */
 export type Result<T> =
   ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<ResolutionProblem> };
