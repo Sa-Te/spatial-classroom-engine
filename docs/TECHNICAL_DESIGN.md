@@ -426,6 +426,8 @@ The spectre of an unmarked approximate cue is closed at the type level (T11): tw
 
 T13 measures how far each resolved cue sits from the instant it was meant to have. **It measures and nothing more:** no comparison against a budget, no verdict, no failure path. The drift ceiling is OPEN-2, unanswered and deferred to P3 (`docs/SPEC.md` §8), so nothing here can compare against a number nobody has chosen; when OPEN-2 is answered, the ceiling is applied to these numbers, not baked into them.
 
+`docs/SPEC.md` FR-19's build-failing gate is the P3 obligation, not this report's: OPEN-2 supplies the budget, and the gate is applied to these figures then, so a non-zero `worstCaseDriftMs` is a measurement until it is answered.
+
 Every resolved cue is compared against its intended position:
 
 ```text
