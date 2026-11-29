@@ -20,7 +20,11 @@ export type ProblemCode =
   | 'POINT_WITHOUT_LOOKAT'
   | 'POINT_AFTER_WORD'
   | 'SETPARAM_OVERLAP'
-  | 'NON_CAMERA_IN_SILENCE';
+  | 'NON_CAMERA_IN_SILENCE'
+  // T13's own code: a drift report needs both sides of every cue, so a timeline
+  // entry without an intended time, or an intended time without an entry, is a
+  // named refusal rather than a silently skipped row.
+  | 'DRIFT_INTENDED_UNPAIRED';
 
 /** One refused cue, named. Authoring data is untrusted, so a problem is data, not a throw. */
 export interface ResolutionProblem {
@@ -32,9 +36,19 @@ export interface ResolutionProblem {
 }
 
 /**
- * The resolver's single return shape: a timeline, or every problem found. Never
- * a throw and never undefined — "something went wrong" is not a state a caller
- * can act on.
+ * The one return shape for a pure pass over a timeline: the pass's own payload on
+ * success, or every problem found. Never a throw and never undefined — "something
+ * went wrong" is not a state a caller can act on.
+ *
+ * `T` is intersected with `{ ok: true }` rather than nested under a field, so
+ * `ResolveResult` stays structurally what it has always been and no caller or
+ * test changes. A pass that returns something other than a timeline declares
+ * its payload in its own module (`DriftResult` in `drift.ts`); `checkOrdering`
+ * keeps `ResolveResult`, because it returns the timeline it was given. This
+ * file imports nothing outward.
  */
-export type ResolveResult =
-  { ok: true; timeline: Timeline } | { ok: false; problems: ReadonlyArray<ResolutionProblem> };
+export type Result<T> =
+  ({ ok: true } & T) | { ok: false; problems: ReadonlyArray<ResolutionProblem> };
+
+/** The resolver's result: a timeline, or every problem found. */
+export type ResolveResult = Result<{ timeline: Timeline }>;
