@@ -13,7 +13,7 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
-    effect: deny
+    effect: ask
   - action: shell
     resource: "git diff*"
     effect: allow
@@ -66,6 +66,8 @@ unrun check as passed, and never mark a task FAIL solely because you could not
 execute it — that is a process failure to escalate, not a code finding.
 
 Precedence: a shell denial produces the `PARTIAL VERIFICATION` headline and is escalated to the human. A delta you could not run is different — record it as a blocking FINDING, never fold it into the headline.
+
+A prompt is not a denial: if a command prompts, say so and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
 
 Run the tests yourself. Do not take the coder's word for it.
 The proving command in every task uses the `pnpm --filter` form and ends with `pnpm format:check`, so a reviewer that cannot run both is verifying a subset while claiming the whole.
