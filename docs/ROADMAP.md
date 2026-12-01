@@ -71,7 +71,7 @@ Signed off with P1. These are decided. A later phase does not re-open them, does
 | T4-Q3 | The anchors schema accepts any non-empty string array. Unknown anchor names are rejected at scene-graph load in T14, not by the schema, because a schema could only pin the signed ten if every scene used all ten. |
 | T4-Q4 | Manipulable.unit is a non-empty string, not a closed enum. Its three values in use are not pinned in tests because the design never states the unit of orbitSpeed. |
 | T4-shape | SceneObject, LightSpec and Manipulable are strict schemas: an unknown key is a parse failure, so absence of a field is testable. Relaxing strictness later requires an ADR. |
-| T4-units | Vec3 and src/units.ts move from T4 to T14, where an anchor transform first consumes them. |
+| T4-units | Vec3 and src/units.ts move with the first real transform, which arrives in P3 with the glTF asset. |
 | ADR-renumber | ADR 0015 records the minimal scene-identity decision. The discriminated-union change to Cue.params becomes ADR 0016 at T6. |
 
 The ten anchor names in OPEN-7 are frozen because renaming an anchor is a breaking change requiring an ADR (`AGENTS.md` §1.7.3; `docs/TECHNICAL_DESIGN.md` §11), so signing them now costs nothing and prevents an invented set later.
