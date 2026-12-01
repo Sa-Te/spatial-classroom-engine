@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "sceneId": "hot-in-july/s4",
+  "utterances": [
+    {
+      "id": "u1",
+      "text": "The sun is low in winter, so its light spreads across the ground.",
+      "voiceId": "teacher.maya"
+    },
+    {
+      "id": "u2",
+      "text": "In July the sun climbs higher, and the same sunlight lands on a smaller patch.",
+      "voiceId": "teacher.maya"
+    }
+  ],
+  "cues": [
+    {
+      "id": "c-lock-off-open",
+      "track": "camera",
+      "primitive": "camera.lockOff",
+      "params": { "framing": "wideSideProfile" },
+      "at": { "utteranceId": "u1", "wordIndex": 0 },
+      "motivation": "hold the side profile so the spread of winter light is visible before anything moves"
+    },
+    {
+      "id": "c-look-sun",
+      "track": "teacher",
+      "primitive": "teacher.lookAt",
+      "params": { "target": "sun" },
+      "at": { "utteranceId": "u1", "wordIndex": 1 }
+    },
+    {
+      "id": "c-light-winter",
+      "track": "light",
+      "primitive": "light.keyFromSun",
+      "params": { "sunElevationDeg": 20 },
+      "at": { "utteranceId": "u1", "wordIndex": 3 }
+    },
+    {
+      "id": "c-setparam-winter",
+      "track": "scene",
+      "primitive": "scene.setParam",
+      "params": { "parameter": "sunElevationDeg", "value": 20 },
+      "at": { "utteranceId": "u1", "wordIndex": 5 }
+    },
+    {
+      "id": "c-cut-july",
+      "track": "camera",
+      "primitive": "camera.cut",
+      "params": { "framing": "closeUpFace" },
+      "at": { "utteranceId": "u2", "wordIndex": 0 },
+      "motivation": "cut to the face as the comparison is named, so the lesson turns from winter to July"
+    },
+    {
+      "id": "c-animate-sun",
+      "track": "scene",
+      "primitive": "scene.animateParam",
+      "params": {
+        "parameter": "sunElevationDeg",
+        "from": 20,
+        "to": 60,
+        "durationMs": 2000
+      },
+      "at": { "utteranceId": "u2", "wordIndex": 5 }
+    },
+    {
+      "id": "c-setparam-july",
+      "track": "scene",
+      "primitive": "scene.setParam",
+      "params": { "parameter": "sunElevationDeg", "value": 60 },
+      "at": { "utteranceId": "u2", "wordIndex": 10 }
+    },
+    {
+      "id": "c-look-patch",
+      "track": "teacher",
+      "primitive": "teacher.lookAt",
+      "params": { "target": "earth.patch" },
+      "at": { "utteranceId": "u2", "wordIndex": 13 }
+    },
+    {
+      "id": "c-point-patch",
+      "track": "teacher",
+      "primitive": "teacher.point",
+      "params": { "hand": "right", "target": "earth.patch" },
+      "at": { "utteranceId": "u2", "wordIndex": 14 }
+    },
+    {
+      "id": "c-enable-grab",
+      "track": "learner",
+      "primitive": "learner.enableGrab",
+      "params": { "objectId": "earth", "parameter": "axisTiltDeg" },
+      "at": { "offsetMs": 8600 }
+    },
+    {
+      "id": "c-hold-silence",
+      "track": "learner",
+      "primitive": "learner.holdSilence",
+      "params": { "ms": 2000 },
+      "at": { "offsetMs": 8900 }
+    },
+    {
+      "id": "c-lock-off-silence",
+      "track": "camera",
+      "primitive": "camera.lockOff",
+      "params": { "framing": "wideHighAngle" },
+      "at": { "offsetMs": 9200 },
+      "motivation": "hold the wide frame while the learner answers, so no new idea arrives to distract from the question"
+    }
+  ]
+}
