@@ -489,7 +489,7 @@ P1 asserts no player behaviour. Under frozen decision S1 (`docs/ROADMAP.md`), P1
 export function entriesDueAt(timeline: Timeline, atMs: number): ReadonlyArray<TimelineEntry>;
 ```
 
-It returns the entries whose `atMs <= atMs`, in timeline order, and that is the whole definition: a filter over `timeline.entries`, holding no comparator and calling no sorter, because the timeline arrives ordered by the one sorter (§10.2) and a second sort here would be a second place for the order to disagree. The boundary is inclusive, matching the player's own `atMs <= clock.now()` above. Pure like the resolver: the instant is an argument, never a clock read.
+It returns the entries whose `atMs` is at or before the instant, in timeline order, and that is the whole definition: a filter over `timeline.entries`, holding no comparator and calling no sorter, because the timeline arrives ordered by the one sorter (§10.2) and a second sort here would be a second place for the order to disagree. The boundary is inclusive, matching the player's own `atMs <= clock.now()` above. Pure like the resolver: the instant is an argument, never a clock read.
 
 What `entriesDueAt` does not answer is which entries are *currently running*: that needs `durationMs` and the world state the executor owns, so the active-entry selector belongs to P3, with the player.
 
@@ -531,7 +531,7 @@ The scene package restates the result shape in `graph.ts` rather than depending
 on `packages/timeline` or extracting a shared `Result` package: two consumers is
 too early to justify the dependency (`AGENTS.md` §1.6), and the shape is this
 package's to own — its refusal arm carries `SceneProblem`, which names scene and
-cue vocabulary, not the timeline's.
+cue vocabulary, not the timeline's. `packages/scene` exposes exactly two subpaths, `@sce/scene/graph` and `@sce/scene/validate`, and deliberately no `.` entry: a consumer names the module it wants, and `AGENTS.md` §1.3 forbids a barrel that re-exports everything.
 
 **Anchor naming is a contract with the art pipeline.** Renaming one is a breaking change requiring an ADR.
 
