@@ -1,6 +1,6 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is complete (human, 2026-12-01); every phase beyond P1 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is complete (human, 2026-12-01) and P2 is agreed (human, 2026-12-01); every phase beyond P2 is `status: not-started`, `agreed: pending-human`.
 
 Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase.
 
@@ -127,9 +127,31 @@ P1 closed on 2026-12-01. Each item is recorded against what satisfied it. The tw
 
 ## P2 — Lesson authoring pipeline
 
-**Status:** not-started  
-**Agreed:** pending-human  
+**Status:** agreed  
+**Agreed:** human, 2026-12-01  
 **Objective:** turn a topic and audience profile into a persisted, validated lesson through the documented pipeline.
+
+### Frozen decisions (human, 2026-12-01)
+
+Signed off with P2. These are decided. A later task does not re-open them, does not soften them, and does not re-litigate them with alternatives.
+
+| ID | Decision |
+| --- | --- |
+| P2-DoD-1 | Definition of done item 1 is amended to: a mock-provider run from a topic and AudienceProfile produces one EvidencePacket, one LessonPlan, one SceneSpec per scene and one CueSheet per scene, all persisted in PostgreSQL, with at least two scenes and the scene count derived from the plan rather than hardcoded. |
+| P2-DoD-2 | Item 2 is amended to: a claim with empty websiteRefs is refused by the builder at the pipeline boundary with a named code, asserted through the pipeline rather than through a directly called helper. |
+| P2-DoD-3 | Item 3 is amended to: the SSE endpoint delivers queued, researching, planning, composing, directing, validating, ready and failed in order, asserted from a captured stream, and replays after reconnect from stored events. |
+| P2-DoD-4 | Item 4 is amended to: each response body is parsed by its contract schema inside the test, and each error asserts its stable code. |
+| P2-DoD-6 | Item 6 is amended to: pnpm test and pnpm verify pass without a real provider key, and the mock was called once per stage with the expected schema. |
+| P2-DoD-7 | Item 7 is amended to: TECHNICAL_DESIGN section 13 to 15 is updated in the same pull request that changes a persisted shape or the pipeline order. |
+| P2-build | Packages build with tsc to dist. Each of contracts, timeline and scene gains tsconfig.build.json, a build script, and an exports map pointing at dist with types. scene keeps ./graph and ./validate subpaths. Root build runs build:packages before the apps, and typecheck and test run build:packages first. No bundler, no project references, no new dependency. |
+| P2-ports | Provider ports live in apps/server/src/platform/{llm,tts}/ and nothing outside platform imports them. Mocks return schema-parsed fixtures and record every call with kind, promptVersion and count. The TTS mock has two modes, with word timings and with wordTimings null plus a measured duration, so both the exact and the approximate resolver paths are exercised without a provider. |
+| P2-tables | P2 adds sessions, topics, evidence_packets, lessons, scenes, utterances, cost_entries and build_events. build_events is added beyond the data model because SSE must replay after reconnect, and an in-memory queue cannot. |
+| P2-schema-gaps | lessons and scenes gain schema_version int. cost_entries gains artefact_kind text and artefact_id uuid, so TECHNICAL_DESIGN 13.1's provenance requirement is checkable by a join. |
+| P2-versioning | A rebuild inserts a new lessons row with version = max(version) + 1 per session, unique on (session_id, version). A shipped row is never mutated, so a built lesson stays reproducible. |
+| P2-orchestration | One builder function with an explicit table of stage functions, each (state) => next state, persisting before it returns. No event bus, no framework: a reviewer must be able to read it top to bottom. |
+| P2-cost | P2 spends nothing. The mock reports units and a zero cost, and the ledger is exercised end to end. A real adapter may be added behind the port later without touching the pipeline. |
+| OPEN-1 | Resolved: no free TTS returns per-word boundaries, so the proportional fallback is the permanent path for free engines and is not a temporary measure. A paid provider that returns timestamps may be added behind TtsProvider later, with no change to the resolver. P2 therefore ships the port and the mock only. |
+| P2-db | From T19 onward every test that touches the database uses 127.0.0.1 rather than localhost, and fails loudly with a named error when the database is unreachable. A skipped database test is treated as a failed one. |
 
 **In scope**
 - Server modules: `session`, `research`, `planner`, `composer`, `director`, `validator`, `builder`, and `cost`. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2]
