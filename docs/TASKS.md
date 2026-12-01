@@ -10,7 +10,38 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-(nothing)
+### T16 — Reference cue sheet and three-instant assertions
+
+- **Status:** ready
+- **Phase:** P1
+- **Files (only these):**
+  - `packages/timeline/fixtures/reference-cue-sheet.json` — new; a `CueSheet`, data and not code.
+  - `packages/timeline/fixtures/reference-scene.ts` — new; the `SceneSpec` and the `utterances` measurements the sheet is resolved against.
+  - `packages/timeline/src/reference.test.ts` — new.
+  - `packages/timeline/src/select.ts` and `packages/timeline/src/select.test.ts` — new; `entriesDueAt` exists nowhere (`ROADMAP.md:65` names it as frozen decision S1; no code implements it).
+  - `packages/scene/package.json` — add subpath `exports` for `./graph` and `./validate`; the package has no entry point today, so nothing can import it.
+  - `packages/timeline/package.json` — `@sce/scene` as a devDependency only.
+  - `pnpm-lock.yaml` — the timeline importer alone.
+  - `docs/TECHNICAL_DESIGN.md` §10.5.
+- **Contract:** `CueSheetSchema`, `CueSheet` and `SceneSpec` come from `@sce/contracts`; `SceneGraph` and `validateCues` from `@sce/scene`; `resolve`, `ResolveInput`, `Timeline` and `TimelineEntry` from this package. Frozen decision S1 (`docs/ROADMAP.md:65`) is why `entriesDueAt` exists: P1 asserts resolved entries at an instant, never world state.
+- **Decisions (architect, 2026-12-01):**
+  - Scene gets **subpath exports**, not an index barrel: `AGENTS.md` §1.3 forbids a file that re-exports everything, and `@sce/contracts`'s single `.` export is the pattern to follow.
+  - The fixture is split: the JSON is only the cue sheet (so it parses as `CueSheetSchema` with no wrapper), and `reference-scene.ts` carries the `SceneSpec` plus the `utterances: Record<string, UtteranceMeasurement>` that `resolve` needs — a cue sheet carries `text`, not timings.
+  - `entriesDueAt` filters `timeline.entries` in place and adds no comparator, because the timeline is already ordered by the one T9 sorter.
+- **Done when:**
+  1. The reference sheet exercises **all nine** core primitives by id (`camera.lockOff`, `camera.cut`, `teacher.lookAt`, `teacher.point`, `scene.setParam`, `scene.animateParam`, `light.keyFromSun`, `learner.holdSilence`, `learner.enableGrab`), parses through `CueSheetSchema`, and its scene spec satisfies every T15 rule: each anchor named by a cue is declared, each parameter is declared as a `Manipulable`, each grabbed object is declared, and every value lies in the declared range.
+  2. It satisfies every T12 rule with no suppression: `cue.track` matches its primitive's registry track, `point` has a `lookAt` on the same target at or before it, the point's own utterance does not name the target strictly earlier, the two `setParam`s on one parameter are bridged by an `animateParam`, and no non-camera cue sits inside the `holdSilence` window.
+  3. `validateCues` returns `ok: true` with zero problems, and `resolve` returns `ok: true` with zero problems and `approximateCueIds` empty. A validator or ordering change made to accommodate the fixture is a failure: fix the sheet.
+  4. `entriesDueAt(timeline: Timeline, atMs: number): ReadonlyArray<TimelineEntry>` returns the entries whose `atMs` is at or before the instant, in timeline order. It is pure, holds no comparator, does not call `sortTimeline`, and is covered by the existing purity scan of `src/**/*.ts`.
+  5. `reference.test.ts` asserts the exact due cue-id set at three named instants — before the first cue, the middle of the lesson, and after the last — as set equality by id, never a length, a snapshot or a subset.
+  6. The middle instant includes at least one word-anchored cue, so resolution and the selector are proved to agree.
+  7. `@sce/scene` is a **devDependency** of `@sce/timeline`, imported only by `reference.test.ts`; no production module imports it, so no runtime dependency and no cycle is created. The lockfile gains only the timeline importer.
+  8. `docs/TECHNICAL_DESIGN.md` §10.5 defines `entriesDueAt` and records that a currently-active selector belongs to P3, because it needs durations and world state; the existing `clock.advance(12_400)` world-state example is marked as P3's, per S1.
+  9. `docs/TASKS.md` records T15's merge SHA `3618eca`, and `docs/GOTCHAS.md` §7.4's counter is re-snapshotted to the true count at this commit.
+- **Out of scope:** any change to `packages/contracts`, to T15's validator, or to any T12 ordering rule; an active-entry selector; a player; a physics helper; any `Vec3`; a runtime dependency on `@sce/scene`; any P2 work.
+- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/reference.test.ts src/select.test.ts && pnpm --filter @sce/scene test && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development
+- **Estimated:** about 190 changed lines
 
 ## Deferred housekeeping
 
