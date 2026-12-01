@@ -1,10 +1,8 @@
 # TASKS
 
-Phase: **P1 — contracts and pure core (complete, closed 2026-12-01)**
+Phase: **P2 — lesson authoring pipeline (agreed 2026-12-01)**
 
-Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named tests and test names, the purity check output, and ADRs 0003, 0004, 0006, 0007, 0008 accepted. The frozen decisions that govern every task below are recorded in `docs/ROADMAP.md` P1 "Frozen decisions (human, 2026-11-27)". P1's exit evidence is recorded item by item in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)".
-
-**No P2 task may enter this file until the human signs P2 off.** `docs/ROADMAP.md` carries P2 as `status: not-started`, `agreed: pending-human`; adding one before that sign-off would be inventing scope.
+Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded in its "Frozen decisions (human, 2026-12-01)". P1's exit evidence stays recorded in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 ## In flight
 
@@ -12,7 +10,30 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-(nothing)
+### T17 — Package builds and runtime resolution
+
+- **Status:** ready
+- **Phase:** P2
+- **Files (only these):**
+  - `packages/contracts/package.json`, `packages/timeline/package.json`, `packages/scene/package.json` — a `build` script and dist-backed `exports`.
+  - `packages/contracts/tsconfig.build.json`, `packages/timeline/tsconfig.build.json`, `packages/scene/tsconfig.build.json` — new.
+  - `package.json` — `build:packages`, and the order in `build`, `typecheck` and `test`.
+  - `apps/server/src/contracts-runtime.test.ts` — new; the server's runtime witness.
+  - `docs/TECHNICAL_DESIGN.md` §4.
+- **Contract:** frozen decision `P2-build` (`docs/ROADMAP.md` "Frozen decisions (human, 2026-12-01)"). Each package keeps its current `tsconfig.json`; `tsconfig.build.json` extends it with emit settings, so typecheck behaviour is unchanged.
+- **Done when:**
+  1. `pnpm build:packages` emits `dist/` for all three packages with `.d.ts` declarations, and every `exports` path points at `dist`.
+  2. After a build, `node` imports each package by name: `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph` and `@sce/scene/validate`.
+  3. Root `build` runs `build:packages` before the apps' build, and `typecheck` and `test` run it first too, so a stale `dist` cannot be mistaken for a source change.
+  4. `apps/server` performs a **runtime** import of a schema from `@sce/contracts` — a value import, never `import type` — and a server test parses a value with it. A `node --input-type=module` proof alone does not satisfy this: the failure this task exists to prevent is the built server resolving a `.ts` file at runtime, so the server package must be the witness.
+  5. The built server starts and answers `GET /health/live` on 8081.
+  6. `pnpm verify` is green; both purity guards still pass; `pnpm test` still runs the contracts, timeline and scene suites rather than skipping them because `dist` changed.
+  7. No source module outside the three packages changes its imports, and no bundler, project reference, tsconfig path alias or new dependency is introduced.
+- **Consequence to record in §4:** once `exports` points at `dist`, a package-level `pnpm --filter … test` needs `pnpm build:packages` first, and `pnpm dev` does not rebuild packages, so a package change needs a rebuild.
+- **Out of scope:** any new dependency, bundler, project reference or path alias; changing how tests import; any server module beyond the witness; any addition to `packages/contracts/src`.
+- **Proving command:** `pnpm build && pnpm --filter @sce/server test && curl -sS http://localhost:8081/health/live && pnpm verify`
+- **Skill:** test-driven-development
+- **Estimated:** about 140 changed lines
 
 ## Deferred housekeeping
 
