@@ -16,6 +16,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - **Phase:** P2
 - **Files (only these):**
   - `packages/contracts/package.json`, `packages/timeline/package.json`, `packages/scene/package.json` — a `build` script and dist-backed `exports`.
+  - `packages/timeline/src/index.ts` — new; the package's curated entry point (explicit named exports, never `export *`), because the package has no index today and `@sce/timeline` must resolve to the library, not to `timeline.js`, which is the sorter alone.
   - `packages/contracts/tsconfig.build.json`, `packages/timeline/tsconfig.build.json`, `packages/scene/tsconfig.build.json` — new.
   - `package.json` — `build:packages`, and the order in `build`, `typecheck` and `test`.
   - `apps/server/src/contracts-runtime.test.ts` — new; the server's runtime witness.
