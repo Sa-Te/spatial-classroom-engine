@@ -19,13 +19,27 @@ export interface SceneGraph {
 }
 
 /**
- * Every way a pure pass over a scene spec can refuse authored data. The names
- * live here rather than in packages/contracts because they describe this
- * package's behaviour, not a stored shape.
+ * Every way a pure pass over a scene spec or a cue sheet can refuse authored
+ * data. The names live here rather than in packages/contracts because they
+ * describe this package's behaviour, not a stored shape.
  */
 export type SceneProblem =
   | { code: 'DUPLICATE_ANCHOR'; anchorName: string }
-  | { code: 'ANCHOR_NOT_FOUND'; anchorName: string };
+  | { code: 'ANCHOR_NOT_FOUND'; anchorName: string }
+  // Below: cue-level refusals (T15, validate.ts). Each names the cue, so a
+  // rejected sheet lists every offending cue rather than only the first.
+  | { code: 'ANCHOR_NOT_IN_GRAPH'; cueId: string; anchorName: string }
+  | { code: 'PARAMETER_NOT_DECLARED'; cueId: string; parameter: string }
+  | { code: 'OBJECT_NOT_IN_SCENE'; cueId: string; objectId: string }
+  | {
+      code: 'PARAMETER_OUT_OF_RANGE';
+      cueId: string;
+      parameter: string;
+      value: number;
+      min: number;
+      max: number;
+    }
+  | { code: 'UNKNOWN_PRIMITIVE'; cueId: string; primitive: string };
 
 /**
  * The one return shape for a pure pass over a scene spec: the pass's own

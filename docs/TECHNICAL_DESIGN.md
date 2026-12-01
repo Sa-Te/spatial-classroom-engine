@@ -356,7 +356,7 @@ The closed set the AI may compose from. Each entry has a parameter schema, a val
 
 **Growth rule:** a new primitive ships with schema, validator, executor, and a test that proves the validator rejects a bad parameter. Never add a primitive without its rejection case.
 
-Scene-aware checks are not schema work. `scene.setParam` cannot verify a value against a scene's declared `Manipulable` range, and `learner.enableGrab` cannot verify that its parameter is declared or that its object exists: both need a scene graph and are T15 obligations. The window-overlap rule for a second `setParam` on one parameter is T12's.
+Scene-aware checks are not schema work: a schema cannot see a scene. `validateCues(cueSheet, graph, sceneSpec)` (T15, `packages/scene/src/validate.ts`) returns the package's `SceneResult<{ cueSheet }>` and ships the checks the table above cannot state — `teacher.lookAt` and `teacher.point` must name an anchor in `graph.anchors` (`ANCHOR_NOT_IN_GRAPH`); `scene.setParam`, `scene.animateParam` and `learner.enableGrab` must name a parameter some `Manipulable` declares (`PARAMETER_NOT_DECLARED`); `learner.enableGrab` must name an object in `sceneSpec.objects` (`OBJECT_NOT_IN_SCENE`); and a `setParam` `value`, or an `animateParam` `from` or `to`, must lie in that entry's `[min, max]` inclusive, reported as one `PARAMETER_OUT_OF_RANGE` per offending endpoint, `from` before `to`, carrying the value and the declared bounds. Bounds come only from the `Manipulable` entry: the validator holds no numeric limit, which is what a spec with a non-default range proves. An id outside the registry is refused as `UNKNOWN_PRIMITIVE` before its `params` are read — the parse boundary normally makes that unreachable, so the test reaches it through a disclosed cast that the comment explains. The range check operates on values `z.number()` has already proved finite; re-testing `NaN` and `Infinity` at this layer is rejected under `AGENTS.md` §1.10.2, because the library refuses them and T7 proved it. Problems are ordered by the offending cue's position in `cueSheet.cues`, then by the fixed in-cue rule order (a grab's object before its parameter, a `from` before a `to`), because a `CueSheet` carries `at` and not `atMs` (§8.2) and validation runs before resolution, so no instant exists to sort by; ordering a resolved timeline by `atMs` is §10.2's. `TRACK_MISMATCH` and §10.4's five ordering rules remain T12's `checkOrdering` and are not re-implemented here, and neither is an anchor check for a primitive that has no schema.
 
 ## 10  Timeline resolution
 
@@ -507,12 +507,21 @@ export interface SceneGraph {
 `SceneGraph` ships the anchor index only (T14). `AnchorRef` carries the name and
 no transform: transforms arrive in P3 with the glTF asset, which supersedes the
 P1 note that put `Vec3` in T14 — no coordinate, `units.ts` or transform value
-exists in `packages/scene`. The object and manipulable indexes arrive with their
-first consumer (T15's validator, P3's renderer), because a map nothing reads is
-scaffolding. `buildSceneGraph` indexes the names a spec declares and refuses a
+exists in `packages/scene`. No object or manipulable index is built either:
+T15's validator reads `sceneSpec.objects` and `sceneSpec.manipulables` directly,
+so a map over them would be a second copy of a lookup its one caller already
+performs; P3's renderer may be the consumer that earns one. `buildSceneGraph`
+indexes the names a spec declares and refuses a
 repeated name with `DUPLICATE_ANCHOR`; `resolveAnchor` returns a typed refusal
 naming the name asked for (`ANCHOR_NOT_FOUND`), never a default position, a zero
 vector or `undefined`.
+
+`validateCues` (T15, §9) returns the same `SceneResult<{ cueSheet: CueSheet }>`.
+The scene package restates the result shape in `graph.ts` rather than depending
+on `packages/timeline` or extracting a shared `Result` package: two consumers is
+too early to justify the dependency (`AGENTS.md` §1.6), and the shape is this
+package's to own — its refusal arm carries `SceneProblem`, which names scene and
+cue vocabulary, not the timeline's.
 
 **Anchor naming is a contract with the art pipeline.** Renaming one is a breaking change requiring an ADR.
 
