@@ -91,7 +91,7 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 
 **Purity is a testable property, not a style preference.** Both packages must run under plain node with no jsdom. If a test needs a DOM to exercise the resolver, the resolver has drifted.
 
-**Consumers import the built output, not the source.** Each package's `exports` map points at `dist`, so `node` and TypeScript resolve `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph` and `@sce/scene/validate` to compiled JavaScript and `.d.ts` files (T17). Because of that, a package-level `pnpm --filter … test` needs `pnpm build:packages` first, and `pnpm dev` does not rebuild packages, so a package change needs a rebuild.
+**Every workspace package is consumed as built output, not source — `@sce/contracts` included, even though it is the one package here that is not dependency-free.** Each package's `exports` map points at `dist`, so `node` and TypeScript resolve `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph` and `@sce/scene/validate` to compiled JavaScript and `.d.ts` files (T17). Because of that, a package-level `pnpm --filter … test` needs `pnpm build:packages` first, and `pnpm dev` does not rebuild packages, so a package change needs a rebuild.
 
 ## 5  Ports
 
