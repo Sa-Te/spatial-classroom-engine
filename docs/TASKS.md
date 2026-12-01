@@ -10,38 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
 
 ## Ready
 
-### T15 — Cue validation against the scene graph
-
-- **Status:** ready
-- **Phase:** P1
-- **Files (only these):**
-  - `packages/scene/src/validate.ts` — new.
-  - `packages/scene/src/validate.test.ts` — new.
-  - `packages/scene/src/graph.ts` — widen `SceneProblem` with the five new members; nothing else in the file changes.
-  - `docs/TECHNICAL_DESIGN.md` §9 and §11.
-- **Contract:** `CueSheet`, `Cue`, `SceneSpec`, `Manipulable` and `lookupPrimitive` come from `@sce/contracts`. `SceneResult`, `SceneGraph` and `AnchorRef` come from `./graph.js`. The nine core primitives are `primitiveRegistry` in `packages/contracts/src/primitives/registry.ts`; only `teacher.lookAt` and `teacher.point` carry an anchor in that set, so no other primitive gets an anchor check.
-- **Decisions (architect, 2026-12-01):**
-  - The result is the package's existing `SceneResult<{ cueSheet: CueSheet }>`, carrying the same cue sheet on success, mirroring `checkOrdering`. No shared `Result` package: two consumers is too early, and `packages/scene` already owns its shape. §11 records the reasoning.
-  - **Ordering deviates from the dictated "atMs then cueId".** A `CueSheet` carries `at`, not `atMs` (`cue-sheet.ts:61` is `{ utteranceId, wordIndex }` or `{ offsetMs }`), and validation runs in the pipeline before resolution (§3.2), so no `atMs` exists. Problems are ordered by the offending cue's position in `cueSheet.cues`, then by the fixed in-cue rule order; `cueId` is carried, not sorted, because it is identical within one cue. §9 records that atMs ordering belongs to the resolved timeline and T12.
-  - `UNKNOWN_PRIMITIVE` is a fifth code: the cast test needs a code to assert, and it carries `cueId` and the offending primitive string.
-  - `scene.animateParam` is checked for declaration as well as range, because a range cannot be read from a `Manipulable` that does not exist.
-- **Done when:**
-  1. `validateCues(cueSheet: CueSheet, graph: SceneGraph, sceneSpec: SceneSpec): SceneResult<{ cueSheet: CueSheet }>` returns the shared result. It does not throw and does not return `undefined`.
-  2. `ANCHOR_NOT_IN_GRAPH` — a `teacher.lookAt` or `teacher.point` whose `params.target` is not in `graph.anchors` is rejected, carrying `cueId` and the anchor name. A lookAt and a point each get a positive and a rejection.
-  3. `PARAMETER_NOT_DECLARED` — a `scene.setParam`, `scene.animateParam` or `learner.enableGrab` naming a parameter that no `Manipulable` in `sceneSpec.manipulables` declares is rejected, carrying `cueId` and the parameter name.
-  4. `OBJECT_NOT_IN_SCENE` — a `learner.enableGrab` whose `objectId` is not in `sceneSpec.objects` is rejected, carrying `cueId` and the object id.
-  5. `PARAMETER_OUT_OF_RANGE` — a `scene.setParam` `value`, or a `scene.animateParam` `from` or `to`, outside the declared `[min, max]`, is rejected carrying `cueId`, the parameter, the offending value and the declared bounds. The bounds are read from the `Manipulable` entry, never from a constant; a test using a non-default range proves it.
-  6. `UNKNOWN_PRIMITIVE` — one test feeds, through a disclosed cast, a cue whose `primitive` is not in the registry; it asserts the validator rejects it before reading `params`, and the comment says the parse boundary normally makes this unreachable. The cast is marked and explained, never `any`.
-  7. `SceneProblem` gains the five members in `graph.ts`; `DUPLICATE_ANCHOR` and `ANCHOR_NOT_FOUND` are unchanged.
-  8. Non-finite numbers are not re-tested: `z.number()` already rejects `NaN` and `Infinity` and T7 proved it. §9 records that the range check operates on already-finite values, and that re-testing the library is rejected under `AGENTS.md` §1.10.2.
-  9. Every problem carries `cueId`, a `code`, and the offending value or name. The list is ordered by the offending cue's position in `cueSheet.cues`, then by the fixed in-cue rule order; `cueId` is carried but is not a sort key, because it is identical within one cue and no tie-break is reachable. A test with two cues declared out of alphabetical order proves the order is the sheet's, not the id's.
-  10. Track mismatch and the five ordering rules are not re-implemented; §9 says they belong to T12's `checkOrdering`.
-  11. §9 records the scene-aware checks now shipping and their boundaries; §11 records the shared-result decision.
-  12. The lockfile does not change. No new dependency.
-- **Out of scope:** an executor, a player, a physics helper, any `Vec3` or transform, a shared `Result` package, anchor checks for deferred primitives, checking anchors against the signed ten, track mismatch and the five ordering rules (T12), any change to `packages/contracts` or `packages/timeline`.
-- **Proving command:** `pnpm --filter @sce/scene exec vitest run src/validate.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** test-driven-development
-- **Estimated:** about 210 changed lines. If the extraction puts non-test changed lines over 300, split the membership checks from the range checks and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -162,3 +131,16 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - Judge observation not taken: `node:fs` is a substring match that would also flag `node:fs/promises`; it mirrors `packages/timeline`'s guard, and diverging one package's detector would be the worse inconsistency.
   - Debt paid: ROADMAP `T4-units` now says `Vec3` and `src/units.ts` move with the first real transform, which arrives in P3 with the glTF asset — human-signed 2026-12-01, amended by PR #32. The lockfile changed only by the `packages/scene` importer.
   - Merge SHA: `55a9bf3` (PR #31), CI green on the merge commit.
+- T15 — Cue validation against the scene graph — `feat(scene): validate cues against the scene graph` (branch `feat/scene-validate`, `dcf2e97` the record, `26705fb` the validator, `651e0f7` and `57834f4` the review fixes; judged HEAD `57834f4`). Proving command: `pnpm --filter @sce/scene exec vitest run src/validate.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder** — 19 validate tests, 27 in the scene package, 131 contracts, 65 timeline, 6 server; typecheck, `format:check` and `pnpm verify` exit 0. **Standalone reviewer: PASS** after executing the proving command (18 tests at that HEAD), with two low findings, both fixed before merge. **Delta reviewer: PARTIAL VERIFICATION, no verdict** — every shell call was auto-rejected in that run, `pwd` included, so it read statically; recorded as an execution. **Judge: PASS** on the accumulated diff, with one cross-reference observation, fixed before merge.
+  - Red was assertion-level: 14 failed / 4 passed against a stub that accepted every sheet, e.g. `expected the cue sheet to be refused`; the four that passed were the accept cases. Green 18/18, then 19/19.
+  - Five codes, each with a rejection asserting `code` and `cueId`: `ANCHOR_NOT_IN_GRAPH` (lookAt and point), `PARAMETER_NOT_DECLARED` (setParam, animateParam, enableGrab), `OBJECT_NOT_IN_SCENE`, `PARAMETER_OUT_OF_RANGE` (setParam value; animateParam `from` and `to`, one problem per offending endpoint), and `UNKNOWN_PRIMITIVE`.
+  - The unknown-primitive test uses `as unknown as Cue`, comments that the parse boundary normally makes it unreachable, and states that `any` is never used; the cue's deliberately invalid params (`hand: 'tentacle'`) would trip other checks, so a single `UNKNOWN_PRIMITIVE` proves `params` was never read.
+  - Bounds come from the spec: the non-default test declares `[10, 20]` and accepts 15 while rejecting 9 — both values the fixture's own `[0, 90]` range would admit.
+  - Order is the authored cue position, then a fixed in-cue order: one test declares `z-first` before `a-second` and so rules out a `cueId` sort, and a second pins a grab's object before its parameter.
+  - The accept test feeds all nine primitives, including the four whose branch is `default:` (`camera.lockOff`, `camera.cut`, `light.keyFromSun`, `learner.holdSilence`), so the default arm is proved not to over-reject.
+  - graphify `update .`: 1639 nodes, 2125 edges, 115 communities. `validateCues` is indexed at `validate.ts:12` with edges to `isWithinRange` and `outOfRange`; no edge to `lookupPrimitive` was extracted, recorded as a graph gap rather than a code defect.
+  - Deviations from the dictated text: `graph.ts` is in the file list because `SceneResult`'s refusal arm is `SceneProblem`, which had to widen; `UNKNOWN_PRIMITIVE` is a fifth code the brief did not name; `scene.animateParam` is checked for declaration as well as range; and the problem order is authored cue position rather than `atMs`, because a `CueSheet` carries `at` and validation runs before resolution.
+  - §9's T15-obligation sentence was replaced rather than duplicated, and §11's "indexes arrive with T15's validator" sentence was corrected because the validator reads the spec directly.
+  - Judge observation fixed: §9 said the `atMs` sort was §10.4's; the sorter is §10.2, and §10.4 is `checkOrdering`.
+  - Lockfile unchanged. No new dependency.
+  - Merge SHA: recorded in the next docs delta.
