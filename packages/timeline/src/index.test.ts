@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { Cue, CueSheet, WordTiming } from '@sce/contracts';
 // The BARE package name, on purpose. This is how a consumer names the library
 // (`import { resolve } from '@sce/timeline'`), and before the package had an
-// entry point `.` resolved to the sorter alone. Vitest resolves this workspace
-// package to source, so the test proves the surface and the behaviour; the
-// `dist`-backed export map itself is asserted below and, at runtime, by
+// entry point `.` resolved to the sorter alone. The bare name resolves through
+// that package's `exports` map to `dist/index.js`, so this test runs against
+// built output and needs the packages compiled first — which is why the root
+// `test` script runs `build:packages` before it. The `dist`-backed export map
+// itself is asserted below and, at runtime, by
 // `node --input-type=module -e "await import('@sce/timeline')"`.
 import { entriesDueAt, resolve, sortTimeline, type UtteranceMeasurement } from '@sce/timeline';
 
