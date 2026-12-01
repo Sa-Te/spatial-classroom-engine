@@ -162,11 +162,11 @@ V1 covers the session-to-lesson pipeline, deterministic playback, manipulable de
 
 ## 8. Open questions
 
-OPEN-7 is resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No item below is answered here.
+OPEN-1 and OPEN-7 are resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No other item below is answered here.
 
 | ID | Question | Provenance |
 |---|---|---|
-| OPEN-1 | [OPEN] Which free TTS reliably returns word boundaries? — **Deferred to:** P2, consumed in P3. | [DERIVED: AGENTS.md §1.19] |
+| OPEN-1 | **Resolved** — no free TTS returns per-word boundaries, so the proportional fallback is the permanent path for free engines; a paid provider that returns timestamps may be added behind `TtsProvider` later. P2 ships the port and the mock only. | [DERIVED: docs/ROADMAP.md P2 "Frozen decisions (human, 2026-12-01)"] |
 | OPEN-2 | [OPEN] What is the timing-drift ceiling in milliseconds? — **Deferred to:** P3. | [DERIVED: AGENTS.md §1.19; docs/TECHNICAL_DESIGN.md §10.3] |
 | OPEN-3 | [OPEN] Which three teacher personas launch, and who writes their voice and register? — **Deferred to:** P4. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-4 | [OPEN] Does V1 include live web search or only curated knowledge? — **Deferred to:** P2. | [DERIVED: AGENTS.md §1.19] |
