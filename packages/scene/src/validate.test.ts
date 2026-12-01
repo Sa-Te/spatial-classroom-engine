@@ -48,6 +48,9 @@ const wordZero = { utteranceId: 'u4', wordIndex: 0 };
 
 describe('validateCues', () => {
   it('accepts a sheet whose anchors, objects and parameters are all declared', () => {
+    // The last four cues fall through the validator's `default:` arm: camera,
+    // light and hold primitives address nothing in the scene, so an arm that
+    // over-rejected would refuse a legal sheet here rather than in production.
     const sheet = sheetOf([
       {
         id: 'c1',
@@ -83,6 +86,36 @@ describe('validateCues', () => {
         primitive: 'learner.enableGrab',
         params: { objectId: 'earth', parameter: 'sunElevationDeg' },
         at: wordZero,
+      },
+      {
+        id: 'c6',
+        track: 'camera',
+        primitive: 'camera.lockOff',
+        params: { framing: 'wideSideProfile' },
+        at: wordZero,
+        motivation: 'hold the frame so the two patches can be compared',
+      },
+      {
+        id: 'c7',
+        track: 'camera',
+        primitive: 'camera.cut',
+        params: { framing: 'closeUpFace' },
+        at: { utteranceId: 'u4', wordIndex: 1 },
+        motivation: 'cut to the teacher for the question',
+      },
+      {
+        id: 'c8',
+        track: 'light',
+        primitive: 'light.keyFromSun',
+        params: { sunElevationDeg: 45 },
+        at: { utteranceId: 'u4', wordIndex: 2 },
+      },
+      {
+        id: 'c9',
+        track: 'learner',
+        primitive: 'learner.holdSilence',
+        params: { ms: 2000 },
+        at: { offsetMs: 0 },
       },
     ]);
 

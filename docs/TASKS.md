@@ -34,7 +34,7 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   6. `UNKNOWN_PRIMITIVE` — one test feeds, through a disclosed cast, a cue whose `primitive` is not in the registry; it asserts the validator rejects it before reading `params`, and the comment says the parse boundary normally makes this unreachable. The cast is marked and explained, never `any`.
   7. `SceneProblem` gains the five members in `graph.ts`; `DUPLICATE_ANCHOR` and `ANCHOR_NOT_FOUND` are unchanged.
   8. Non-finite numbers are not re-tested: `z.number()` already rejects `NaN` and `Infinity` and T7 proved it. §9 records that the range check operates on already-finite values, and that re-testing the library is rejected under `AGENTS.md` §1.10.2.
-  9. Every problem carries `cueId`, a `code`, and the offending value or name. The list is ordered by authored cue position then `cueId`; a test with two cues declared out of alphabetical order proves the order is the sheet's, not the id's.
+  9. Every problem carries `cueId`, a `code`, and the offending value or name. The list is ordered by the offending cue's position in `cueSheet.cues`, then by the fixed in-cue rule order; `cueId` is carried but is not a sort key, because it is identical within one cue and no tie-break is reachable. A test with two cues declared out of alphabetical order proves the order is the sheet's, not the id's.
   10. Track mismatch and the five ordering rules are not re-implemented; §9 says they belong to T12's `checkOrdering`.
   11. §9 records the scene-aware checks now shipping and their boundaries; §11 records the shared-result decision.
   12. The lockfile does not change. No new dependency.
