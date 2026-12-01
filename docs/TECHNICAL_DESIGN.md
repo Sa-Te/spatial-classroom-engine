@@ -86,8 +86,8 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 
 | **Package** | **Contains** | **Rule** |
 | --- | --- | --- |
-| @sce/timeline | cue resolution, clock port, player, camera interpolation | pure; clock injected; no Date.now() |
-| @sce/scene | scene graph, anchors, primitive registry, validators, physics helpers | pure; deterministic |
+| @sce/timeline | cue resolution, the clock port, `Timeline`, the ordering rules, the drift report and `entriesDueAt`; the player and camera interpolation arrive in P3 | pure; clock injected; no `Date.now()` |
+| @sce/scene | scene graph, anchor resolution and scene-aware cue validation; the primitive registry lives in `packages/contracts`; physics helpers arrive in P3 | pure; deterministic |
 
 **Purity is a testable property, not a style preference.** Both packages must run under plain node with no jsdom. If a test needs a DOM to exercise the resolver, the resolver has drifted.
 
@@ -126,7 +126,7 @@ export interface CharacterProvider { load(characterId: string): Promise<Characte
 export interface LessonRenderer { render(lesson: Lesson): Promise<{ bytes: Uint8Array }>; }
 ```
 
-TtsProvider returns an Utterance whose word timings are **optional in the type**, so the “no timestamps” case is something the resolver must handle explicitly rather than a silent zero.
+TtsProvider returns an Utterance whose word timings are **optional in the type**, so the “no timestamps” case is something the resolver must handle explicitly rather than a silent zero. `Utterance` itself is a P2 shape: no adapter exists in P1, so it is not defined in code; the timing shape the resolver consumes is `UtteranceMeasurement` (§10.2).
 
 ## 6  The evidence packet
 
@@ -196,7 +196,7 @@ export interface LessonPlan {
   audience: AudienceProfile;
   title: string;
   objective: string;                 // one sentence the learner should be able to say afterwards
-  estimatedMinutes: number;          // 5–7 or 8–12
+  estimatedMinutes: number;          // 5–12; "5–7 or 8–12" is the same set for integers
   arc: { setup: string[]; confrontation: string[]; resolution: string[] };
   scenes: SceneBrief[];
   splitRationale?: string;           // present when this came from a CoursePlan split
@@ -343,14 +343,14 @@ The closed set the AI may compose from. Each entry has a parameter schema, a val
 | scene | spawn | objectId, at | objectId in scene |
 | scene | drawRing | aroundAnchor, radiusM | radiusM > 0 |
 | scene | drawLine | from, to, style | both anchors exist |
-| scene | setParam | parameter, value | inside declared range |
+| scene | setParam | parameter, value | parameter declared; value inside the declared range |
 | scene | animateParam | parameter, from, to, durationMs | both in range |
 | scene | freeze | target | — |
 | scene | label | text, atAnchor, style | text ≤ 40 chars |
 | light | keyFromSun | sunElevationDeg | 1–90 (Q11) |
 | board | showStill | imageId, region? | image exists |
 | board | highlightRegion | x, y, w, h | inside bounds |
-| learner | enableGrab | objectId, parameter | parameter declared manipulable |
+| learner | enableGrab | objectId, parameter | object in scene; parameter declared manipulable |
 | learner | promptGesture | kind | — |
 | learner | holdSilence | ms | 500–4000 |
 
