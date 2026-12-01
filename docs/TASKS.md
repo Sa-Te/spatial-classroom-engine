@@ -1,8 +1,10 @@
 # TASKS
 
-Phase: **P1 — contracts and pure core**
+Phase: **P1 — contracts and pure core (complete, closed 2026-12-01)**
 
-Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named tests and test names, the purity check output, and ADRs 0003, 0004, 0006, 0007, 0008 accepted. The frozen decisions that govern every task below are recorded in `docs/ROADMAP.md` P1 "Frozen decisions (human, 2026-11-27)".
+Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named tests and test names, the purity check output, and ADRs 0003, 0004, 0006, 0007, 0008 accepted. The frozen decisions that govern every task below are recorded in `docs/ROADMAP.md` P1 "Frozen decisions (human, 2026-11-27)". P1's exit evidence is recorded item by item in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)".
+
+**No P2 task may enter this file until the human signs P2 off.** `docs/ROADMAP.md` carries P2 as `status: not-started`, `agreed: pending-human`; adding one before that sign-off would be inventing scope.
 
 ## In flight
 
@@ -154,4 +156,4 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - graphify `update .`: 1652 nodes, 2184 edges, 119 communities; `entriesDueAt` indexed at `select.ts:18` with edges from `reference.test.ts` and `select.test.ts`. The JSON fixture has no graph node, because graphify indexes code.
   - Deviations: `packages/scene/package.json` entered the file list because the fact-check found the package had no entry point at all; the reference test also asserts `checkOrdering`, beyond the three enumerated assertions; the dictated commit subject is 73 characters, one over §1.16's limit, and was used verbatim.
   - Judge observation not taken: the fixture imports `UtteranceMeasurement` from `../src/fallback.js`; moving that type into `packages/contracts` is a contract decision, not T16's.
-  - Merge SHA: recorded in the next docs delta.
+  - Merge SHA: `2bd1beb` (PR #34), CI green on the merge commit.

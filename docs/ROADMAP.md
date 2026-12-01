@@ -1,6 +1,6 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is agreed (human, 2026-11-27); every phase beyond P1 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is complete (human, 2026-12-01); every phase beyond P1 is `status: not-started`, `agreed: pending-human`.
 
 Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase.
 
@@ -40,8 +40,8 @@ Phases are ordered by dependency. Each phase has a definition of done and a scop
 
 ## P1 — Contracts and pure core
 
-**Status:** agreed  
-**Agreed:** human, 2026-11-27  
+**Status:** complete  
+**Agreed:** human, 2026-11-27; closed 2026-12-01  
 **Objective:** freeze the shapes and pure logic that every later phase depends on: contracts, timeline resolution, scene graph, anchors, primitive registry, and the clock port.
 
 ### Frozen decisions (human, 2026-11-27)
@@ -108,6 +108,20 @@ T6B follows T7 on purpose. The discriminated union for `Cue.params` needs all ni
 7. `docs/TECHNICAL_DESIGN.md` §4–§11 reflects the shipped contracts.
 
 **Evidence required to exit:** `pnpm verify`, the named test files and test names, the purity check output, and links to the accepted ADRs.
+
+### Exit evidence (human, 2026-12-01)
+
+P1 closed on 2026-12-01. Each item is recorded against what satisfied it. The two items marked **amended** were read differently from their original wording during the phase; the amendment is named rather than hidden.
+
+| # | Definition of done | Evidence |
+| --- | --- | --- |
+| 1 | `packages/contracts` exports the schemas in the technical design, and `pnpm typecheck` passes. | `packages/contracts/src/index.ts` re-exports the health, error, evidence, lesson, cue-sheet, scene-spec and primitive schemas; `pnpm typecheck` runs `tsc --noEmit` in all five projects and is green on the P1 close commit. |
+| 2 | `resolve` is pure: no `Date.now()`, `performance.now()`, `fetch`, `fs`, or randomness in `packages/timeline`. **Amended:** read as the scanned production source, because the purity guard's own test must import `node:fs` to read it (T8). | `packages/timeline/src/purity.test.ts` scans `src/**/*.ts` minus `*.test.ts` for all five patterns and asserts the scan is non-empty; the guard was demonstrated failing on a temporary violation in `clock.ts` (T8), `timeline.ts` (T9), `fallback.ts` (T11) and `drift.ts` (T13), then green after removal. |
+| 3 | A `ManualClock` test proves two reads without advancement are equal and advancing by 500 returns exactly 500 more. | `packages/timeline/src/clock.test.ts`: `starts at zero and reads the same value twice without advancement`, and `advance(500) returns exactly 500 and leaves now() at exactly 500`. |
+| 4 | A resolver test asserts state at three named instants and a negative case for a missing anchor, unknown primitive, NaN/Infinity, and out-of-order word timings. **Amended by S1:** "state" became `entriesDueAt` over resolved entries; the unknown-primitive and non-finite cases are refused at the parse boundary, and anchor existence belongs to `validateCues`. | `packages/timeline/src/reference.test.ts` asserts `[]` at 0 ms, six cue ids at 6,200 ms and twelve at 12,000 ms; `packages/contracts/src/cue-sheet.test.ts` proves an unknown primitive and a mismatched params shape are parse failures; the non-finite number is refused by `z.number()` itself (established against zod 4.6.7 at T4, and not re-tested per `AGENTS.md` §1.10.2); `packages/timeline/src/resolve.test.ts` proves out-of-order and overlapping timings are refused; `packages/scene/src/validate.test.ts` proves an anchor outside the graph is refused. |
+| 5 | `packages/timeline` and `packages/scene` tests run under plain Node with no jsdom; `pnpm test` passes. | Both packages carry a `purity.test.ts` asserting `typeof window === 'undefined'`; the scene guard was demonstrated failing on a temporary violation in `graph.ts` (T14); `pnpm test` runs timeline and scene under the node environment and is green on the P1 close commit. |
+| 6 | ADR 0003, 0004, 0006, 0007, and 0008 are present and accepted. | All five are in `docs/adr/` with `Status: Accepted`; ADR 0015 and 0016 were added during the phase for the scene-identity and cue-params decisions. |
+| 7 | `docs/TECHNICAL_DESIGN.md` §4–§11 reflects the shipped contracts. | Consistency pass on 2026-12-01, listed in the pull request: §4's package table places the primitive registry in `packages/contracts` and marks the player, camera interpolation and physics helpers as P3; §5 records that `Utterance` is a P2 shape and names `UtteranceMeasurement` as the shipped timing shape; §7's `estimatedMinutes` comment matches the single 5–12 range; §9's `setParam` and `enableGrab` validation cells name the checks T15 shipped. |
 
 **Scope-cut rule:** cut primitive coverage to the smallest set that supports one hand-authored reference scene; never cut purity, anchor validation, or the timeline contract.
 
