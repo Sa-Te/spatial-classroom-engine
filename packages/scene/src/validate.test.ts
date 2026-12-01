@@ -377,6 +377,27 @@ describe('validateCues', () => {
     expect(validateCues(sheet, graphOf(fixtureSpec), fixtureSpec).ok).toBe(true);
   });
 
+  it("reports the grab's object before its parameter when both are wrong", () => {
+    // One cue, two defects: the object is absent from the spec's scene and the
+    // parameter is a legal name (Q10) this spec never declares. Swapping the two
+    // checks in validate.ts leaves both cues' problems intact but reorders this
+    // list, so the exact sequence is what is asserted, not just membership.
+    const sheet = sheetOf([
+      {
+        id: 'c15',
+        track: 'learner',
+        primitive: 'learner.enableGrab',
+        params: { objectId: 'moon', parameter: 'axisTiltDeg' },
+        at: wordZero,
+      },
+    ]);
+
+    expect(problemsOf(validateCues(sheet, graphOf(fixtureSpec), fixtureSpec))).toEqual([
+      { code: 'OBJECT_NOT_IN_SCENE', cueId: 'c15', objectId: 'moon' },
+      { code: 'PARAMETER_NOT_DECLARED', cueId: 'c15', parameter: 'axisTiltDeg' },
+    ]);
+  });
+
   it('reads the bounds from the spec, not from a constant', () => {
     // [10, 20] rather than the fixture's [0, 90]: 9 and 15 are accepted by the
     // fixture's own range, so only a validator that reads this entry separates them.
