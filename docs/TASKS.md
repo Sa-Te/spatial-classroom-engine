@@ -130,4 +130,4 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - Post-judge corrections in the same branch: the fixture comment said "the signed ten" while listing seven, and GOTCHAS §7.4 claimed the ask rules stop the denial counter — a non-interactive `opencode run` auto-rejects an `ask`, so the counter still grows. Both were corrected before merge.
   - Judge observation not taken: `node:fs` is a substring match that would also flag `node:fs/promises`; it mirrors `packages/timeline`'s guard, and diverging one package's detector would be the worse inconsistency.
   - Debt carried: ROADMAP `T4-units` still says `Vec3` and `src/units.ts` move to T14; no coordinates shipped, so the row needs a human amendment because ROADMAP changes need sign-off. The lockfile changed only by the `packages/scene` importer.
-  - Merge SHA: recorded in the next docs delta.
+  - Merge SHA: `55a9bf3` (PR #31), CI green on the merge commit.
