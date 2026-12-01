@@ -313,6 +313,9 @@ importers:
         specifier: workspace:*
         version: link:../contracts
     devDependencies:
+      '@sce/scene':
+        specifier: workspace:*
+        version: link:../scene
       '@types/node':
         specifier: ^20.19.43
         version: 20.19.43
