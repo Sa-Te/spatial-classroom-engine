@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./graph": "./src/graph.ts",
-    "./validate": "./src/validate.ts"
+    "./graph": {
+      "types": "./dist/graph.d.ts",
+      "default": "./dist/graph.js"
+    },
+    "./validate": {
+      "types": "./dist/validate.d.ts",
+      "default": "./dist/validate.js"
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

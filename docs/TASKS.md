@@ -1,10 +1,8 @@
 # TASKS
 
-Phase: **P1 — contracts and pure core (complete, closed 2026-12-01)**
+Phase: **P2 — lesson authoring pipeline (agreed 2026-12-01)**
 
-Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named tests and test names, the purity check output, and ADRs 0003, 0004, 0006, 0007, 0008 accepted. The frozen decisions that govern every task below are recorded in `docs/ROADMAP.md` P1 "Frozen decisions (human, 2026-11-27)". P1's exit evidence is recorded item by item in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)".
-
-**No P2 task may enter this file until the human signs P2 off.** `docs/ROADMAP.md` carries P2 as `status: not-started`, `agreed: pending-human`; adding one before that sign-off would be inventing scope.
+Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded in its "Frozen decisions (human, 2026-12-01)". P1's exit evidence stays recorded in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 ## In flight
 
@@ -157,3 +155,16 @@ Phase definition of done: `docs/ROADMAP.md` P1 — `pnpm verify`, the named test
   - Deviations: `packages/scene/package.json` entered the file list because the fact-check found the package had no entry point at all; the reference test also asserts `checkOrdering`, beyond the three enumerated assertions; the dictated commit subject is 73 characters, one over §1.16's limit, and was used verbatim.
   - Judge observation not taken: the fixture imports `UtteranceMeasurement` from `../src/fallback.js`; moving that type into `packages/contracts` is a contract decision, not T16's.
   - Merge SHA: `2bd1beb` (PR #34), CI green on the merge commit.
+- T17 — Package builds and runtime resolution — `feat(build): emit package dist and resolve packages at runtime` (branch `feat/p2-t17-build`, `efbe825` the record, `92b44b0` the build, `7b46c19` the timeline entry point, `04d3ab6` a comment correction; judged HEAD `04d3ab6`). Proving command: `pnpm build && pnpm --filter @sce/server test && curl -sS http://localhost:8081/health/live && pnpm verify`. **Execution: the coder** — 82 timeline, 28 scene, 8 server, 131 contracts tests; `pnpm verify` exit 0; the built server answered `200 OK`. **Standalone reviewer: PARTIAL VERIFICATION, no verdict** — it ran `pnpm verify` green and exhausted its step budget; five auto-rejects in that invocation; recorded as an execution, not a review. **Judge: PASS** on the accumulated diff, with two non-blocking notes.
+  - Red was a resolution failure, not a missing module: with `exports` pointing at `dist` and nothing built, `Failed to resolve entry for package "@sce/contracts"`. Green after `pnpm build:packages`: 8/8 server tests.
+  - Exports as shipped: contracts `.` → `dist/index.{d.ts,js}`, with `main` and `types` moved too; timeline `.` → `dist/index.{d.ts,js}`; scene `./graph` and `./validate` → `dist/*.{d.ts,js}` and no `.` entry. No path reaches `src`.
+  - Root scripts: `build` = `pnpm build:packages && pnpm -r --filter "./apps/*" build`; `typecheck` and `test` each run `build:packages` first; `build:packages` is new.
+  - The server witness is a value import — `import { ApiErrorSchema } from '@sce/contracts'` — parsed in one test and rejected for a missing `retryable` in a second. It is genuine: moving `packages/contracts/dist` aside makes that test fail to resolve the package.
+  - After a build, node resolves all four names — `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph`, `@sce/scene/validate` — and `@sce/timeline` exposes `resolve`, `entriesDueAt`, `sortTimeline`, `checkOrdering`, `computeDrift` and `ManualClock`.
+  - The built server answered `HTTP/1.1 200 OK` with `{"status":"ok","service":"sce-server","version":"0.0.0"}` on 8081.
+  - graphify `update .`: 1694 nodes, 2223 edges, 112 communities; `dist` is not indexed.
+  - Deviations: the timeline package had no entry point, so `src/index.ts` and its test were added and the file list amended — the dictated `.` target (`dist/timeline.js`) would have exposed the sorter alone while P2 imports `resolve`; `index.test.ts` was added by the coder and kept because it guards the entry surface.
+  - Corrected in the record: the coder reported that vitest resolves workspace packages to source. That is false for cross-package imports — removing `packages/contracts/dist` makes the server test fail to resolve — so the comment in `index.test.ts` was rewritten to say the bare name resolves through `exports` to `dist`.
+  - Judge note not taken: a self-import inside `packages/timeline` may resolve through vitest's local path rather than the export map; the manifest assertion in `index.test.ts` guards the map itself, and the cross-package server test guards runtime resolution.
+  - Lockfile unchanged; no new dependency.
+  - Merge SHA: recorded in the next docs delta.
