@@ -152,6 +152,10 @@ Signed off with P2. These are decided. A later task does not re-open them, does 
 | P2-cost | P2 spends nothing. The mock reports units and a zero cost, and the ledger is exercised end to end. A real adapter may be added behind the port later without touching the pipeline. |
 | OPEN-1 | Resolved: no free TTS returns per-word boundaries, so the proportional fallback is the permanent path for free engines and is not a temporary measure. A paid provider that returns timestamps may be added behind TtsProvider later, with no change to the resolver. P2 therefore ships the port and the mock only. |
 | P2-db | From T19 onward every test that touches the database uses 127.0.0.1 rather than localhost, and fails loudly with a named error when the database is unreachable. A skipped database test is treated as a failed one. |
+| P2-utterance | Utterance is { utteranceId, durationMs, wordTimings: WordTiming[] \| null }. It carries no audio field in P2: nothing consumes audio before P3's player, and a nullable audio placeholder would be an invented field later phases must work around. Its shape matches UtteranceMeasurement so a TTS result feeds ResolveInput.utterances without an adapter. |
+| P2-mock-fixtures | The LLM mock ships no default fixtures. It is constructed with a fixture registry, parses each fixture against the schema the caller passes, and refuses with a named code when a kind has no fixture. T18 therefore invents no product data; T21 onward supply the real fixtures. |
+
+**Recorded correction (2026-12-02).** The `P2-utterance` row omits `startMs`, but `ResolveInput.utterances` values are `UtteranceMeasurement` (`docs/TECHNICAL_DESIGN.md` §10.2), which has it. Without `startMs` the row's "no adapter" claim is false and T18's type-level compatibility test cannot pass, so `Utterance` carries `startMs` and the TTS mock returns `0` for it. The row's prohibition stands: no audio field.
 
 **In scope**
 - Server modules: `session`, `research`, `planner`, `composer`, `director`, `validator`, `builder`, and `cost`. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2]

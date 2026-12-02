@@ -98,12 +98,36 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 Domain and application code never import an SDK. Each port has at least one real adapter and one deterministic mock.
 
 ```ts
+export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct'; // closed
+
+export interface LlmRequest {
+  kind: LlmTaskKind;
+  promptVersion: string;              // recorded with the artefact for provenance
+  system?: string;
+  user: string;
+}
+
 export interface LlmProvider {
-  complete<T>(req: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>;
+  complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>;
+}
+
+export interface TtsRequest {
+  utteranceId: string;
+  text: string;
+  voiceId: string;
+  style?: { pace: 'slow' | 'normal'; emphasis?: string[] };
+}
+
+export interface Utterance {
+  utteranceId: string;
+  startMs: number;                    // where the utterance begins on the lesson axis
+  durationMs: number;
+  wordTimings: WordTiming[] | null;   // null when the engine returned no boundaries
+  // no audio field: audio arrives in P3
 }
 
 export interface TtsProvider {
-  synthesise(req: { text: string; voiceId: string; style?: TtsStyle }): Promise<Utterance>;
+  synthesise(request: TtsRequest, signal?: AbortSignal): Promise<Utterance>;
 }
 
 export interface SttProvider {
@@ -128,7 +152,11 @@ export interface CharacterProvider { load(characterId: string): Promise<Characte
 export interface LessonRenderer { render(lesson: Lesson): Promise<{ bytes: Uint8Array }>; }
 ```
 
-TtsProvider returns an Utterance whose word timings are **optional in the type**, so the “no timestamps” case is something the resolver must handle explicitly rather than a silent zero. `Utterance` itself is a P2 shape: no adapter exists in P1, so it is not defined in code; the timing shape the resolver consumes is `UtteranceMeasurement` (§10.2).
+The LLM and TTS ports ship at T18 in `apps/server/src/platform/llm/provider.ts` and `apps/server/src/platform/tts/provider.ts`, with the signatures above. `ZodType` is re-exported as a type by `@sce/contracts` (`packages/contracts/src/index.ts`), so the port names the caller's schema type without `apps/server` depending on `zod`: pnpm's strict layout refuses an undeclared package, and adding one would move a lockfile importer the frozen `P2-build` decision does not allow. `Utterance` is defined in code and carries `startMs`, because `ResolveInput.utterances` values are `UtteranceMeasurement` (§10.2) — the TTS result feeds the resolver with no adapter. Its word timings are **optional in the type**, so the "no timestamps" case is something the resolver must handle explicitly rather than a silent zero.
+
+Every provider refusal is one `ProviderError` carrying a closed `ProviderErrorCode`: `PROVIDER_NO_FIXTURE` (no recorded answer for the requested kind, never a default), `PROVIDER_SCHEMA_MISMATCH` (the answer fails the caller's schema, never returned raw) and `PROVIDER_ABORTED` (the signal fired, which is an error rather than a quiet empty result). A caller switches on those three and nothing else.
+
+**P2 ships mocks only.** `MockLlmProvider` answers from a fixture registry the constructor is given and ships no fixtures of its own (frozen decision `P2-mock-fixtures`); `MockTtsProvider` measures a duration and, in `withWordTimings`, invents evenly spaced boundaries, while `withoutWordTimings` returns `null` so the §10.3 fallback is exercised. Real adapters are P3+. `Utterance` has no audio field because nothing consumes audio before the P3 player; a nullable placeholder would be a field every later phase has to work around.
 
 ## 6  The evidence packet
 

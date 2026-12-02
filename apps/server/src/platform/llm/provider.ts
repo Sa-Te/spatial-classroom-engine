@@ -1,0 +1,60 @@
+/**
+ * The text-generation port (docs/TECHNICAL_DESIGN.md §5). Domain and application
+ * code depend on this interface, never on an SDK: the real adapter is a P2+
+ * concern, the mock is what every test and every mock-provider run uses.
+ *
+ * `LlmTaskKind` is closed on purpose. A model call's kind selects its prompt
+ * version and its fixture; a fifth kind is a schema change, not a string.
+ */
+import type { ZodType } from '@sce/contracts';
+
+export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct';
+
+export interface LlmRequest {
+  readonly kind: LlmTaskKind;
+  /** The prompt revision this call belongs to, recorded with the artefact for provenance. */
+  readonly promptVersion: string;
+  readonly system?: string;
+  readonly user: string;
+}
+
+/**
+ * The one method of zod's `ZodType<T>` the port needs is declared structurally
+ * nowhere: the port names `ZodType<T>` itself, re-exported as a type by
+ * `@sce/contracts`. That indirection is what lets `apps/server` type the port
+ * without depending on `zod` directly — pnpm's strict layout refuses a package
+ * it does not declare, and adding zod would move a lockfile importer the frozen
+ * `P2-build` decision does not allow. Any real zod schema satisfies the type, so
+ * the caller passes `ClaimSchema` and gets a `Claim`.
+ *
+ * Model output is untrusted input (AGENTS.md §1.11): the schema the caller hands
+ * in is the boundary, and the port never returns unparsed data.
+ */
+export interface LlmProvider {
+  complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>;
+}
+
+/**
+ * Every way a provider refuses. Closed: a caller switches on these three and
+ * nothing else, and each one is a failure — never "empty output" or "still
+ * loading". Aborting is an error rather than a quiet empty result, because a
+ * cancelled stage must not be mistaken for a stage that produced nothing.
+ */
+export type ProviderErrorCode =
+  'PROVIDER_NO_FIXTURE' | 'PROVIDER_SCHEMA_MISMATCH' | 'PROVIDER_ABORTED';
+
+/**
+ * The single error type every provider port throws, so a caller catches one
+ * class and reads one field. Declared here rather than in a shared module
+ * because `llm` is the first port and T18's file list has no `platform/errors.ts`;
+ * `tts/mock.ts` imports this class for `PROVIDER_ABORTED`.
+ */
+export class ProviderError extends Error {
+  readonly code: ProviderErrorCode;
+
+  constructor(code: ProviderErrorCode, message: string) {
+    super(message);
+    this.name = 'ProviderError';
+    this.code = code;
+  }
+}
