@@ -283,4 +283,56 @@ describe('P2 schema', () => {
       constraint: readErrorField(failure, 'constraint'),
     }).toEqual({ code: '23505', constraint: 'lessons_session_id_version_unique' });
   });
+
+  it('refuses a build_events state outside the eight pipeline states', async () => {
+    const { db } = await prepareTestDatabase();
+
+    const session = required(
+      await db.insert(schema.sessions).values(SESSION_VALUES).returning(),
+      'sessions',
+    );
+
+    // 'exploded' is deliberately close to 'failed': the check must be the closed
+    // set of eight, not "any of the plausible words".
+    const failure = await captureFailure(() =>
+      db.insert(schema.buildEvents).values({
+        sessionId: session.id,
+        seq: 1,
+        state: 'exploded',
+        payload: { message: 'exploded' },
+      }),
+    );
+
+    expect(failure).not.toBeNull();
+    expect({
+      code: readErrorField(failure, 'code'),
+      constraint: readErrorField(failure, 'constraint'),
+    }).toEqual({ code: '23514', constraint: 'build_events_state_check' });
+  });
+
+  it('refuses a second build_events row with the same (session_id, seq)', async () => {
+    const { db } = await prepareTestDatabase();
+
+    const session = required(
+      await db.insert(schema.sessions).values(SESSION_VALUES).returning(),
+      'sessions',
+    );
+
+    const eventValues = {
+      sessionId: session.id,
+      seq: 1,
+      state: 'queued',
+      payload: { message: 'Queued', percent: 0 },
+    };
+
+    await db.insert(schema.buildEvents).values(eventValues);
+
+    const failure = await captureFailure(() => db.insert(schema.buildEvents).values(eventValues));
+
+    expect(failure).not.toBeNull();
+    expect({
+      code: readErrorField(failure, 'code'),
+      constraint: readErrorField(failure, 'constraint'),
+    }).toEqual({ code: '23505', constraint: 'build_events_session_id_seq_unique' });
+  });
 });

@@ -56,13 +56,19 @@ export interface TestDatabase {
   pool: Pool;
 }
 
-/** `DATABASE_URL` with the host forced to 127.0.0.1 — never localhost (`GOTCHAS.md` §2.2). */
-function databaseUrl(database: string): string {
-  const url = new URL(
-    process.env['DATABASE_URL'] ?? 'postgres://sce:sce_dev_password@127.0.0.1:5432/sce_dev',
-  );
+const FALLBACK_DATABASE_URL = 'postgres://sce:sce_dev_password@127.0.0.1:5432/sce_dev';
+
+/**
+ * `DATABASE_URL` with the host forced to 127.0.0.1 — never localhost
+ * (`GOTCHAS.md` §2.2). Naming a database overrides the path; omitting one keeps
+ * the database the server actually uses.
+ */
+function configuredDatabaseUrl(database?: string): string {
+  const url = new URL(process.env['DATABASE_URL'] ?? FALLBACK_DATABASE_URL);
   url.hostname = '127.0.0.1';
-  url.pathname = `/${database}`;
+  if (database !== undefined) {
+    url.pathname = `/${database}`;
+  }
   return url.toString();
 }
 
@@ -88,8 +94,32 @@ export async function closeTestDatabase(): Promise<void> {
   await settled?.pool.end();
 }
 
+/**
+ * Opens a short-lived pool on the configured database and proves it answers.
+ * Deliberately non-destructive: two test files running in parallel must not both
+ * rebuild `sce_test`, so this never resets a schema. Connection failures become
+ * `DatabaseUnreachableError`; a SQL error is rethrown unchanged, because that is
+ * a defect in the query rather than a stopped server.
+ */
+export async function connectToConfiguredDatabase(): Promise<Pool> {
+  const target = configuredDatabaseUrl();
+  const pool = new Pool({ connectionString: target, connectionTimeoutMillis: 5_000 });
+  pool.on('error', () => undefined);
+
+  try {
+    await pool.query('select 1');
+    return pool;
+  } catch (error) {
+    await pool.end().catch(() => undefined);
+    if (isConnectionFailure(error)) {
+      throw new DatabaseUnreachableError(targetHost(target), error);
+    }
+    throw error;
+  }
+}
+
 async function createMigratedDatabase(): Promise<TestDatabase> {
-  const target = databaseUrl(TEST_DATABASE);
+  const target = configuredDatabaseUrl(TEST_DATABASE);
 
   await ensureDatabaseExists(target);
 
@@ -120,7 +150,7 @@ async function createMigratedDatabase(): Promise<TestDatabase> {
 
 async function ensureDatabaseExists(target: string): Promise<void> {
   const admin = new Pool({
-    connectionString: databaseUrl(MAINTENANCE_DATABASE),
+    connectionString: configuredDatabaseUrl(MAINTENANCE_DATABASE),
     connectionTimeoutMillis: 5_000,
   });
   admin.on('error', () => undefined);

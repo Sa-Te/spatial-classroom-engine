@@ -267,6 +267,27 @@ curl -i localhost:8081/health/live    # expect 200
 docker compose start postgres
 ```
 
+### 4.4  Drizzle hides the Postgres error behind a cause chain
+
+**SYMPTOM** A duplicate key or a failed check arrives as a bare `DrizzleQueryError` — "Failed query: insert into …" — and `error.code` and `error.constraint` are both `undefined`. The test cannot tell 23505 from 23514, and cannot name the constraint that fired.
+
+**CAUSE** `drizzle-orm` wraps the driver error instead of rethrowing it. The Postgres verdict (`code`, `constraint`, `detail`) sits on `error.cause`, and a driver or pool layer can put one more hop between them.
+
+**FIX** Walk the cause chain with a bounded loop and read the field from the first level that carries it. `readErrorField` in `apps/server/src/db/test-database.ts` does exactly this, and the bound is part of the fix:
+
+```ts
+for (let depth = 0; depth < 4; depth += 1) {
+  if (typeof current !== 'object' || current === null) return undefined;
+  const record = current as Record<string, unknown>;
+  if (typeof record[field] === 'string') return record[field];
+  current = record['cause'];
+}
+```
+
+A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a driver change worth seeing.
+
+**NEVER** Assert on the outer error's `code` and conclude the constraint did not fire. The insert was refused; the verdict is one or two `cause` hops down.
+
 ## 5  Engine, 3D, and timing
 
 ### 5.1  Sixty-frames-per-second state in React state destroys the frame budget

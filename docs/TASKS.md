@@ -52,6 +52,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - The fallback test helper's utterance text is always three words, so the word-count edge is untested above three. Widen the helper when a fallback case needs it.
 - `checkOrdering` has no caller and is not wired into `resolve`; its consumer is P2's authoring pipeline, and possibly T16's reference test. Do not couple it to the drift report, which has no need for ordering rules.
 - claude-mem's observer has been signed out since 2026-10-20, and every agent session now reports it. It is a Claude Code credential problem, not a defect in this repository: fix it with `/login` there. Recorded once, here; do not repeat it in another task's notes.
+- `utterances` persists only `word_timings`; the P2 `Utterance` shape also carries `startMs` and `durationMs` (`P2-utterance`, with the 2026-12-02 `startMs` correction). The first task that writes TTS output to the database must reconcile the persisted columns with that shape. T19's columns match `docs/TECHNICAL_DESIGN.md` §13 as written, so this is not a T19 defect.
 
 ## Done
 

@@ -2,7 +2,8 @@ import 'dotenv/config';
 
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
-import { createDb, pingDatabase } from './client.js';
+import { pingDatabase } from './client.js';
+import { connectToConfiguredDatabase } from './test-database.js';
 
 describe('pingDatabase', () => {
   it('returns false against an unreachable database', async () => {
@@ -18,10 +19,10 @@ describe('pingDatabase', () => {
     }
   });
 
-  const databaseUrl = process.env.DATABASE_URL;
-
-  it.skipIf(!databaseUrl)('returns true against the configured database', async () => {
-    const { pool } = createDb(databaseUrl as string);
+  // Unconditional by `P2-db`: a database test that skips is a failed one. An
+  // unreachable server throws DatabaseUnreachableError from the helper instead.
+  it('returns true against the configured database', async () => {
+    const pool = await connectToConfiguredDatabase();
 
     try {
       await expect(pingDatabase(pool)).resolves.toBe(true);
