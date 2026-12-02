@@ -95,7 +95,7 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 
 ## 5  Ports
 
-Domain and application code never import an SDK. Each port has at least one real adapter and one deterministic mock; the LLM and TTS adapters are P3+, so P2 ships their mocks only.
+Domain and application code never import an SDK. The target is one real adapter and one deterministic mock per port; the LLM and TTS adapters are P3+, so P2 ships their mocks only.
 
 ```ts
 export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct'; // closed

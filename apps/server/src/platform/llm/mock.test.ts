@@ -71,8 +71,8 @@ describe('MockLlmProvider', () => {
   });
 
   it('refuses a fixture that fails the caller schema, naming the kind', async () => {
-    // Missing `url`, and `retrievedAt` is not an ISO instant: two independent
-    // reasons for the real schema to reject it.
+    // Omits both `url` and `retrievedAt`: required fields the real schema
+    // refuses to default, so the caller's parse is what rejects it.
     const provider = new MockLlmProvider({
       plan: { fixture: { id: 'src-1', title: 'Axial tilt' }, schemaName: 'SourceSchema' },
     });

@@ -19,7 +19,7 @@ const PLATFORM_SEGMENT = 'platform/';
 // segment, not a trailing slash, is what closes the slash-less evasion.
 const PLATFORM_SPECIFIER = /(^|\/)platform(\/|$)/;
 const PLATFORM_DIR = join(SRC_DIR, 'platform');
-const FORBIDDEN_MODULES = ['node:fs', 'node:http', 'node:net'];
+const FORBIDDEN_MODULES = ['node:fs', 'node:http', 'node:https', 'node:net'];
 const SDK_HINTS = ['openai', 'anthropic', '@google', 'groq', 'elevenlabs'];
 
 interface SourceFile {
@@ -82,6 +82,7 @@ describe('provider boundary', () => {
     const source = [
       "import x from 'openai';",
       "import 'node:fs';",
+      "import 'node:https';",
       "import { db } from '../db/client.js';",
       "import y from '../platform';",
     ].join('\n');
@@ -89,7 +90,13 @@ describe('provider boundary', () => {
     // Exact list, in source order: a form the pattern silently drops is the
     // evasion this test exists to catch, and it would pass `toEqual` only if
     // it were extracted.
-    expect(specifiersIn(source)).toEqual(['openai', 'node:fs', '../db/client.js', '../platform']);
+    expect(specifiersIn(source)).toEqual([
+      'openai',
+      'node:fs',
+      'node:https',
+      '../db/client.js',
+      '../platform',
+    ]);
   });
 
   it('treats the platform directory as a path segment, not a substring', () => {
