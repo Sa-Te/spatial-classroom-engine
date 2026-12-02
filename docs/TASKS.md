@@ -10,7 +10,33 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T18 — Provider ports and deterministic mocks
+
+- **Status:** ready
+- **Phase:** P2
+- **Files (only these):**
+  - `apps/server/src/platform/llm/provider.ts`, `apps/server/src/platform/llm/mock.ts`, `apps/server/src/platform/llm/mock.test.ts` — new.
+  - `apps/server/src/platform/tts/provider.ts`, `apps/server/src/platform/tts/mock.ts`, `apps/server/src/platform/tts/mock.test.ts` — new.
+  - `apps/server/src/platform/boundary.test.ts` — new.
+  - `packages/contracts/src/index.ts` — one additive type export, `export type { ZodType } from 'zod'`, so the port can name the caller's schema type without `apps/server` depending on zod.
+  - `apps/server/package.json` — `@sce/timeline` as a devDependency, so the TTS compatibility test calls the real `resolve`.
+  - `pnpm-lock.yaml` — the `apps/server` importer alone.
+  - `docs/TECHNICAL_DESIGN.md` §5.
+- **Contract:** ADR 0008 and §5. Frozen decisions `P2-ports`, `P2-utterance` and `P2-mock-fixtures` (`docs/ROADMAP.md` "Frozen decisions (human, 2026-12-01)"). `WordTiming` comes from `@sce/contracts`; `Utterance` deliberately matches `UtteranceMeasurement` in `packages/timeline/src/fallback.ts`, so a TTS result feeds `ResolveInput.utterances` without an adapter.
+- **Decision (architect, 2026-12-02, human-approved):** the task's premise that no dependency is needed was wrong. `apps/server` cannot see `zod` (it is `@sce/contracts`'s dependency) or `@sce/timeline` (no edge exists), and pnpm's strict layout refuses both. Approved: `packages/contracts` re-exports `ZodType` as a type, which costs no lockfile line, and `apps/server` takes `@sce/timeline` as a devDependency, so the lockfile changes by the server importer alone.
+- **Done when:**
+  1. `LlmProvider.complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>`, with `LlmRequest = { kind: LlmTaskKind; promptVersion: string; system?: string; user: string }` and `LlmTaskKind` closed to `research | plan | compose | direct`.
+  2. `TtsProvider.synthesise(request, signal?): Promise<Utterance>`; `Utterance = { utteranceId: string; durationMs: number; wordTimings: WordTiming[] | null }` with **no audio field**, asserted with `expectTypeOf`.
+  3. The LLM mock is constructed with a fixture registry and returns the fixture for the requested kind, parsed by the caller's schema. A kind with no fixture refuses with `PROVIDER_NO_FIXTURE`; a fixture that fails the schema refuses with `PROVIDER_SCHEMA_MISMATCH` naming the kind. It records every call as `{ kind, promptVersion, schemaName, calls }`, and a test asserts the record.
+  4. The TTS mock has two modes: `withWordTimings` returns ascending `WordTiming`s whose `startMs` values match the requested text's word count, and `withoutWordTimings` returns `wordTimings: null` with a measured `durationMs`. A test proves both results are directly acceptable to `ResolveInput.utterances` by type and by value.
+  5. An aborted signal makes both mocks reject with `PROVIDER_ABORTED`, never resolve.
+  6. `boundary.test.ts` proves the seam: no file under `src/` outside `platform/` imports `platform/`; no file under `platform/` imports `node:fs`, `node:http`, `node:net` or a db module; no file under `platform/` imports an SDK (scan for `openai`, `anthropic`, `@google`, `groq`, `elevenlabs`, and any `@`-scoped vendor package). The scan is demonstrated failing on a temporary inserted violation, then the violation is removed.
+  7. §5 states the port signatures, the closed error codes, that P2 ships mocks only, and that audio arrives in P3.
+  8. The lockfile does not change. No dependency is added; `zod` is already present.
+- **Out of scope:** a real adapter, retries, timeouts, a provider registry, configuration loading, any DB call, any SDK import, any product fixture data.
+- **Proving command:** `pnpm build:packages && pnpm --filter @sce/server exec vitest run src/platform && pnpm typecheck && pnpm format:check` — `build:packages` is prepended because since T17 the packages resolve from `dist`, so a filtered test on a clean tree needs the build first.
+- **Skill:** test-driven-development
+- **Estimated:** about 200 changed lines
 
 ## Deferred housekeeping
 
@@ -25,6 +51,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - `textOfUtterance` is O(n) per fallback cue. Acceptable at present scale; note it.
 - The fallback test helper's utterance text is always three words, so the word-count edge is untested above three. Widen the helper when a fallback case needs it.
 - `checkOrdering` has no caller and is not wired into `resolve`; its consumer is P2's authoring pipeline, and possibly T16's reference test. Do not couple it to the drift report, which has no need for ordering rules.
+- claude-mem's observer has been signed out since 2026-10-20, and every agent session now reports it. It is a Claude Code credential problem, not a defect in this repository: fix it with `/login` there. Recorded once, here; do not repeat it in another task's notes.
 
 ## Done
 
