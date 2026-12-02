@@ -614,8 +614,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 | sessions | one learner’s visit | id, audience_profile jsonb, sensitivity jsonb, state, budget_tokens, created_at, expires_at |
 | topics | what was asked | id, session_id, raw_text, normalised_intent, depth |
 | evidence_packets | frozen research | id, topic_id, schema_version, researched_at, payload jsonb |
-| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, version |
-| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb, scene_spec jsonb |
+| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, version, schema_version |
+| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb, scene_spec jsonb, schema_version |
 | utterances | narration + timings | id, scene_id, text, voice_id, word_timings jsonb |
 | build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb |
 | notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, created_at |

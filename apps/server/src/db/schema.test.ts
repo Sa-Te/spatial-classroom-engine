@@ -6,6 +6,8 @@ import { closeTestDatabase, prepareTestDatabase, readErrorField } from './test-d
 
 /** A fixed instant so the round-trip assertion does not depend on the clock. */
 const RESEARCHED_AT = new Date('2026-12-02T09:00:00.000Z');
+/** The retention deadline P2 writes; its window is P6's decision (OPEN-5). */
+const EXPIRES_AT = new Date('2027-01-01T00:00:00.000Z');
 
 const SESSION_VALUES = {
   audienceProfile: {
@@ -17,6 +19,7 @@ const SESSION_VALUES = {
   sensitivity: { flags: [] },
   state: 'grounding',
   budgetTokens: 60_000,
+  expiresAt: EXPIRES_AT,
 } as const;
 
 /** `noUncheckedIndexedAccess` makes a returned row `T | undefined`; a silent skip is a defect. */
@@ -160,8 +163,8 @@ describe('P2 schema', () => {
       .from(schema.sessions)
       .where(eq(schema.sessions.id, session.id));
     expect(sessionRow?.state).toBe('grounding');
-    // P2 writes the retention deadline and nothing reads it until P6 (OPEN-5).
-    expect(sessionRow?.expiresAt).toBeNull();
+    // P2 writes the retention deadline; nothing reads it until P6 answers OPEN-5.
+    expect(sessionRow?.expiresAt?.toISOString()).toBe(EXPIRES_AT.toISOString());
 
     const [topicRow] = await db.select().from(schema.topics).where(eq(schema.topics.id, topic.id));
     expect(topicRow?.rawText).toBe('Why is it hotter in July?');
