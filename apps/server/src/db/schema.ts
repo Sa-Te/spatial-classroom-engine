@@ -1,4 +1,15 @@
-import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const appMeta = pgTable('app_meta', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -6,3 +17,123 @@ export const appMeta = pgTable('app_meta', {
   value: text('value').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const sessions = pgTable('sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  audienceProfile: jsonb('audience_profile').notNull(),
+  sensitivity: jsonb('sensitivity').notNull(),
+  state: text('state').notNull(),
+  budgetTokens: integer('budget_tokens').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Written by P2 and read by nothing yet: the retention window is OPEN-5, P6's
+  // decision. The column exists now so deleting an expired session needs no migration.
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+});
+
+export const topics = pgTable('topics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => sessions.id, { onDelete: 'cascade' }),
+  rawText: text('raw_text').notNull(),
+  normalisedIntent: text('normalised_intent').notNull(),
+  depth: integer('depth').notNull(),
+});
+
+export const evidencePackets = pgTable('evidence_packets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  topicId: uuid('topic_id')
+    .notNull()
+    .references(() => topics.id, { onDelete: 'cascade' }),
+  schemaVersion: integer('schema_version').notNull(),
+  researchedAt: timestamp('researched_at', { withTimezone: true }).notNull(),
+  payload: jsonb('payload').notNull(),
+});
+
+export const lessons = pgTable(
+  'lessons',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    evidencePacketId: uuid('evidence_packet_id')
+      .notNull()
+      .references(() => evidencePackets.id, { onDelete: 'cascade' }),
+    plan: jsonb('plan').notNull(),
+    status: text('status').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    version: integer('version').notNull(),
+    schemaVersion: integer('schema_version').notNull().default(1),
+  },
+  // A rebuild inserts version = max(version) + 1; a shipped row is never mutated,
+  // so this is what keeps a built lesson reproducible (`P2-versioning`).
+  (table) => [unique('lessons_session_id_version_unique').on(table.sessionId, table.version)],
+);
+
+export const scenes = pgTable('scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lessonId: uuid('lesson_id')
+    .notNull()
+    .references(() => lessons.id, { onDelete: 'cascade' }),
+  index: integer('index').notNull(),
+  idea: text('idea').notNull(),
+  cueSheet: jsonb('cue_sheet').notNull(),
+  sceneSpec: jsonb('scene_spec').notNull(),
+  schemaVersion: integer('schema_version').notNull().default(1),
+});
+
+export const utterances = pgTable('utterances', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sceneId: uuid('scene_id')
+    .notNull()
+    .references(() => scenes.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  voiceId: text('voice_id').notNull(),
+  // Nullable on purpose: null means the engine returned no word boundaries and
+  // the resolver takes its proportional fallback (§10.3). No audio column: P2
+  // consumes no audio (`P2-utterance`).
+  wordTimings: jsonb('word_timings'),
+});
+
+export const costEntries = pgTable('cost_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => sessions.id, { onDelete: 'cascade' }),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  promptVersion: text('prompt_version').notNull(),
+  // artefact_id is deliberately not a foreign key: one ledger serves several
+  // artefact tables, so the pair is a provenance tag, not a referential claim.
+  artefactKind: text('artefact_kind').notNull(),
+  artefactId: uuid('artefact_id').notNull(),
+  units: integer('units').notNull(),
+  // numeric, not a float: currency compared by a budget stop must not drift.
+  estimatedCost: numeric('estimated_cost', { precision: 12, scale: 6 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const buildEvents = pgTable(
+  'build_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    state: text('state').notNull(),
+    payload: jsonb('payload').notNull(),
+  },
+  (table) => [
+    // SSE replays a reconnect from these rows, so the sequence number is the
+    // stream's identity and must be unique per session.
+    unique('build_events_session_id_seq_unique').on(table.sessionId, table.seq),
+    // The eight §15 pipeline states are enforced here rather than in a TypeScript
+    // union: a replayed stream must never read a state the player cannot render.
+    check(
+      'build_events_state_check',
+      sql`${table.state} in ('queued', 'researching', 'planning', 'composing', 'directing', 'validating', 'ready', 'failed')`,
+    ),
+  ],
+);
