@@ -75,3 +75,7 @@ export {
   type SceneAnimateParam,
   type SceneSetParam,
 } from './primitives/index.js';
+
+// The schema type a provider port takes. Re-exported here because apps/server
+// depends on @sce/contracts, not on zod, and the port must name ZodType<T>.
+export type { ZodType } from 'zod';

@@ -210,6 +210,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@sce/timeline':
+        specifier: workspace:*
+        version: link:../../packages/timeline
       '@types/node':
         specifier: ^20.19.43
         version: 20.19.43
