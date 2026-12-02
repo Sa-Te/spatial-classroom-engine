@@ -276,11 +276,20 @@ docker compose start postgres
 **FIX** Walk the cause chain with a bounded loop and read the field from the first level that carries it. `readErrorField` in `apps/server/src/db/test-database.ts` does exactly this, and the bound is part of the fix:
 
 ```ts
-for (let depth = 0; depth < 4; depth += 1) {
-  if (typeof current !== 'object' || current === null) return undefined;
-  const record = current as Record<string, unknown>;
-  if (typeof record[field] === 'string') return record[field];
-  current = record['cause'];
+export function readErrorField(error: unknown, field: 'code' | 'constraint'): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (typeof current !== 'object' || current === null) {
+      return undefined;
+    }
+    const record = current as Record<string, unknown>;
+    const value = record[field];
+    if (typeof value === 'string') {
+      return value;
+    }
+    current = record['cause'];
+  }
+  return undefined;
 }
 ```
 
