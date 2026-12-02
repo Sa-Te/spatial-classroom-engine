@@ -70,8 +70,10 @@ export class MockLlmProvider implements LlmProvider {
       calls: this.records.length + 1,
     });
 
-    // Checked again after the work: an abort that arrives while the answer is
-    // being prepared must still reject rather than resolve.
+    // A second check after the work, for an adapter that awaits between reading
+    // the fixture and answering. This mock never awaits, so no test can reach
+    // this line; it stays because the port's contract is about the adapter, not
+    // about how quick this stand-in happens to be.
     this.throwIfAborted(request, signal);
 
     // Model output is untrusted, so the fixture is parsed by the caller's schema

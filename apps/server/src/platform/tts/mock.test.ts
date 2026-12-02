@@ -45,8 +45,12 @@ describe('Utterance shape', () => {
     // The whole point of the shape: it feeds the resolver with no adapter.
     expectTypeOf<Utterance>().toMatchTypeOf<UtteranceMeasurement>();
     expectTypeOf<Utterance>().toMatchTypeOf<ResolveInput['utterances'][string]>();
-    // P2 has nothing that plays audio, so the type must not offer a field for it.
-    expectTypeOf<Utterance>().not.toHaveProperty('audio');
+    // P2 has nothing that plays audio, so the type must not offer a field for it —
+    // asserted as the exact key set, so a nullable `audioRef?` cannot slip past a
+    // single-name absence check.
+    expectTypeOf<keyof Utterance>().toEqualTypeOf<
+      'utteranceId' | 'startMs' | 'durationMs' | 'wordTimings'
+    >();
   });
 });
 

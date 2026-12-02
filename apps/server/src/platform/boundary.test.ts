@@ -14,6 +14,10 @@ import { describe, expect, it } from 'vitest';
 
 const SRC_DIR = fileURLToPath(new URL('../', import.meta.url));
 const PLATFORM_SEGMENT = 'platform/';
+// A specifier names the seam whether it stops at the directory (`../platform`)
+// or names a file inside it (`../platform/llm/provider.js`). Matching the whole
+// segment, not a trailing slash, is what closes the slash-less evasion.
+const PLATFORM_SPECIFIER = /(^|\/)platform(\/|$)/;
 const PLATFORM_DIR = join(SRC_DIR, 'platform');
 const FORBIDDEN_MODULES = ['node:fs', 'node:http', 'node:net'];
 const SDK_HINTS = ['openai', 'anthropic', '@google', 'groq', 'elevenlabs'];
@@ -34,7 +38,9 @@ function collectSourceFiles(directory: string): string[] {
 }
 
 function specifiersIn(source: string): string[] {
-  const importPattern = /(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
+  // `import 'openai'` is a real import and a real evasion: it has no `from`,
+  // so the from-clause and dynamic-import forms both miss it.
+  const importPattern = /(?:from\s+|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
   return [...source.matchAll(importPattern)].map((match) => match[1] ?? '');
 }
 
@@ -67,11 +73,37 @@ describe('provider boundary', () => {
     expect(SOURCE_FILES.length).toBeGreaterThan(0);
     expect(SOURCE_FILES.map((file) => file.path)).toContain(join('platform', 'llm', 'provider.ts'));
     expect(SOURCE_FILES.map((file) => file.path)).toContain(join('platform', 'tts', 'provider.ts'));
+    // An extractor that returns [] for every file passes every rule below too,
+    // so the positive control is that the tree really yields specifiers.
+    expect(SOURCE_FILES.some((file) => file.specifiers.length > 0)).toBe(true);
+  });
+
+  it('extracts every import form the rules rely on', () => {
+    const source = [
+      "import x from 'openai';",
+      "import 'node:fs';",
+      "import { db } from '../db/client.js';",
+      "import y from '../platform';",
+    ].join('\n');
+
+    // Exact list, in source order: a form the pattern silently drops is the
+    // evasion this test exists to catch, and it would pass `toEqual` only if
+    // it were extracted.
+    expect(specifiersIn(source)).toEqual(['openai', 'node:fs', '../db/client.js', '../platform']);
+  });
+
+  it('treats the platform directory as a path segment, not a substring', () => {
+    expect(PLATFORM_SPECIFIER.test('../platform')).toBe(true);
+    expect(PLATFORM_SPECIFIER.test('../platform/llm/provider.js')).toBe(true);
+    expect(PLATFORM_SPECIFIER.test('@sce/platform')).toBe(true);
+    // A sibling module whose name merely starts with the word is not the seam.
+    expect(PLATFORM_SPECIFIER.test('./platform.ts')).toBe(false);
+    expect(PLATFORM_SPECIFIER.test('./platform-utils.js')).toBe(false);
   });
 
   it('is imported only from inside platform/', () => {
     const offenders = offendingImports(
-      (file, specifier) => !isUnderPlatform(file) && specifier.includes(PLATFORM_SEGMENT),
+      (file, specifier) => !isUnderPlatform(file) && PLATFORM_SPECIFIER.test(specifier),
     );
 
     expect(offenders).toEqual([]);
