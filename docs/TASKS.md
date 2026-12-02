@@ -10,33 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T18 — Provider ports and deterministic mocks
-
-- **Status:** ready
-- **Phase:** P2
-- **Files (only these):**
-  - `apps/server/src/platform/llm/provider.ts`, `apps/server/src/platform/llm/mock.ts`, `apps/server/src/platform/llm/mock.test.ts` — new.
-  - `apps/server/src/platform/tts/provider.ts`, `apps/server/src/platform/tts/mock.ts`, `apps/server/src/platform/tts/mock.test.ts` — new.
-  - `apps/server/src/platform/boundary.test.ts` — new.
-  - `packages/contracts/src/index.ts` — one additive type export, `export type { ZodType } from 'zod'`, so the port can name the caller's schema type without `apps/server` depending on zod.
-  - `apps/server/package.json` — `@sce/timeline` as a devDependency, so the TTS compatibility test calls the real `resolve`.
-  - `pnpm-lock.yaml` — the `apps/server` importer alone.
-  - `docs/TECHNICAL_DESIGN.md` §5.
-- **Contract:** ADR 0008 and §5. Frozen decisions `P2-ports`, `P2-utterance` and `P2-mock-fixtures` (`docs/ROADMAP.md` "Frozen decisions (human, 2026-12-01)"). `WordTiming` comes from `@sce/contracts`; `Utterance` deliberately matches `UtteranceMeasurement` in `packages/timeline/src/fallback.ts`, so a TTS result feeds `ResolveInput.utterances` without an adapter.
-- **Decision (architect, 2026-12-02, human-approved):** the task's premise that no dependency is needed was wrong. `apps/server` cannot see `zod` (it is `@sce/contracts`'s dependency) or `@sce/timeline` (no edge exists), and pnpm's strict layout refuses both. Approved: `packages/contracts` re-exports `ZodType` as a type, which costs no lockfile line, and `apps/server` takes `@sce/timeline` as a devDependency, so the lockfile changes by the server importer alone.
-- **Done when:**
-  1. `LlmProvider.complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>`, with `LlmRequest = { kind: LlmTaskKind; promptVersion: string; system?: string; user: string }` and `LlmTaskKind` closed to `research | plan | compose | direct`.
-  2. `TtsProvider.synthesise(request, signal?): Promise<Utterance>`; `Utterance = { utteranceId: string; durationMs: number; wordTimings: WordTiming[] | null }` with **no audio field**, asserted with `expectTypeOf`.
-  3. The LLM mock is constructed with a fixture registry and returns the fixture for the requested kind, parsed by the caller's schema. A kind with no fixture refuses with `PROVIDER_NO_FIXTURE`; a fixture that fails the schema refuses with `PROVIDER_SCHEMA_MISMATCH` naming the kind. It records every call as `{ kind, promptVersion, schemaName, calls }`, and a test asserts the record.
-  4. The TTS mock has two modes: `withWordTimings` returns ascending `WordTiming`s whose `startMs` values match the requested text's word count, and `withoutWordTimings` returns `wordTimings: null` with a measured `durationMs`. A test proves both results are directly acceptable to `ResolveInput.utterances` by type and by value.
-  5. An aborted signal makes both mocks reject with `PROVIDER_ABORTED`, never resolve.
-  6. `boundary.test.ts` proves the seam: no shipped file under `src/` outside `platform/` imports `platform/`; no shipped file under `platform/` imports `node:fs`, `node:http`, `node:net` or a db module; no shipped file under `platform/` imports an SDK (scan for `openai`, `anthropic`, `@google`, `groq`, `elevenlabs`, any `@`-scoped vendor, and side-effect imports such as `import 'openai'`). Test files are excluded from the scan, because the scanner itself must read the tree. The extractor has a positive control and a synthetic-source test, so a scanner that extracts nothing cannot pass, and the whole scan is demonstrated failing on a temporary inserted violation before it is removed.
-  7. §5 states the port signatures, the closed error codes, that P2 ships mocks only, and that audio arrives in P3.
-  8. The lockfile does not change. No dependency is added; `zod` is already present.
-- **Out of scope:** a real adapter, retries, timeouts, a provider registry, configuration loading, any DB call, any SDK import, any product fixture data.
-- **Proving command:** `pnpm build:packages && pnpm --filter @sce/server exec vitest run src/platform && pnpm typecheck && pnpm format:check` — `build:packages` is prepended because since T17 the packages resolve from `dist`, so a filtered test on a clean tree needs the build first.
-- **Skill:** test-driven-development
-- **Estimated:** about 200 changed lines
+(nothing)
 
 ## Deferred housekeeping
 
@@ -194,4 +168,15 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - Corrected in the record: the coder reported that vitest resolves workspace packages to source. That is false for cross-package imports — removing `packages/contracts/dist` makes the server test fail to resolve — so the comment in `index.test.ts` was rewritten to say the bare name resolves through `exports` to `dist`.
   - Judge note not taken: a self-import inside `packages/timeline` may resolve through vitest's local path rather than the export map; the manifest assertion in `index.test.ts` guards the map itself, and the cross-package server test guards runtime resolution.
   - Lockfile unchanged; no new dependency.
+  - Merge SHA: `e1e64c5` (PR #37), CI green on the merge commit.
+- T18 — Provider ports and deterministic mocks — `feat(platform): add provider ports and deterministic mocks` (branch `feat/p2-t18-providers`, `f35e2dc` the record, `fbf3c45` the ports, `c6dfcde` the review fixes; judged HEAD `c6dfcde`). Proving command: `pnpm build:packages && pnpm --filter @sce/server exec vitest run src/platform && pnpm typecheck && pnpm format:check`. **Execution: the coder** — 20 platform tests, 28 in the server package, 131 contracts, 82 timeline, 28 scene; `pnpm verify` exit 0. **Standalone reviewer: FAIL, then PASS on the delta** — the first review found the boundary scan had no positive control and its regex missed side-effect imports; both were fixed in `c6dfcde`, and the delta review executed 20 tests, typecheck and format before passing. **Judge: PASS** on the accumulated diff, with three observations.
+  - The ports, as shipped: `complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>` with `LlmTaskKind` closed to `research | plan | compose | direct`; `synthesise(request: TtsRequest, signal?): Promise<Utterance>`; `ProviderErrorCode` closed at `PROVIDER_NO_FIXTURE | PROVIDER_SCHEMA_MISMATCH | PROVIDER_ABORTED`.
+  - The LLM mock cannot return an unparsed value: `safeParse`, then `PROVIDER_SCHEMA_MISMATCH` on failure, `return parsed.data` only on success; a test pins it with `not.toBe(fixture)`. It ships no fixtures of its own (`P2-mock-fixtures`) and refuses a missing kind with `PROVIDER_NO_FIXTURE`.
+  - The boundary scan has teeth: a positive control that the tree yields specifiers, a synthetic-source extractor test over four import forms, and a path-segment test. Violations were demonstrated for `node:fs`, `import 'openai'` and a slash-less `../platform`, then removed.
+  - `Utterance` is pinned by `expectTypeOf<keyof Utterance>().toEqualTypeOf<'utteranceId' | 'startMs' | 'durationMs' | 'wordTimings'>()`, so no audio field can be added quietly.
+  - Both TTS modes run through the real `resolve`: `withWordTimings` lands on the measured word with `approximate: false`; `withoutWordTimings` lands on the proportional fallback at `round(1/3 × durationMs)` with `approximate: true` and the cue in `approximateCueIds`.
+  - Abort: an already-aborted signal rejects both mocks with `PROVIDER_ABORTED`. The mock's second abort check is disclosed as unreachable by this mock, because it never awaits between reading the fixture and answering.
+  - Deviations: the dictated `P2-utterance` row omitted `startMs`, which `UtteranceMeasurement` requires; the row was recorded verbatim and a "Recorded correction" paragraph under the table records the resolution, and Done-when 2's literal shape is read with that correction, not against it. `apps/server` gained `@sce/timeline` as a devDependency so the TTS test can call the real `resolve`; the lockfile changed by the server importer alone (three lines). Both were human-approved before implementation.
+  - Judge observations: `ProviderError` lives in `llm/provider.ts` and `tts/mock.ts` imports it across the two ports — acceptable while the code set is shared, and `platform/errors.ts` is its home when a second consumer needs it; `node:https` was missing from the forbidden list and is fixed before merge; one test comment described a field the fixture omits and is corrected.
+  - The TASKS and ROADMAP prose in this branch is architect-authored and was staged by the coder on instruction, which is why those files appear in a task whose file list the architect amended.
   - Merge SHA: recorded in the next docs delta.
