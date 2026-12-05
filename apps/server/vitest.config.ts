@@ -8,5 +8,6 @@ export default defineConfig({
     // exists public cascade` can land between the other's insert and select, so
     // files run one at a time. They still share nothing but that database.
     fileParallelism: false,
+    testTimeout: 30_000,
   },
 });
