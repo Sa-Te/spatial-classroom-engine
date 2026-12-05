@@ -12,7 +12,8 @@ export const SessionViewSchema = z
     // The learner's words. Non-empty: a session without a topic is not a session.
     topic: z.string().min(1),
     audience: AudienceProfileSchema,
-    // One of §15's eight build states; `queued` on creation.
+    // The current build state, `queued` on creation. The eight-state CHECK is
+    // `build_events`', not `sessions`', so this stays an open string.
     state: z.string().min(1),
     createdAt: z.iso.datetime(),
     // Null until P6 answers OPEN-5; the retention window is not T20's decision.

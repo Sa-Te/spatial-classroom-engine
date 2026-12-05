@@ -9,7 +9,7 @@ type Database = NodePgDatabase<typeof schema>;
 
 /**
  * T20 has no budget input; `sessions.budget_tokens` is `not null`, so the route
- * writes the documented placeholder. OPEN-5/P6 owns the real budget (`§13`).
+ * writes the documented placeholder. OPEN-13/P6 owns the real budget (`§13`).
  */
 const DEFAULT_SESSION_BUDGET_TOKENS = 60_000;
 

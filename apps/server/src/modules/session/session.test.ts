@@ -111,6 +111,18 @@ describe('POST /api/v1/sessions', () => {
     expect(ApiErrorSchema.parse(response.json()).error.code).toBe('VALIDATION_FAILED');
   });
 
+  it('rejects an unknown body field with a typed 400', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      // §14 says the body is strict; a dropped extra key would hide it.
+      payload: { topic: TOPIC, audience: AUDIENCE, extra: true },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiErrorSchema.parse(response.json()).error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('rejects a body that is not an object with a typed 400', async () => {
     const response = await app.inject({
       method: 'POST',
