@@ -1,0 +1,226 @@
+import {
+  CueSheetSchema,
+  type CueSheet,
+  type SceneSpec,
+  type WordTiming,
+  type ZodType,
+} from '@sce/contracts';
+
+/**
+ * The one method the director needs from the text-generation port. Declared
+ * structurally, not imported from `platform/llm/provider.ts`: the T18 boundary
+ * scan forbids a module outside `platform/` importing the seam (AGENTS.md §1.3,
+ * frozen decision `P2-ports`). A provider that is wider than this (`LlmProvider`)
+ * is still assignable.
+ */
+export interface DirectorLlm {
+  complete<T>(
+    request: { kind: 'direct'; promptVersion: string; system?: string; user: string },
+    schema: ZodType<T>,
+  ): Promise<T>;
+}
+
+/**
+ * One utterance's measured speech, as the director uses it. Declared here rather
+ * than imported because `Utterance` lives in `platform/tts/provider.ts`, and the
+ * boundary scan forbids that import outside `platform/`.
+ */
+export interface DirectorUtterance {
+  readonly utteranceId: string;
+  readonly startMs: number;
+  readonly durationMs: number;
+  readonly wordTimings: WordTiming[] | null;
+}
+
+/** The one method the director needs from the speech-synthesis port. */
+export interface DirectorTts {
+  synthesise(request: {
+    utteranceId: string;
+    text: string;
+    voiceId: string;
+    style?: { pace: 'slow' | 'normal'; emphasis?: string[] };
+  }): Promise<DirectorUtterance>;
+}
+
+export interface DirectorInput {
+  readonly sceneSpec: SceneSpec;
+  /** Spoken from the scene brief (§7's `SceneBrief.narrationText`), not from `SceneSpec`. */
+  readonly narrationText?: string;
+}
+
+export interface DirectorDeps {
+  readonly llm: DirectorLlm;
+  readonly tts: DirectorTts;
+  /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly promptVersion: string;
+  readonly voiceId: string;
+}
+
+/**
+ * Every way the director refuses. Three codes, because the three are different
+ * product facts: nothing to say, a cue anchored to a word that was never spoken,
+ * or a sheet that is not the contract's shape. A broken adapter or an aborted
+ * call is rethrown unchanged instead of being laundered into these.
+ */
+export class DirectorRefusal {
+  readonly code: 'NARRATION_MISSING' | 'CUE_WORD_OUT_OF_RANGE' | 'CUE_SHEET_INVALID';
+  readonly message: string;
+  readonly sceneId: string;
+  readonly cueId?: string;
+  readonly wordIndex?: number;
+  readonly wordCount?: number;
+
+  constructor(
+    code: 'NARRATION_MISSING' | 'CUE_WORD_OUT_OF_RANGE' | 'CUE_SHEET_INVALID',
+    message: string,
+    sceneId: string,
+    cueId?: string,
+    wordIndex?: number,
+    wordCount?: number,
+  ) {
+    this.code = code;
+    this.message = message;
+    this.sceneId = sceneId;
+    this.cueId = cueId;
+    this.wordIndex = wordIndex;
+    this.wordCount = wordCount;
+  }
+}
+
+export type DirectorResult =
+  | { readonly ok: true; readonly cueSheet: CueSheet; readonly utterance: DirectorUtterance }
+  | { readonly ok: false; readonly refusal: DirectorRefusal };
+
+/**
+ * Turns one scene and its narration into a cue sheet whose cues land on spoken
+ * words (docs/TECHNICAL_DESIGN.md §8.2).
+ *
+ * One utterance per scene in P2: the TTS port is called exactly once, under a
+ * deterministic id derived from the scene id, because multi-utterance pacing has
+ * nothing to be exact against until `OPEN-1`'s timings are real. The id is what
+ * makes a word-anchored cue checkable here at all — a cue may only name the
+ * utterance this call produced.
+ *
+ * This module is deliberately blind to the scene graph: it does not resolve an
+ * anchor, does not check ordering, and does not look inside `SceneSpec`. Those
+ * are T24's `validateCues` and `checkOrdering`, where the graph exists to check
+ * them against. It writes nothing: the sheet and the measurement are returned,
+ * and T25 persists them.
+ */
+export async function runDirector(
+  input: DirectorInput,
+  deps: DirectorDeps,
+): Promise<DirectorResult> {
+  const { sceneSpec } = input;
+  const narrationText = input.narrationText;
+
+  // Sequenced before either port: an empty narration would buy a zero-length
+  // synthesis and a sheet with no word to point at, so it is refused instead.
+  if (narrationText === undefined || narrationText.trim().length === 0) {
+    return {
+      ok: false,
+      refusal: new DirectorRefusal(
+        'NARRATION_MISSING',
+        `scene '${sceneSpec.sceneId}' has no narration to speak, so no cue can be anchored to a word`,
+        sceneSpec.sceneId,
+      ),
+    };
+  }
+
+  const utteranceId = `${sceneSpec.sceneId}:u1`;
+  const utterance = await deps.tts.synthesise({
+    utteranceId,
+    text: narrationText,
+    voiceId: deps.voiceId,
+  });
+
+  const wordCount = utterance.wordTimings?.length ?? 0;
+  const timingInstruction =
+    wordCount > 0
+      ? `The engine returned ${wordCount} word timings for it, so anchor cues to its words with wordIndex from 0 to ${wordCount - 1}.`
+      : `The engine returned no word timings for it, so give every cue an explicit offsetMs and anchor none of them to a word.`;
+
+  const request = {
+    kind: 'direct' as const,
+    promptVersion: deps.promptVersion,
+    user:
+      `Direct the cue sheet for scene "${sceneSpec.sceneId}". Its narration is ` +
+      `"${narrationText}", spoken as one utterance with id "${utteranceId}". ` +
+      timingInstruction,
+  };
+
+  let answer: CueSheet;
+  try {
+    // The real schema is the boundary: model output is parsed, never trusted.
+    answer = await deps.llm.complete(request, CueSheetSchema);
+  } catch (error) {
+    if (isProviderSchemaMismatch(error)) {
+      return {
+        ok: false,
+        refusal: new DirectorRefusal(
+          'CUE_SHEET_INVALID',
+          `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
+          sceneSpec.sceneId,
+        ),
+      };
+    }
+    throw error;
+  }
+
+  // Pinned, not copied: the model's scene and utterance list are discarded, so
+  // the sheet names the scene that was directed and the one utterance that was
+  // actually measured. The cue union is the only params check; nothing here
+  // re-validates a primitive by hand.
+  const cueSheet: CueSheet = {
+    ...answer,
+    sceneId: sceneSpec.sceneId,
+    utterances: [{ id: utteranceId, text: narrationText, voiceId: deps.voiceId }],
+  };
+
+  const reparsed = CueSheetSchema.safeParse(cueSheet);
+  if (!reparsed.success) {
+    return {
+      ok: false,
+      refusal: new DirectorRefusal(
+        'CUE_SHEET_INVALID',
+        `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
+        sceneSpec.sceneId,
+      ),
+    };
+  }
+
+  for (const cue of reparsed.data.cues) {
+    if (!('utteranceId' in cue.at)) continue;
+
+    // `wordCount` is this utterance's own count, so a foreign utterance id can
+    // never pass: it has no timings here, and the count is zero.
+    if (cue.at.utteranceId !== utteranceId || cue.at.wordIndex >= wordCount) {
+      return {
+        ok: false,
+        refusal: new DirectorRefusal(
+          'CUE_WORD_OUT_OF_RANGE',
+          `cue ${cue.id} is anchored to word ${cue.at.wordIndex} of utterance '${cue.at.utteranceId}', ` +
+            `but this scene has one utterance ('${utteranceId}') with ${wordCount} word timings`,
+          sceneSpec.sceneId,
+          cue.id,
+          cue.at.wordIndex,
+          wordCount,
+        ),
+      };
+    }
+  }
+
+  return { ok: true, cueSheet: reparsed.data, utterance };
+}
+
+/**
+ * A schema mismatch is recognised by the port's stable `code`, not by
+ * `instanceof ProviderError`, because importing the seam's class would break the
+ * boundary the T18 scan enforces. Same distinction T21, T22 and T23 made.
+ */
+function isProviderSchemaMismatch(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  return (error as { readonly code?: unknown }).code === 'PROVIDER_SCHEMA_MISMATCH';
+}

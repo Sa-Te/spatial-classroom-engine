@@ -10,7 +10,25 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T23B — Director: utterances and the word-anchored cue sheet
+
+- **Status:** ready
+- **Files:** `apps/server/src/modules/director/direct.ts`, `apps/server/src/modules/director/direct.test.ts`, `docs/TECHNICAL_DESIGN.md` §8.2 and §9. `docs/TASKS.md` is architect-owned; the coder stages it only.
+- **Contract:** `CueSheetSchema`, `CueSchema`, `UtteranceScriptSchema` and `WordTimingSchema` in `packages/contracts/src/cue-sheet.ts`; `SceneSpec` in `scene-spec.ts`. The TTS port/`Utterance` and the `'direct'` LLM kind live in `platform/`, but the boundary test forbids imports from outside `platform/`: declare the LLM and TTS dependencies structurally. No contract change.
+- **Done when:**
+  - `runDirector({ sceneSpec, narrationText }, deps)` takes narration from the scene brief, not the `SceneSpec`: §8.1's `SceneSpec` carries no narration field. Empty or absent narration is refused with `NARRATION_MISSING`, rather than synthesising an empty utterance.
+  - One utterance per scene in P2: the TTS port is called exactly once, the utterance id is derived deterministically from the scene id (`${sceneSpec.sceneId}:u1`), the text is the narration, and the voice id comes from `deps`. Multi-utterance pacing is deferred until OPEN-1's timings are real; §8.2 records that.
+  - With word timings present, atWord cues are allowed and every one is checked against its own utterance's `wordTimings.length`. A `wordIndex` at or beyond the length is refused with `CUE_WORD_OUT_OF_RANGE` naming the cue, the index and the count. An atWord cue naming an utterance id this director did not create is refused with the same code.
+  - With `wordTimings: null`, the director emits no atWord cues: the test drives the TTS mock's without-timings mode, asserts zero atWord cues, and passes the measurement to `resolve`; the sheet resolves on its offset cues. Because no atWord cue exists, `approximateCueIds` is empty — the fallback would only be reachable from an atWord cue, which the director does not emit without timings. Do not violate the no-atWord rule to force an approximate entry.
+  - A cue sheet that fails `CueSheetSchema` — including a mismatched params shape or an unknown primitive — is refused with `CUE_SHEET_INVALID` naming the scene. The discriminated union is the check; do not re-implement per-primitive validation.
+  - The director does not validate anchors against anything, does not consult the scene graph, and does not touch ordering. Those are T24's, and §9 says so.
+  - No database write, no ledger row, no route. The sheet is returned; T25 persists it. A source scan asserts `direct.ts` imports no db, no drizzle, no ledger module, and no scene-graph or ordering module.
+  - The runtime surface is exactly `DirectorRefusal` and `runDirector`, asserted by an `Object.keys` test.
+- **Test that must exist:** `src/modules/director/direct.test.ts` with the narration-missing refusal (no TTS/LLM call), the with-timings path (one TTS call, deterministic utterance id, one utterance, atWord cues, `resolve` exact), the out-of-range index refusal naming index and count, the foreign-utterance-id refusal, the without-timings path (zero atWord cues, offset resolution), the `CUE_SHEET_INVALID` schema-union refusal naming the scene, the no-db/no-mistake source scan, and the export surface.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/director && pnpm typecheck && pnpm format:check`.
+- **Out of scope:** the builder, validator module, scene graph, ordering, a route, DB write, ledger row, auth, logging, CORS, rate limiting, OpenAPI, any schema/migration change, and any new dependency or lockfile change.
+- **Skill:** test-driven-development.
+- **Estimated:** about 220 changed lines. If the non-test extraction puts it over 280, stop and say so before writing code.
 
 ## Deferred housekeeping
 
