@@ -10,25 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T21 — Research module and immutable evidence packet
-
-- **Status:** ready
-- **Files:** `apps/server/src/modules/research/research.ts`, `apps/server/src/modules/research/research.test.ts`, `docs/TECHNICAL_DESIGN.md` §6 and §13. `apps/server/src/modules/research/research.routes.ts` only if a route is genuinely required — it is not: T21 is a module, so do not create it. `docs/TASKS.md` is architect-owned; the coder stages it only.
-- **Contract:** `EvidencePacketSchema`, `ClaimSchema` and `TopicRefSchema` in `packages/contracts/src/evidence.ts`. The LLM port shape lives in `apps/server/src/platform/llm/provider.ts`, but the T18 boundary test forbids any import from `platform/` outside `platform/`: declare the minimal `complete` dependency structurally and translate a provider schema mismatch by its stable `code`, not by importing `ProviderError`. No contract change.
-- **Done when:**
-  - `runResearch(topic, deps)` calls the LLM port with kind `'research'` and the real `EvidencePacketSchema`, and persists one `evidence_packets` row whose payload is the parsed packet. It never persists an unparsed value.
-  - A second run for the same topic inserts a second row and leaves the first byte-identical. The test reads the first row's payload before and after and asserts deep equality.
-  - Append-only is guaranteed by the module exposing no update or delete path. Say that in the test and in §6, and record that a database-level guard is a P6 hardening candidate, not something T21 claims to have.
-  - A provider fixture whose claim has an empty `websiteRefs` is refused with the domain code `EVIDENCE_INVALID`, not a provider code. The mock's `PROVIDER_SCHEMA_MISMATCH` is caught and translated. Assert the domain code and the topic, and prove the refusal wrote no row.
-  - `researchedAt` comes from an injected `now: () => Date`, defaulting to the real clock, so a test pins it exactly. Assert the persisted column and payload equal the injected instant. The packet's `topic` is pinned to the requested `TopicRef`.
-  - `runResearch` returns the provenance the ledger will need — model id, `promptVersion`, and the provider call count — without writing a `cost_entries` row. T26 owns the ledger; state that in §6 so nobody adds a second writer.
-  - A packet with zero claims is refused with `EVIDENCE_INVALID` rather than persisted as an empty truth.
-  - "The packet is immutable after write" is proved by attempting a second read after a second run, not by asserting a comment.
-- **Test that must exist:** `src/modules/research/research.test.ts` using `prepareTestDatabase()`/`sce_test`, never `sce_dev`; `fileParallelism: false` in `apps/server/vitest.config.ts` already serializes the three destructive test files, so confirm it still holds. Cover the success with the real schema and persisted payload, the two-run immutability deep equality, the empty-refs `EVIDENCE_INVALID` refusal with row counts before and after, the zero-claims refusal, the injected `researchedAt`, the provenance/no-`cost_entries` assertion, and the absence of update/delete exports.
-- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/research && pnpm typecheck && pnpm format:check`.
-- **Out of scope:** the planner, builder, queue, SSE, a cost row, a research route, auth, logging, CORS, rate limiting, OpenAPI, any migration or schema change, and any new dependency or lockfile change.
-- **Skill:** test-driven-development.
-- **Estimated:** about 220 changed lines. If the non-test extraction puts it over 280, split persistence from the refusal path and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -48,7 +30,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - `checkOrdering` has no caller and is not wired into `resolve`; its consumer is P2's authoring pipeline, and possibly T16's reference test. Do not couple it to the drift report, which has no need for ordering rules.
 - claude-mem's observer has been signed out since 2026-10-20, and every agent session now reports it. It is a Claude Code credential problem, not a defect in this repository: fix it with `/login` there. Recorded once, here; do not repeat it in another task's notes.
 - `utterances` persists only `word_timings`; the P2 `Utterance` shape also carries `startMs` and `durationMs` (`P2-utterance`, with the 2026-12-02 `startMs` correction). The first task that writes TTS output to the database must reconcile the persisted columns with that shape. T19's columns match `docs/TECHNICAL_DESIGN.md` §13 as written, so this is not a T19 defect.
-- `sessions.sensitivity`, `sessions.budget_tokens`, `topics.normalised_intent` and `topics.depth` are T20 placeholders (`{ flags: [] }`, `60000`, the raw topic, `1`), not real data. Owners: moderation (`sensitivity`), `OPEN-13`/P6 (`budget_tokens`), the research normaliser (`normalised_intent`) and the research/planner task (`depth`); `OPEN-5`/P6 owns the separately-null `expires_at` retention deadline, not `depth`.
+- `sessions.sensitivity`, `sessions.budget_tokens`, `topics.normalised_intent`, `topics.depth` and `sessions.expires_at` are T20 placeholders (`{ flags: [] }`, `60000`, the raw topic, `1`, `null`), not real data. **Confirmed by the human, 2026-12-05:** `sessions.sensitivity` → moderation (P4), `sessions.budget_tokens` → `OPEN-13`/P6, `topics.normalised_intent` → the research normaliser, `topics.depth` → the research/planner boundary, and `sessions.expires_at` → `OPEN-5`/P6. Do not reopen this mapping.
 
 ## Done
 
@@ -220,3 +202,10 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - The non-uuid proof was first-hand: `GET /api/v1/sessions/not-a-uuid` → 400 with `{"error":{"code":"VALIDATION_FAILED",...}}`; the test also shows Postgres rejects the raw string, so the guard is what prevents a `22P02` 500. Stopped Postgres → `DatabaseUnreachableError … ECONNREFUSED` and a failed file; restart → 8/8.
   - Deviations: hand-rolled body/strict-key/topic/uuid validation because `@sce/server` has no `zod` and the lockfile must not change (the audience is still parsed by the real `AudienceProfileSchema`); 274 non-test lines against the 260 gate (the judge counts 264), under the PR policy's ~400 hand-written budget; `index.ts` and `vitest.config.ts` were added to the file list; the placeholder columns are recorded in the Deferred housekeeping list below.
   - Merge SHA: `9dd7a2a` (PR #42), CI green on the merge commit.
+- T21 — Research module and immutable evidence packet — `feat(research): persist an immutable evidence packet and refuse ungrounded claims` (branch `feat/p2-t21-research`, `f89d949` the record, `42e3652` the module/tests/docs; judged HEAD `42e3652`). Proving command: `pnpm --filter @sce/server exec vitest run src/modules/research && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — 7 research tests plus 7 boundary tests (14 total); `pnpm verify` exit 0; CI `check`/`test`/`build` green on `42e3652`; post-merge `main` run `47521603410` green. **Reviewer: execution without verdict** — it read the code but four `git`/shell calls were auto-rejected, it did not run the proving command, and it issued no verdict; recorded as an execution, not a review. **Judge: PASS on all six** — no path persists an unparsed packet; the domain-code translation is real and `PROVIDER_NO_FIXTURE` is rethrown; append-only is the exported surface with no update/delete; `researchedAt` is genuinely injected; no cost row or update path; the zero-claims refusal is tested with row counts.
+  - `runResearch` calls the port with kind `research` and the real `EvidencePacketSchema`, pins `topic` and `researchedAt`, appends one `evidence_packets` row, and returns provenance (`model`, `promptVersion`, `providerCalls`) without a `cost_entries` row. The runtime exports are exactly `ResearchError` and `runResearch`.
+  - The empty-refs refusal is `ResearchError` with `code: 'EVIDENCE_INVALID'` and the topic; the row count is **0 before, 0 after**. The zero-claims fixture is the same. The `PROVIDER_NO_FIXTURE` case is rethrown unchanged.
+  - The two-run immutability proof re-reads the first row after the second run and asserts `expect(firstRowAfter?.payload).toEqual(beforeSecondRun)` plus an unchanged `researched_at`. The injected instant is the only source of the persisted `researchedAt`; the fixture timestamp differs.
+  - The platform boundary holds: `research.ts` imports nothing from `platform/`; `ResearchLlm` is structural, and a provider schema mismatch is translated by its stable `code`. The test may import `MockLlmProvider` because test files are excluded from the boundary scan.
+  - Deviations: one test beyond the enumerated list (`PROVIDER_NO_FIXTURE` is not a `ResearchError`); "byte-identical" was proved as payload deep equality plus an unchanged `researched_at`, because Postgres does not guarantee jsonb key order; no route was created; non-test lines 141, under the 280 split gate.
+  - Merge SHA: `1f1b5dd` (PR #44), CI green on the merge commit.
