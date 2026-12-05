@@ -1,8 +1,10 @@
 # TASKS
 
-Phase: **P2 — lesson authoring pipeline (agreed 2026-12-01)**
+Phase: **P2 — lesson authoring pipeline (complete 2026-12-05)**
 
 Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded in its "Frozen decisions (human, 2026-12-01)". P1's exit evidence stays recorded in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+
+**P2 is complete (human, 2026-12-05). No P3 task may enter this file until the human signs off P3.**
 
 ## In flight
 
@@ -10,28 +12,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T27 — Pipeline end-to-end evidence
-
-- **Status:** ready
-- **Phase:** P2
-- **Files:** `apps/server/src/pipeline.e2e.test.ts`, `apps/server/vitest.config.ts` (the `testTimeout` line only), `docs/TECHNICAL_DESIGN.md` §15 only if a stage name or order is wrong, `docs/TASKS.md`. No source, schema, migration, contract or lockfile change unless the test finds a real defect, in which case the fix lands here and is reported as a finding.
-- **Contract:** the shipped HTTP surface (`POST /api/v1/sessions`, `POST /api/v1/sessions/:id/build`, `GET /api/v1/sessions/:id/build/events`, `GET /api/v1/sessions/:id/lesson`), `BuildEventViewSchema`, `LessonViewSchema`, `SessionViewSchema`, `ApiErrorSchema`, and the T18 mocks. This is P2's exit evidence.
-- **Objective:** one test drives the real HTTP surface against Postgres with mock providers and no provider key, from session creation through the SSE stream to the lesson read, and asserts every persisted table and the ledger count.
-- **Done when:**
-  - One test drives the real HTTP surface against Postgres with mock providers and no provider key: start the app on an ephemeral port with `app.listen(0)`, `POST /api/v1/sessions`, `POST /api/v1/sessions/:id/build`, read the SSE stream to completion, then `GET /api/v1/sessions/:id/lesson`. No `app.inject` for the stream; a real listener is required because SSE cannot be exercised through inject.
-  - The captured stream is asserted to be exactly `queued`, `researching`, `planning`, `composing`, `directing`, `validating`, `ready`, in order, parsed by `BuildEventViewSchema`. A separate assertion confirms a failed build delivers `failed` and closes.
-  - The lesson read returns 200, parsed by `LessonViewSchema`, with version 1, `readyAt` not null, and a scene count equal to the plan's brief count — at least two. Assert the count and the per-scene rows, never distinct scene ids, because the T18 fixture registry is one fixture per task kind and every compose call returns the same scene.
-  - Database rows are asserted in all eight tables: `sessions`, `topics`, `evidence_packets`, `lessons`, `scenes`, `utterances`, `cost_entries`, `build_events`. Each assertion reads the table directly, not through a route.
-  - `cost_entries` row count equals one packet plus one lesson plus one `scene_spec` plus one `cue_sheet` per scene, and every `estimated_cost` is `'0.000000'`. This is P2-DoD-6's "mock called once per stage with the expected schema" made observable.
-  - No provider key is present. Assert that the composition root supplies the mocks and that the recorded calls are exactly `research`, `plan`, `compose` (once per brief) and `direct` (once per scene). A real adapter being wired would fail this test rather than pass silently.
-  - The test declares its own timeout, at least 30 seconds, because SSE polling exceeds the default 5-second Vitest timeout; the config gains only a `testTimeout` line. The file serialises behind `fileParallelism: false` alongside the five other destructive files — it is the sixth.
-  - This test is P2's exit evidence. §15 records that it is the artefact, and that it is run by `pnpm test` and therefore by CI.
-- **Test that must exist:** the one e2e happy path above, plus the failed-build stream assertion. The test must use a 2-brief plan (so the scene count is at least two and derived from the plan), the T18 mocks with one fixture per kind, `prepareTestDatabase()`/`sce_test`, a real `app.listen(0)` listener, and a declared 30-second timeout.
-- **Out of scope:** P3 work, a second e2e flow, load testing, a performance assertion, a real provider adapter, and any test adjustment that weakens an assertion to hide a defect.
-- **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/pipeline.e2e.test.ts && pnpm test && pnpm verify`
-- **Skill:** test-driven-development
-- **Size gate:** estimated about 150 changed lines. If the extraction puts it over 220, stop and report.
-- **Amendments to the dictated brief, recorded before execution:** (1) The e2e file is the sixth destructive file; `fileParallelism: false` still serialises it, and the test declares its own 30-second timeout in addition to the config's `testTimeout`. (2) The test uses a 2-brief plan; the T18 registry is one fixture per task kind, so both scenes share the same `sceneSpec` id — the test asserts the plan-derived count and the per-scene rows, never distinct scene ids. (3) The no-key proof is explicit: `LLM_API_KEY` is empty, `buildDeps.llm` is a `MockLlmProvider` and `buildDeps.tts` is a `MockTtsProvider`, and the recorded LLM calls are exactly `research` once, `plan` once, `compose` once per brief and `direct` once per scene, each with its expected schema name. (4) The failed-build stream is a second assertion in the same file, using an empty fixture registry so the build fails at research. (5) If the test finds a real defect, the fix is in this PR and reported as a finding; no assertion is weakened.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -273,3 +254,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - Rebuild proof: build once, read version 1; build again, read version 2; version 1's row is read directly from the database before and after and asserted deep-equal; the route serves version 2. A second test inverts `ready_at` and still gets version 2. The `atWord` test parses every stored sheet and proves every word-anchored cue resolves to a stored `utterance_key` in the same scene, with a non-vacuity guard.
   - Deviations: JOB 0 found the utterance key open, so `0004` and the builder write are in this branch; the migration is the safe three-step form rather than the generated one-liner because `sce_dev` is persisted, and a populated-table test guards it; the version-ordering test was added so "highest version" is independent of time; the `## 15` heading bytes were restored from `origin/main` after the doc edit lost the en spaces. The local `sce_dev` already applied the old `0004`, so the changed file will not re-run there; `sce_test` and CI apply the new SQL from scratch. No list route, pagination, auth, caching, write path, new dependency, contract change or lockfile change.
   - Merge SHA: `bbc2984` (PR #60), CI green on the merge commit.
+- T27 — Pipeline end-to-end evidence — `feat(server): add the end-to-end pipeline evidence test` (branch `feat/p2-t27-e2e`, `8f0c6ce` the record, `7e14780` the e2e test/config/§15; judged HEAD `7e14780`). Proving command: `pnpm db:up && pnpm --filter @sce/server exec vitest run src/pipeline.e2e.test.ts && pnpm test && pnpm verify`. **Execution: the coder and the architect** — 2 e2e tests; `pnpm test` server 126, contracts 133, scene 28, timeline 82; `pnpm verify` exit 0; CI `check`/`test`/`build` green on `7e14780` (run `47558436980`) and on the merge commit `f86d3ba` (run `47558582627`); the architect ran the stopped-database proof: `DatabaseUnreachableError … ECONNREFUSED`, one failed file, then 2/2 green after `pnpm db:up`. **Reviewer: execution without verdict** — it executed the proving command (e2e 2/2, `pnpm test` server 126, `pnpm verify` green) but hit its step cap before issuing a verdict; recorded as an execution, not a review. **Judge: PASS** on the accumulated diff: all eight tables are asserted directly, the stage sequence is captured from the real SSE stream, the scene count comes from the plan, the ledger count is derived, the no-key claim is proved by the mock classes and call log, and no assertion was weakened. Two low observations: `withTimeout` does not clear its timer; one `scene.index` loop assertion is tautological though the DB-side assertion covers it.
+  - What shipped: `apps/server/src/pipeline.e2e.test.ts` — the real HTTP surface with `app.listen(0)`, POST session, POST build, SSE read to completion, GET lesson, all eight tables read directly, `cost_entries` derived as `2 + 2 * sceneCount` at `'0.000000'`, the no-key proof, and a failed-build stream ending in `RESEARCH_FAILED`. `vitest.config.ts` gained `testTimeout: 30_000` only; `fileParallelism: false` still serialises the sixth destructive file. §15 records the test as P2's exit evidence and that it runs under `pnpm test`/CI.
+  - Deviations: the test passed on first run because the pipeline was already complete — no red was manufactured and no assertion weakened; the e2e file duplicates the PACKET/PLAN/SCENE/SHEET fixtures from `lesson.test.ts` because they are not exported and that file is out of scope; no source change was needed because no defect was found.
+  - Merge SHA: `f86d3ba` (PR #62), CI green on the merge commit.
