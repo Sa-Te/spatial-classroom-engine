@@ -1,0 +1,1 @@
+ALTER TABLE "utterances" ADD COLUMN "utterance_key" text NOT NULL;
