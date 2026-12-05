@@ -215,6 +215,8 @@ export interface Misconception {
 
 - The tutor answering a live question reads only from the packet attached to the lesson.
 
+**What T21 writes.** `runResearch(topic, deps)` in `apps/server/src/modules/research/research.ts` is the only writer of `evidence_packets`. It asks the LLM port for kind `research` with the real `EvidencePacketSchema`, pins `packet.topic` to the requested `TopicRef` and `packet.researchedAt` to the injected `now()` (a test pins the instant; production defaults to the real clock), and inserts one row whose `payload` is that parsed packet — never an unparsed value. Append-only is a property of the module's exported surface: the runtime exports exactly `ResearchError` and `runResearch`, no update or delete path exists, so a second run for the same topic appends a row and leaves the first byte-identical. A database-level guard (a trigger, or revoked `UPDATE`/`DELETE` grants) is a P6 hardening candidate; T21 does not claim it. The module refuses a packet with zero claims, and translates a provider `PROVIDER_SCHEMA_MISMATCH` — what an ungrounded claim with empty `websiteRefs` produces — into the domain code `EVIDENCE_INVALID` carrying the topic, before any insert. It returns the provenance the ledger needs — model, `promptVersion` and the provider call count — but writes no `cost_entries` row; T26 owns the ledger and must remain its only writer.
+
 ## 7  Lesson plan
 
 ```ts
@@ -635,6 +637,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 - `lessons` and `scenes` carry `schema_version` `int not null default 1`. `build_events.state` is restricted **in the database** by the check `build_events_state_check` to the eight §15 states — queued, researching, planning, composing, directing, validating, ready, failed — not merely by a TypeScript union, because a replayed stream must never read a state no player can render.
 
 **What T20 writes.** `sessions` has no topic column, so `POST /api/v1/sessions` inserts the session and its topic in one `db.transaction`: if either insert fails, neither row is left behind. Four columns have no T20 input and carry documented placeholders — `topics.normalised_intent` repeats the raw topic until the research/normaliser task owns a normalised intent, `topics.depth` is `1`, `sessions.sensitivity` is `{ "flags": [] }`, and `sessions.budget_tokens` is the named constant `DEFAULT_SESSION_BUDGET_TOKENS = 60000`. The research/normaliser task, moderation, `OPEN-13`/P6 and `OPEN-5`/P6 own the real values; T20 adds no migration to make room for them. `sessions.expires_at` is written as `null` because P2 records no deadline and `OPEN-5`/P6 owns the window.
+
+**What T21 writes.** `runResearch` inserts exactly one `evidence_packets` row per run: `topic_id` from the requested `TopicRef`, `schema_version` from the parsed packet, `researched_at` from the injected clock, and `payload` as the parsed packet with the topic and `researchedAt` pinned. Append-only holds because the module exposes no update or delete path — its runtime surface is exactly `ResearchError` and `runResearch` — so research on the same topic appends a version rather than rewriting one. A database-level guard is a P6 hardening candidate, not a T21 claim. `cost_entries` remains T26's: T21 returns provenance (`model`, `promptVersion`, `providerCalls`) and writes no ledger row.
 
 ### 13.1  Storage rules
 
