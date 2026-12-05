@@ -634,6 +634,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 - Two unique constraints carry behaviour: `lessons_session_id_version_unique` on `(session_id, version)` enforces `P2-versioning` — a rebuild inserts `max(version) + 1` and a shipped row is never mutated — and `build_events_session_id_seq_unique` on `(session_id, seq)` makes the replay stream's order unique per session.
 - `lessons` and `scenes` carry `schema_version` `int not null default 1`. `build_events.state` is restricted **in the database** by the check `build_events_state_check` to the eight §15 states — queued, researching, planning, composing, directing, validating, ready, failed — not merely by a TypeScript union, because a replayed stream must never read a state no player can render.
 
+**What T20 writes.** `sessions` has no topic column, so `POST /api/v1/sessions` inserts the session and its topic in one `db.transaction`: if either insert fails, neither row is left behind. Four columns have no T20 input and carry documented placeholders — `topics.normalised_intent` repeats the raw topic until the research/normaliser task owns a normalised intent, `topics.depth` is `1`, `sessions.sensitivity` is `{ "flags": [] }`, and `sessions.budget_tokens` is the named constant `DEFAULT_SESSION_BUDGET_TOKENS = 60000`. The research/normaliser task, moderation, `OPEN-13`/P6 and `OPEN-5`/P6 own the real values; T20 adds no migration to make room for them. `sessions.expires_at` is written as `null` because P2 records no deadline and `OPEN-5`/P6 owns the window.
+
 ### 13.1  Storage rules
 
 - Never persist per-frame pose history.
@@ -673,6 +675,8 @@ Error shape:
 ```
 
 Codes are stable identifiers, not prose. Messages are user-facing and specific. No stack trace, SQL, or cross-session existence leakage.
+
+**T20 implements the first two session routes.** `POST /api/v1/sessions` validates `{ topic, audience }`, inserts the session and its topic in one transaction, and returns `201` with a body that round-trips through `SessionViewSchema` — `{ id, topic, audience, state, createdAt, expiresAt }`, ISO strings at the boundary, `expiresAt` nullable. Validation runs before any query: a missing or empty `topic`, an `audience` that is not an `AudienceProfile`, a body that is not a JSON object, or an unknown body field returns `400 VALIDATION_FAILED`. `GET /api/v1/sessions/:id` returns the same view, `404 SESSION_NOT_FOUND` for a well-formed uuid with no row, and `400 VALIDATION_FAILED` for a path segment that is not a uuid, so Postgres's uuid cast error never reaches the client as a `500`. The created session's `state` is `queued`, the first of §15's eight states; T19's round-trip test used `grounding` as a sample value, and that is a fixture, not a policy.
 
 ## 15  Pipeline and progress
 

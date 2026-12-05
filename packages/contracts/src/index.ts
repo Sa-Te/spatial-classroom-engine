@@ -20,6 +20,7 @@ export {
   type LessonPlan,
   type SceneBrief,
 } from './lesson.js';
+export { SessionViewSchema, type SessionView } from './session-view.js';
 export {
   LightSpecSchema,
   ManipulableSchema,

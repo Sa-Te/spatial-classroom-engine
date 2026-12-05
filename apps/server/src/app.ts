@@ -1,14 +1,24 @@
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { HealthResponse } from '@sce/contracts';
 
+import * as schema from './db/schema.js';
+import { registerSessionRoutes } from './modules/session/session.routes.js';
+
 export interface BuildAppOptions {
   isReady: () => Promise<boolean>;
+  /**
+   * Optional so a health-only caller needs no database. When present, the
+   * session routes are registered against this exact client — one connection
+   * pool for the whole server, not a second one the routes own.
+   */
+  db?: NodePgDatabase<typeof schema>;
 }
 
 const SERVICE_NAME = 'sce-server';
 const SERVICE_VERSION = process.env.APP_VERSION ?? '0.0.0';
 
-export function buildApp({ isReady }: BuildAppOptions): FastifyInstance {
+export function buildApp({ isReady, db }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: false });
 
   app.get('/health/live', async (): Promise<HealthResponse> => {
@@ -39,6 +49,10 @@ export function buildApp({ isReady }: BuildAppOptions): FastifyInstance {
       database,
     };
   });
+
+  if (db !== undefined) {
+    registerSessionRoutes(app, db);
+  }
 
   return app;
 }
