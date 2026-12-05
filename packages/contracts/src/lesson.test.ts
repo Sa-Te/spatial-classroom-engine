@@ -9,6 +9,7 @@ import { AudienceProfileSchema, LessonPlanSchema, SceneBriefSchema } from './les
 const sceneBriefExample = {
   index: 0,
   idea: 'Closer to the Sun does not mean warmer',
+  narrationText: 'Earth is nearest the Sun in January, yet the northern winter is colder.',
   misconception: 'Seasons come from distance to the Sun',
   evidenceClaimIds: ['c1'],
   participation: 'guess',
@@ -141,11 +142,26 @@ describe('SceneBriefSchema', () => {
     const scene = {
       index: 1,
       idea: 'The Sun is highest in June',
+      narrationText: 'In June the north leans towards the Sun, so sunlight arrives steeply.',
       evidenceClaimIds: ['c1', 'c2'],
       durationTargetSec: 90,
     };
 
     expect(SceneBriefSchema.safeParse(scene).success).toBe(true);
+  });
+
+  it('rejects a scene brief with empty narrationText, because there would be nothing to say', () => {
+    const scene = { ...sceneBriefExample, narrationText: '' };
+
+    expect(SceneBriefSchema.safeParse(scene).success).toBe(false);
+    expect(issuePaths(SceneBriefSchema, scene)).toContain('narrationText');
+  });
+
+  it('rejects a scene brief with no narrationText, because every scene must have words', () => {
+    const { narrationText: _narrationText, ...sceneWithoutNarration } = sceneBriefExample;
+
+    expect(SceneBriefSchema.safeParse(sceneWithoutNarration).success).toBe(false);
+    expect(issuePaths(SceneBriefSchema, sceneWithoutNarration)).toContain('narrationText');
   });
 
   it('rejects an unknown key on a scene brief', () => {

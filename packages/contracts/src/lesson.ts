@@ -25,6 +25,9 @@ export const SceneBriefSchema = z
     // Order within the lesson; the planner writes the array, the index is authority.
     index: z.number().int().min(0),
     idea: z.string(),
+    // The words the teacher says. Adopted by instruction (docs/adr/0018): §7 as
+    // designed had no narration field, and T23B anchors cues to these words.
+    narrationText: z.string().min(1),
     // The wrong belief this scene overturns, when the packet names one.
     misconception: z.string().optional(),
     // Claim ids, resolved by the lesson builder; an unresolvable id is a hard failure there.
