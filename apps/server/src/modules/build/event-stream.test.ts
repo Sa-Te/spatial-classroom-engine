@@ -172,6 +172,16 @@ describe('GET /api/v1/sessions/:id/build/events termination', () => {
     expect(frames.at(-1)?.event).toBe('ready');
   });
 
+  it('closes the connection after delivering the failed terminal event', async () => {
+    const sessionId = await sessionWith(['queued', 'researching', 'failed']);
+
+    const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/build/events`);
+    const frames = await withTimeout(readFrames(response.body), 5_000);
+
+    expect(frames.map((frame) => frame.event)).toEqual(['queued', 'researching', 'failed']);
+    expect(frames.at(-1)?.event).toBe('failed');
+  });
+
   it('does not repeat an event across a reconnect', async () => {
     const sessionId = await sessionWith(['queued', 'researching']);
 

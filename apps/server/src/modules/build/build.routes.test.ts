@@ -359,6 +359,20 @@ describe('GET /api/v1/sessions/:id/build/events', () => {
     }
   });
 
+  it('rejects a non-uuid id with 400 VALIDATION_FAILED', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/sessions/not-a-uuid/build/events`);
+    expect(response.status).toBe(400);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('returns 404 SESSION_NOT_FOUND for a well-formed uuid with no row', async () => {
+    const response = await fetch(
+      `${baseUrl}/api/v1/sessions/00000000-0000-4000-8000-000000000000/build/events`,
+    );
+    expect(response.status).toBe(404);
+    expect(ApiErrorSchema.parse(await response.json()).error.code).toBe('SESSION_NOT_FOUND');
+  });
+
   it('imports the runner, the builder and the event reader, but no pipeline stage', () => {
     const url = new URL('./build.routes.ts', import.meta.url);
     expect(existsSync(url)).toBe(true);
