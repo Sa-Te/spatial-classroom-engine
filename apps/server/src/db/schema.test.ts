@@ -120,6 +120,7 @@ describe('P2 schema', () => {
           sceneId: scene.id,
           text: 'Same sunlight, same amount.',
           voiceId: 'teacher.maya',
+          utteranceKey: 'july/s1:u1',
           startMs: 0,
           durationMs: 780,
           wordTimings: [

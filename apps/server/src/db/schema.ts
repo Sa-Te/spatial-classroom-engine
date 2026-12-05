@@ -95,6 +95,9 @@ export const utterances = pgTable('utterances', {
     .references(() => scenes.id, { onDelete: 'cascade' }),
   text: text('text').notNull(),
   voiceId: text('voice_id').notNull(),
+  // The director's deterministic utterance id (`${sceneId}:u1`). A stored cue
+  // sheet's `at.utteranceId` resolves to this, not to the row uuid (0004, §13).
+  utteranceKey: text('utterance_key').notNull(),
   // Measured by the director's one TTS call; a spoken utterance always has both.
   startMs: integer('start_ms').notNull(),
   durationMs: integer('duration_ms').notNull(),

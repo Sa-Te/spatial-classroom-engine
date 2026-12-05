@@ -5,6 +5,7 @@ import type { HealthResponse } from '@sce/contracts';
 import * as schema from './db/schema.js';
 import { registerBuildRoutes } from './modules/build/build.routes.js';
 import type { BuildDeps } from './modules/builder/builder.js';
+import { registerLessonRoutes } from './modules/lesson/lesson.routes.js';
 import { registerSessionRoutes } from './modules/session/session.routes.js';
 
 export interface BuildAppOptions {
@@ -59,6 +60,8 @@ export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyIn
 
   if (db !== undefined) {
     registerSessionRoutes(app, db);
+    // Read-only and db-only: no provider is needed to serve a stored lesson.
+    registerLessonRoutes(app, db);
   }
 
   if (buildDeps !== undefined) {

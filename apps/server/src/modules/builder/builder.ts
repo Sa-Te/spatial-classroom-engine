@@ -173,6 +173,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         sceneId: scene.id,
         text: scene.narrationText,
         voiceId,
+        // The director's id, so the stored sheet's atWord cues resolve to this row.
+        utteranceKey: result.utterance.utteranceId,
         startMs: result.utterance.startMs,
         durationMs: result.utterance.durationMs,
         wordTimings: result.utterance.wordTimings,
