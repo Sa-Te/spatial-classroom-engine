@@ -10,25 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T22 — Planner and citation gate
-
-- **Status:** ready
-- **Files:** `apps/server/src/modules/planner/plan.ts`, `apps/server/src/modules/planner/plan.test.ts`, `docs/TECHNICAL_DESIGN.md` §7 and §13. `packages/contracts/src/lesson.ts` and `lesson.test.ts` only if a contract change is genuinely needed; `docs/adr/0017-*.md` only if §7 has no claim linkage. **§7 line 248 already defines `SceneBrief.evidenceClaimIds: string[]` as “what grounds it”, so the link exists; neither the contract files nor ADR 0017 are touched.** `docs/TASKS.md` is architect-owned; the coder stages it only.
-- **Contract:** `LessonPlanSchema`, `SceneBriefSchema` and `AudienceProfileSchema` in `packages/contracts/src/lesson.ts`; `EvidencePacketSchema` in `evidence.ts`. The port shape lives in `platform/llm/provider.ts`, but the T18 boundary test forbids imports from outside `platform/`: declare the minimal `complete` dependency structurally, as T21 did.
-- **Done when:**
-  - `runPlanner(packet, audience, deps)` calls the LLM port with kind `'plan'` and the real `LessonPlanSchema`, and returns the parsed plan. No unparsed value is ever returned.
-  - A plan whose scene brief references a claim id that is not in the packet is refused with `PLAN_CITATION_UNRESOLVED`, naming the brief and the missing claim id. A plan that fails its schema is refused with `PLAN_INVALID`. Both are typed refusals, never throws.
-  - §7 defines `SceneBrief.evidenceClaimIds` at line 248, so no `claimIds` field and no ADR 0017 are added. The citation gate validates every `evidenceClaimIds` id against the parsed packet's claims.
-  - "An empty-`websiteRefs` claim cannot reach a scene brief" is proved structurally: the planner reads claims only from the parsed `EvidencePacket` (which rejects empty `websiteRefs` at parse), and a test asserts every claim id the plan cites exists in the packet. Do not add a second empty-refs gate; the builder owns the runtime refusal under `P2-DoD-2`. Say so in §7.
-  - No database access of any kind. The plan is returned, not persisted; `lessons.plan` is written by the builder at T25. A test asserts the planner module contains no db import.
-  - The audience reaches the provider: a test asserts the request carries the `AudienceProfile` values that drive terminology and pace, rather than only the topic.
-  - A provider failure other than a schema mismatch is rethrown unchanged and is not wrapped as `PLAN_INVALID` — the same distinction T21 made.
-  - The runtime export surface is exactly the refusal type and the one entry point, asserted by an `Object.keys` test, so no second writer or hidden helper appears.
-- **Test that must exist:** `src/modules/planner/plan.test.ts` with the parsed-plan success, the `PLAN_INVALID` schema refusal, the `PLAN_CITATION_UNRESOLVED` brief/claim refusal, the structural citation-set proof (every cited id exists; an empty-refs packet cannot parse), the no-db-import source assertion, the audience-in-request capture, the non-schema provider rethrow, and the export-surface assertion.
-- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/planner && pnpm typecheck && pnpm format:check`.
-- **Out of scope:** the composer, director, a route, any database write or read, a ledger row, auth, logging, CORS, rate limiting, OpenAPI, any migration/schema change, and any new dependency or lockfile change.
-- **Skill:** test-driven-development.
-- **Estimated:** about 220 changed lines. If the non-test extraction puts it over 280, split the citation gate from the provider call and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -49,6 +31,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - claude-mem's observer has been signed out since 2026-10-20, and every agent session now reports it. It is a Claude Code credential problem, not a defect in this repository: fix it with `/login` there. Recorded once, here; do not repeat it in another task's notes.
 - `utterances` persists only `word_timings`; the P2 `Utterance` shape also carries `startMs` and `durationMs` (`P2-utterance`, with the 2026-12-02 `startMs` correction). The first task that writes TTS output to the database must reconcile the persisted columns with that shape. T19's columns match `docs/TECHNICAL_DESIGN.md` §13 as written, so this is not a T19 defect.
 - `sessions.sensitivity`, `sessions.budget_tokens`, `topics.normalised_intent`, `topics.depth` and `sessions.expires_at` are T20 placeholders (`{ flags: [] }`, `60000`, the raw topic, `1`, `null`), not real data. **Confirmed by the human, 2026-12-05:** `sessions.sensitivity` → moderation (P4), `sessions.budget_tokens` → `OPEN-13`/P6, `topics.normalised_intent` → the research normaliser, `topics.depth` → the research/planner boundary, and `sessions.expires_at` → `OPEN-5`/P6. Do not reopen this mapping.
+- `SceneBrief.evidenceClaimIds` already existed at `docs/TECHNICAL_DESIGN.md:248` when T22 ran, so the planner uses it; no `claimIds` field, no ADR 0017 and no contract change were needed. A later session should not look for a missing ADR.
 
 ## Done
 
@@ -227,3 +210,10 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - The platform boundary holds: `research.ts` imports nothing from `platform/`; `ResearchLlm` is structural, and a provider schema mismatch is translated by its stable `code`. The test may import `MockLlmProvider` because test files are excluded from the boundary scan.
   - Deviations: one test beyond the enumerated list (`PROVIDER_NO_FIXTURE` is not a `ResearchError`); "byte-identical" was proved as payload deep equality plus an unchanged `researched_at`, because Postgres does not guarantee jsonb key order; no route was created; non-test lines 141, under the 280 split gate.
   - Merge SHA: `1f1b5dd` (PR #44), CI green on the merge commit.
+- T22 — Planner and citation gate — `feat(planner): add the plan step and the citation gate` (branch `feat/p2-t22-planner`, `2217547` the record, `87ecc36` the planner/tests/docs, `86ddb0b` the §13 placement fix; judged HEAD `86ddb0b`). Proving command: `pnpm --filter @sce/server exec vitest run src/modules/planner && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — 8 planner tests plus 7 boundary tests (15 total); `pnpm verify` exit 0; CI `check`/`test`/`build` green on `86ddb0b`; post-merge `main` run `47523301496` green. **Reviewer: PASS**, with one low finding — the “What T22 writes. Nothing.” paragraph was at the end of §6 instead of §13; fixed in `86ddb0b`. **Judge: PASS on all seven** — no unparsed plan can be returned; both refusal codes are reachable and tested by name; the structural empty-refs proof is real; no second empty-refs gate; the planner touches no database; the audience reaches the provider; §7 already carried the link, so no ADR 0017 and no contract change.
+  - `runPlanner` calls the port with kind `plan` and the real `LessonPlanSchema`, returns a `PlanResult` success/refusal union, and gates every `SceneBrief.evidenceClaimIds` id against the parsed packet's claims. `PLAN_INVALID` is the provider schema mismatch; `PLAN_CITATION_UNRESOLVED` carries the brief's `index` and the missing `claimId`. Any other provider failure is rethrown unchanged. The runtime exports are exactly `PlanRefusal` and `runPlanner`.
+  - §7 already defined `SceneBrief.evidenceClaimIds` at line 248, so no `claimIds` field, no ADR 0017 and no contract change were made. The planner reads claims only from the parsed `EvidencePacket`; the structural empty-refs proof is the packet schema rejection plus a non-vacuous citation-set assertion, and `plan.ts` contains no `websiteRefs` gate.
+  - The audience is genuinely in the request: the captured call carries the topic and all four `AudienceProfile` values. The only limitation is that `ageBand` has a single legal value, so that assertion cannot distinguish interpolation from a hard-coded `'16+'`; the other three values carry the proof.
+  - The planner has no database dependency; a source-scan test asserts no db/drizzle/schema/test-database import. The plan is returned, not persisted; `lessons.plan` is T25's.
+  - Deviations: the post-review doc move `86ddb0b`, covered by the judge pass on the final diff; the `ageBand` assertion limitation; no route/composer/director/DB write/ledger/schema/contract/lockfile change.
+  - Merge SHA: `0aa87e7` (PR #46), CI green on the merge commit.
