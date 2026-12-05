@@ -63,6 +63,9 @@ export const lessons = pgTable(
     plan: jsonb('plan').notNull(),
     status: text('status').notNull(),
     durationMs: integer('duration_ms').notNull(),
+    // Null until validating passes. A build that fails at any stage leaves this
+    // null, so the future GET route cannot serve a half-built lesson.
+    readyAt: timestamp('ready_at', { withTimezone: true }),
     version: integer('version').notNull(),
     schemaVersion: integer('schema_version').notNull().default(1),
   },
@@ -78,7 +81,9 @@ export const scenes = pgTable('scenes', {
     .references(() => lessons.id, { onDelete: 'cascade' }),
   index: integer('index').notNull(),
   idea: text('idea').notNull(),
-  cueSheet: jsonb('cue_sheet').notNull(),
+  // Nullable: composing persists the spec before directing produces the sheet,
+  // so a row exists with no cue sheet for as long as the direct stage is running.
+  cueSheet: jsonb('cue_sheet'),
   sceneSpec: jsonb('scene_spec').notNull(),
   schemaVersion: integer('schema_version').notNull().default(1),
 });
@@ -90,6 +95,9 @@ export const utterances = pgTable('utterances', {
     .references(() => scenes.id, { onDelete: 'cascade' }),
   text: text('text').notNull(),
   voiceId: text('voice_id').notNull(),
+  // Measured by the director's one TTS call; a spoken utterance always has both.
+  startMs: integer('start_ms').notNull(),
+  durationMs: integer('duration_ms').notNull(),
   // Nullable on purpose: null means the engine returned no word boundaries and
   // the resolver takes its proportional fallback (§10.3). No audio column: P2
   // consumes no audio (`P2-utterance`).

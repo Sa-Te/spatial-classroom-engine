@@ -15,6 +15,13 @@
       "when": 1796229279367,
       "tag": "0001_tan_robin_chapel",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796480572216,
+      "tag": "0002_mean_arclight",
+      "breakpoints": true
     }
   ]
 }

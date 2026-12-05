@@ -42,6 +42,8 @@ export interface ResearchProvenance {
 
 export interface ResearchResult {
   readonly packet: EvidencePacket;
+  /** The inserted row's id: `lessons.evidence_packet_id` is a foreign key to it. */
+  readonly evidencePacketId: string;
   readonly provenance: ResearchProvenance;
 }
 
@@ -113,17 +115,24 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
     );
   }
 
-  await deps.db.insert(schema.evidencePackets).values({
-    topicId: topic.id,
-    schemaVersion: packet.schemaVersion,
-    researchedAt: new Date(packet.researchedAt),
-    payload: packet,
-  });
+  const [row] = await deps.db
+    .insert(schema.evidencePackets)
+    .values({
+      topicId: topic.id,
+      schemaVersion: packet.schemaVersion,
+      researchedAt: new Date(packet.researchedAt),
+      payload: packet,
+    })
+    .returning({ id: schema.evidencePackets.id });
+  if (row === undefined) {
+    throw new Error('insert into evidence_packets returned no row');
+  }
 
   // One provider call per run, no retry, so the count is a fact this function
   // knows rather than something it asks the adapter for.
   return {
     packet,
+    evidencePacketId: row.id,
     provenance: { model: deps.model, promptVersion: deps.promptVersion, providerCalls: 1 },
   };
 }

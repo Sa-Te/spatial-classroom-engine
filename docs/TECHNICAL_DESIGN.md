@@ -633,9 +633,9 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 | sessions | one learner’s visit | id, audience_profile jsonb, sensitivity jsonb, state, budget_tokens, created_at, expires_at |
 | topics | what was asked | id, session_id, raw_text, normalised_intent, depth |
 | evidence_packets | frozen research | id, topic_id, schema_version, researched_at, payload jsonb |
-| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, version, schema_version |
-| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb, scene_spec jsonb, schema_version |
-| utterances | narration + timings | id, scene_id, text, voice_id, word_timings jsonb |
+| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, ready_at, version, schema_version |
+| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb (null until directing), scene_spec jsonb, schema_version |
+| utterances | narration + timings | id, scene_id, text, voice_id, start_ms, duration_ms, word_timings jsonb |
 | build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb |
 | notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, created_at |
 | teachers | persona configs | id, display_name, archetype, voice_id, register_by_age jsonb, style, avatar_ref |
@@ -658,6 +658,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 **What T21 writes.** `runResearch` inserts exactly one `evidence_packets` row per run: `topic_id` from the requested `TopicRef`, `schema_version` from the parsed packet, `researched_at` from the injected clock, and `payload` as the parsed packet with the topic and `researchedAt` pinned. Append-only holds because the module exposes no update or delete path — its runtime surface is exactly `ResearchError` and `runResearch` — so research on the same topic appends a version rather than rewriting one. A database-level guard is a P6 hardening candidate, not a T21 claim. `cost_entries` remains T26's: T21 returns provenance (`model`, `promptVersion`, `providerCalls`) and writes no ledger row.
 
 **What T22 writes.** Nothing. `runPlanner` returns the parsed `LessonPlan`; it has no database dependency, and its runtime exports are exactly `PlanRefusal` and `runPlanner`, so no insert, update or delete path exists to call. `lessons.plan` belongs to the lesson builder at T25, which is the only writer of that column.
+
+**What T25A writes.** `runBuild(sessionId, deps)` in `apps/server/src/modules/builder/builder.ts` drives `queued → researching → planning → composing → directing → validating → ready`, calling `runResearch`, `runPlanner`, `runComposer`, `runDirector` and `validateScene` unchanged. Each stage's output is persisted before the next stage starts: the `evidence_packets` row (T21 returns its id, so `lessons.evidence_packet_id` is a real foreign key), the `lessons` row with the plan and `status = 'building'`, one `scenes` row per scene holding `scene_spec` with a null `cue_sheet`, then the director's `cue_sheet` and one `utterances` row per scene carrying the measured `start_ms` and `duration_ms`. Migration `0002` adds those two `utterances` columns as `not null` and `lessons.ready_at`, and drops `not null` from `scenes.cue_sheet` so composing's output can be stored before directing runs. That closes the T23B deferral recorded when the tables were created: the persisted `utterances` shape now matches the `Utterance` the TTS port returns, while `word_timings` stays nullable because null still means the engine returned no word boundaries. `lessons.ready_at` is written only after every scene validates, so a failed build leaves the row with `ready_at` null and the future GET route cannot serve it. A failure stops the pipeline and appends one `failed` event carrying exactly one of `RESEARCH_FAILED`, `PLAN_FAILED`, `COMPOSE_FAILED`, `DIRECT_FAILED` or `VALIDATION_FAILED`; a validation refusal also names the scene row id, the cue and the rule in the event payload, and no provider code enters that vocabulary. Events get `seq = max(seq) + 1` inside the transaction that inserts them, with the session row locked `for update` first. `runBuild` writes no `cost_entries` row (T26 owns the ledger) and exposes no HTTP surface (T25B owns the routes).
 
 ### 13.1  Storage rules
 
@@ -708,13 +710,13 @@ queued → researching → planning → composing → directing → validating �
                                                             ↘ failed(code)
 ```
 
-- Each stage persists its artefact before advancing, so a crash resumes rather than restarts.
+- Each stage persists its artefact before advancing, so a later resume has every completed stage on disk; crash-resume itself is not implemented in P2.
 
 - Progress events are plain language: *“Researching sources…”*, *“Building your lesson…”*, *“Animating scene 3 of 7…”*.
 
 - A validation failure names the scene, the cue, and the rule violated.
 
-- The job runner sits behind a JobQueue port: in-process now, swappable later. **No long-running work may depend on a request continuing to exist.**
+- The job runner is in-process and single-flight per session (`apps/server/src/modules/jobs/runner.ts`): a second build for one session is refused with `BUILD_ALREADY_RUNNING`, and the slot is released when the build settles so a failed build can be retried. This is a single-process design for P2, not a hidden queue. A multi-instance deployment needs a real queue that owns the claim, which is a P7 concern rather than an oversight. The database `for update` lock in `recordBuildEvent` is defence in depth: even without the in-process guard, two writers cannot compute the same `seq`. **No long-running work may depend on a request continuing to exist.**
 
 ## 16  Evaluation design
 
