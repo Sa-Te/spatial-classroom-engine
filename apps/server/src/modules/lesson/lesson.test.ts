@@ -360,8 +360,8 @@ describe('GET /api/v1/sessions/:id/lesson', () => {
 
   it('applies migration 0004: utterances.utterance_key is NOT NULL', async () => {
     const { pool } = await prepareTestDatabase();
-    const { rows } = await pool.query<{ is_nullable: string }>(
-      `select is_nullable
+    const { rows } = await pool.query<{ is_nullable: string; data_type: string }>(
+      `select is_nullable, data_type
          from information_schema.columns
         where table_schema = 'public'
           and table_name = 'utterances'
@@ -369,20 +369,28 @@ describe('GET /api/v1/sessions/:id/lesson', () => {
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]?.is_nullable).toBe('NO');
+    expect(rows[0]?.data_type).toBe('text');
   });
 
   it('imports no builder, runner, ledger or pipeline stage and never writes', () => {
-    const source = readFileSync(new URL('./lesson.routes.ts', import.meta.url), 'utf8');
-    const specifiers = specifiersIn(source);
+    const routeSource = readFileSync(new URL('./lesson.routes.ts', import.meta.url), 'utf8');
+    const moduleSource = readFileSync(new URL('./lesson.ts', import.meta.url), 'utf8');
 
-    // Positive control: the scan reads the real file and sees its own imports.
+    // Positive control: the scan reads the real route and sees its own imports.
+    const specifiers = specifiersIn(routeSource);
     expect(specifiers).toContain('./lesson.js');
     expect(specifiers).toContain('../session/session.js');
     expect(specifiers.filter(isForbiddenSpecifier)).toEqual([]);
 
-    // Read-only: no write statement and no reference to the dev database.
-    expect(source).not.toMatch(/\.(insert|update|delete)\s*\(/);
-    expect(source).not.toContain('sce_dev');
+    // Read-only: the queries live in lesson.ts, so the no-write scan covers both
+    // the route and the module, and neither may name the dev database.
+    for (const [name, source] of [
+      ['./lesson.routes.ts', routeSource],
+      ['./lesson.ts', moduleSource],
+    ] as const) {
+      expect(source, `${name} writes`).not.toMatch(/\.(insert|update|delete)\s*\(/);
+      expect(source, `${name} names sce_dev`).not.toContain('sce_dev');
+    }
   });
 });
 

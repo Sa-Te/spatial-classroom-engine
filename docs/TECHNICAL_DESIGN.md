@@ -721,7 +721,7 @@ Codes are stable identifiers, not prose. Messages are user-facing and specific. 
 
 **T26B implements the lesson read route.** `GET /api/v1/sessions/:id/lesson` returns the newest ready lesson for a session as a body that round-trips through `LessonViewSchema` — `{ id, sessionId, version, readyAt, plan, scenes }`, where each scene is `{ id, index, idea, sceneSpec, cueSheet, utterances }` and each utterance is `{ utteranceId, text, startMs, durationMs, wordTimings }`. The schema reuses `LessonPlanSchema`, `SceneSpecSchema`, `CueSheetSchema` and `WordTimingSchema` rather than restating them; `utteranceId` is mapped from `utterances.utterance_key`, and `readyAt` is an ISO string. The route is read-only: it imports no builder, runner, ledger or pipeline stage, and it never writes. It answers three ways, each parsed by `ApiErrorSchema` and none a `500`: `400 VALIDATION_FAILED` for a path segment that is not a uuid (before any query, matching T20/T25B); `404 SESSION_NOT_FOUND` for a well-formed uuid with no session; and `404 LESSON_NOT_READY` for a real session with no lesson whose `ready_at` is set — including a failed build, whose `lessons` row exists but has `ready_at` null. **Version-selection rule:** the route serves the row with the highest `version` among those with `ready_at is not null`, ordered by `version` descending, not by `ready_at`; a rebuild's new row has the higher version even if an older row's timestamp were later. There is no list route, pagination, auth or caching in P2.
 
-## 15  Pipeline and progress
+## 15  Pipeline and progress
 
 ```text
 queued → researching → planning → composing → directing → validating → ready
