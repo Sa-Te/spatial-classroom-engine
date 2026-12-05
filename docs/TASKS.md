@@ -10,7 +10,25 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T22 — Planner and citation gate
+
+- **Status:** ready
+- **Files:** `apps/server/src/modules/planner/plan.ts`, `apps/server/src/modules/planner/plan.test.ts`, `docs/TECHNICAL_DESIGN.md` §7 and §13. `packages/contracts/src/lesson.ts` and `lesson.test.ts` only if a contract change is genuinely needed; `docs/adr/0017-*.md` only if §7 has no claim linkage. **§7 line 248 already defines `SceneBrief.evidenceClaimIds: string[]` as “what grounds it”, so the link exists; neither the contract files nor ADR 0017 are touched.** `docs/TASKS.md` is architect-owned; the coder stages it only.
+- **Contract:** `LessonPlanSchema`, `SceneBriefSchema` and `AudienceProfileSchema` in `packages/contracts/src/lesson.ts`; `EvidencePacketSchema` in `evidence.ts`. The port shape lives in `platform/llm/provider.ts`, but the T18 boundary test forbids imports from outside `platform/`: declare the minimal `complete` dependency structurally, as T21 did.
+- **Done when:**
+  - `runPlanner(packet, audience, deps)` calls the LLM port with kind `'plan'` and the real `LessonPlanSchema`, and returns the parsed plan. No unparsed value is ever returned.
+  - A plan whose scene brief references a claim id that is not in the packet is refused with `PLAN_CITATION_UNRESOLVED`, naming the brief and the missing claim id. A plan that fails its schema is refused with `PLAN_INVALID`. Both are typed refusals, never throws.
+  - §7 defines `SceneBrief.evidenceClaimIds` at line 248, so no `claimIds` field and no ADR 0017 are added. The citation gate validates every `evidenceClaimIds` id against the parsed packet's claims.
+  - "An empty-`websiteRefs` claim cannot reach a scene brief" is proved structurally: the planner reads claims only from the parsed `EvidencePacket` (which rejects empty `websiteRefs` at parse), and a test asserts every claim id the plan cites exists in the packet. Do not add a second empty-refs gate; the builder owns the runtime refusal under `P2-DoD-2`. Say so in §7.
+  - No database access of any kind. The plan is returned, not persisted; `lessons.plan` is written by the builder at T25. A test asserts the planner module contains no db import.
+  - The audience reaches the provider: a test asserts the request carries the `AudienceProfile` values that drive terminology and pace, rather than only the topic.
+  - A provider failure other than a schema mismatch is rethrown unchanged and is not wrapped as `PLAN_INVALID` — the same distinction T21 made.
+  - The runtime export surface is exactly the refusal type and the one entry point, asserted by an `Object.keys` test, so no second writer or hidden helper appears.
+- **Test that must exist:** `src/modules/planner/plan.test.ts` with the parsed-plan success, the `PLAN_INVALID` schema refusal, the `PLAN_CITATION_UNRESOLVED` brief/claim refusal, the structural citation-set proof (every cited id exists; an empty-refs packet cannot parse), the no-db-import source assertion, the audience-in-request capture, the non-schema provider rethrow, and the export-surface assertion.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/planner && pnpm typecheck && pnpm format:check`.
+- **Out of scope:** the composer, director, a route, any database write or read, a ledger row, auth, logging, CORS, rate limiting, OpenAPI, any migration/schema change, and any new dependency or lockfile change.
+- **Skill:** test-driven-development.
+- **Estimated:** about 220 changed lines. If the non-test extraction puts it over 280, split the citation gate from the provider call and say so before writing code.
 
 ## Deferred housekeeping
 
