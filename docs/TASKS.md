@@ -10,7 +10,28 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T20 — Session module and the first two routes
+
+- **Status:** ready
+- **Files:** `apps/server/src/modules/session/session.ts`, `apps/server/src/modules/session/session.routes.ts`, `apps/server/src/modules/session/session.test.ts`, `apps/server/src/app.ts`, `apps/server/src/index.ts`, `apps/server/vitest.config.ts`, `packages/contracts/src/session-view.ts`, `packages/contracts/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14. `docs/TASKS.md` is architect-owned; the coder stages it only.
+  - `index.ts` and `vitest.config.ts` are added to the dictated list: `buildApp` must receive the same `db` the server creates, and `schema.test.ts` and `session.test.ts` both reset `sce_test`, so `fileParallelism: false` prevents one file's reset from racing the other. No second test-database utility.
+- **Contract:** `SessionViewSchema` is a new public contract in `packages/contracts/src/session-view.ts`, exported from `@sce/contracts`; `AudienceProfileSchema` is reused, and every error parses with `ApiErrorSchema`. No table or migration change.
+- **Done when:**
+  - `POST /api/v1/sessions` parses `{ topic, audience }` against the contracts and persists a session row. It returns 201 with a body parsed by `SessionViewSchema` in the test, not asserted with `typeof` checks.
+  - When no valid topic or audience is supplied, or when the body is not an object, the route returns 400 with a typed `ApiError` envelope carrying code `VALIDATION_FAILED` and a stable shape. The test parses the error envelope with `ApiErrorSchema`.
+  - `GET /api/v1/sessions/:id` returns the session, parsed by `SessionViewSchema`.
+  - A well-formed uuid that matches no row returns 404 with code `SESSION_NOT_FOUND`, not 500 and not an empty 200.
+  - A path parameter that is not a uuid returns 400 with `VALIDATION_FAILED`, proved by a test that would otherwise surface Postgres's uuid cast error as a 500.
+  - The session is created in state `queued`. Record that choice in §14, because T19's round-trip test used `grounding` as a sample value and that is not a policy.
+  - `SessionViewSchema` is `{ id, topic, audience, state, createdAt, expiresAt }` with the audience typed by the existing `AudienceProfile` contract, and it is exported from `@sce/contracts`. A test asserts a response round-trips through it.
+  - The route persists through the same database client the rest of the server uses, and the test runs against the `sce_test` helper T19 built, not against `sce_dev`.
+  - `sessions` has no topic column, so POST writes `sessions` and `topics` in one transaction and this list records that, rather than a migration being added in this task. Because `topics.normalised_intent`, `topics.depth`, `sessions.sensitivity` and `sessions.budget_tokens` have no T20 input, use documented placeholders: `normalised_intent = topic`, `depth = 1`, `sensitivity = { flags: [] }`, `budget_tokens = 60000` (a named constant), `expires_at = null`. §13 records that the research/normaliser task, moderation, `OPEN-13`/P6 and `OPEN-5`/P6 own the real values.
+  - §13 and §14 record the transaction, the placeholders and the `state = queued` choice.
+- **Test that must exist:** `src/modules/session/session.test.ts` with the success POST, the success GET, the invalid-body 400s, the non-uuid 400 and the missing-row 404; every successful body parsed by `SessionViewSchema`, every error body parsed by `ApiErrorSchema`.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/session && pnpm typecheck && pnpm format:check`.
+- **Out of scope:** the build route, the SSE endpoint, the research/planner/composer/director/validator modules, any auth, request logging, CORS, rate limiting, OpenAPI, notes/teachers/venues/moderation tables, any migration or schema change, and any new dependency or lockfile change.
+- **Skill:** test-driven-development.
+- **Estimated:** about 200 changed lines. If the non-test extraction puts it over 260, split the contract schema and the routes into two tasks and say so before writing code.
 
 ## Deferred housekeeping
 
