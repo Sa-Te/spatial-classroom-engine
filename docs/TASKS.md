@@ -10,7 +10,25 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T23 — Composer: one SceneSpec per scene brief
+
+- **Status:** ready
+- **Files:** `apps/server/src/modules/composer/compose.ts`, `apps/server/src/modules/composer/compose.test.ts`, `packages/contracts/src/lesson.ts`, `packages/contracts/src/lesson.test.ts`, `docs/adr/0018-scene-brief-narration-text.md`, `docs/TECHNICAL_DESIGN.md` §7 and §8.1, and `apps/server/src/modules/planner/plan.test.ts` (fixture only, because the new required `narrationText` breaks the existing plan fixture). `docs/TASKS.md` is architect-owned; the coder stages it only.
+  - §7's `SceneBrief` has **no narration field and no anchors field** (lines 244–251). The narration route applies: add `narrationText: z.string().min(1)`, write ADR 0018, and mark §7 adopted-by-instruction. The anchor requirement is met without inventing a field: §7 declares no brief anchors, so the composer returns the parsed `SceneSpec` unchanged and a test asserts it adds no anchor beyond the model's `anchors`; the scene graph (T14) owns membership. If a brief-level anchor declaration is wanted, that is a separate contract decision.
+- **Contract:** `SceneBriefSchema` gains `narrationText: z.string().min(1)`; `SceneSpecSchema` and `EvidencePacketSchema` are unchanged. The LLM dependency is structural (no `platform/` import), as T21/T22.
+- **Done when:**
+  - `runComposer(plan, audience, deps)` issues one LLM call per scene brief with kind `'compose'` and the real `SceneSpecSchema`, and returns one schema-parsed `SceneSpec` per brief, in brief order. No unparsed value is ever returned.
+  - The fixture plan carries three briefs, and the test asserts three `SceneSpec`s whose `sceneId`s map one-to-one to brief indices. A single-scene fixture does not satisfy this.
+  - A `SceneSpec` that fails its schema is refused with `SCENE_INVALID` naming the brief index. A provider schema mismatch is translated to the same code; any other provider failure is rethrown unchanged.
+  - Every `SceneSpec`'s anchors are drawn only from the brief: §7 has no brief anchors field, so the composer is a pass-through for the model's `SceneSpec.anchors`; a test asserts the composer adds no anchor name and the source contains no anchor construction. No `anchors` field is invented.
+  - The composer does not call TTS, build a `CueSheet`, touch the database or the ledger. A source-scan test asserts no db, no tts, no cue-sheet import.
+  - The runtime surface is exactly `ComposerRefusal` and `runComposer`, asserted by an `Object.keys` test.
+  - Narration: `SceneBrief.narrationText: string` with `min(1)` is added; ADR 0018 records it as adopted by instruction because §7 had no narration field; §7 is marked accordingly. The composer passes the narration text in the request; T23B will anchor cues to it.
+- **Test that must exist:** `src/modules/composer/compose.test.ts` with the three-brief pass and three calls, the sceneId mapping, the `SCENE_INVALID` brief-index refusal, the non-schema provider rethrow, the no-invented-anchor assertion, the no-db/no-tts/no-cue-sheet source scan and the export surface; plus the `lesson.test.ts` empty-narration negative and the updated plan fixtures.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/composer && pnpm typecheck && pnpm format:check`.
+- **Out of scope:** the director, CueSheet, TTS, builder, route, DB write, ledger row, physics helper, auth, logging, CORS, rate limiting, OpenAPI, any migration/schema change beyond the narration contract field, and any new dependency or lockfile change.
+- **Skill:** test-driven-development.
+- **Estimated:** about 200 changed lines. If the non-test extraction puts it over 260, stop and say so before writing code rather than splitting after the fact.
 
 ## Deferred housekeeping
 

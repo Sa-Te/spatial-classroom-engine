@@ -244,6 +244,7 @@ export interface AudienceProfile {
 export interface SceneBrief {
   index: number;
   idea: string;                      // exactly one
+  narrationText: string;             // the words the teacher says; adopted by instruction (ADR 0018)
   misconception?: string;            // the wrong belief this scene overturns
   evidenceClaimIds: string[];        // what grounds it
   participation?: "watch" | "guess" | "do";
@@ -252,6 +253,8 @@ export interface SceneBrief {
 ```
 
 - `idea` carries exactly one idea. That is not expressible as a type, so it is a P2 validator obligation (the Tier 4 judge rubric in §16), not a schema constraint.
+
+- `narrationText` is **adopted by instruction** ([ADR 0018](adr/0018-scene-brief-narration-text.md)): §7 as designed had no narration field, and the composer (T23) plus the director (T23B) both need the spoken words at brief level, before a cue sheet exists. The plan schema version stays `1` because no plan is persisted yet; `lessons.plan` is written at T25.
 
 **What T22 does.** `runPlanner(packet, audience, deps)` in `apps/server/src/modules/planner/plan.ts` is the plan step. It asks the LLM port for kind `plan` with the real `LessonPlanSchema`; the request carries the packet's topic and all four `AudienceProfile` values — age band, reading level, prior knowledge and pace — because those drive terminology and pacing, so a topic-only request is a defect. The parsed plan is the only value it can return. The citation gate then walks every scene brief: each id in `SceneBrief.evidenceClaimIds` must exist among `packet.claims`, and a miss is refused with `PLAN_CITATION_UNRESOLVED`, naming the brief by its `index` and the missing id. A plan that fails the schema is refused with `PLAN_INVALID`; any other provider failure is rethrown unchanged, never laundered into either code. Both refusals are returned in a `PlanResult` union, never thrown. The module has no database access of any kind: the plan is returned, not persisted, and `lessons.plan` is written by the lesson builder at T25.
 
@@ -295,6 +298,8 @@ export interface LightSpec {
 Elevation is cue-owned: `light.keyFromSun` is the single authoring site for `sunElevationDeg`, and `LightSpec` carries identity only (T4-Q2, ADR 0015).
 
 What a learner's grab of `sunElevationDeg` does relative to the next `light.keyFromSun` cue is undecided: the cue sets the value, and whether a grab is an offset from it or a replacement is a P3 decision that the first executor must make explicit.
+
+**What T23 does.** `runComposer(plan, audience, deps)` in `apps/server/src/modules/composer/compose.ts` is the compose step. It issues one LLM call per `SceneBrief`, in brief order, with kind `compose` and the real `SceneSpecSchema`; the request carries the brief's `idea`, `narrationText`, `evidenceClaimIds`, `participation` and `durationTargetSec`, plus all four `AudienceProfile` values. It returns exactly one schema-parsed `SceneSpec` per brief, in brief order, and no unparsed value. A spec that fails the schema is returned as a `ComposerRefusal` with `SCENE_INVALID`, naming the brief's `index`; any other provider failure is rethrown unchanged, never laundered into that code. The module constructs no anchor and invents no brief-level anchor field: §7's `SceneBrief` declares none, so the composer is a pass-through for the model's `SceneSpec.anchors`, and anchor membership belongs to the scene graph (T14), which rejects a name that is not in the graph. It calls no TTS, builds no `CueSheet`, and touches neither the database nor the ledger. The director (T23B) is the next step and turns these specs into cue sheets.
 
 ### 8.2  CueSheet — what happens, and when
 

@@ -83,6 +83,7 @@ const PLAN: LessonPlan = LessonPlanSchema.parse({
     {
       index: 0,
       idea: 'Axial tilt is about 23.4 degrees',
+      narrationText: 'Earth leans about twenty-three degrees, and that lean never changes.',
       evidenceClaimIds: ['c1'],
       participation: 'guess',
       durationTargetSec: 75,
@@ -90,6 +91,7 @@ const PLAN: LessonPlan = LessonPlanSchema.parse({
     {
       index: 1,
       idea: 'Tilt changes the angle of sunlight, not the distance',
+      narrationText: 'In January the north leans away, so sunlight arrives at a shallow angle.',
       evidenceClaimIds: ['c2'],
       participation: 'watch',
       durationTargetSec: 70,

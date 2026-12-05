@@ -1,0 +1,119 @@
+import {
+  SceneSpecSchema,
+  type AudienceProfile,
+  type LessonPlan,
+  type SceneSpec,
+  type ZodType,
+} from '@sce/contracts';
+
+/**
+ * The one method the composer needs from the text-generation port. Declared
+ * structurally, not imported from `platform/llm/provider.ts`: the T18 boundary
+ * scan forbids a module outside `platform/` importing the seam (AGENTS.md §1.3,
+ * frozen decision `P2-ports`). A provider that is wider than this (`LlmProvider`)
+ * is still assignable.
+ */
+export interface ComposerLlm {
+  complete<T>(
+    request: { kind: 'compose'; promptVersion: string; system?: string; user: string },
+    schema: ZodType<T>,
+  ): Promise<T>;
+}
+
+export interface ComposerDeps {
+  readonly llm: ComposerLlm;
+  /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly promptVersion: string;
+}
+
+/**
+ * Every way the composer refuses. One code because every refusal is the same
+ * product fact: a brief could not be turned into a playable scene. A broken
+ * adapter or an aborted call is rethrown unchanged instead of being laundered
+ * into this code.
+ */
+export class ComposerRefusal {
+  readonly code: 'SCENE_INVALID';
+  readonly message: string;
+  readonly briefIndex?: number;
+
+  constructor(code: 'SCENE_INVALID', message: string, briefIndex?: number) {
+    this.code = code;
+    this.message = message;
+    this.briefIndex = briefIndex;
+  }
+}
+
+export type ComposerResult =
+  | { readonly ok: true; readonly scenes: SceneSpec[] }
+  | { readonly ok: false; readonly refusal: ComposerRefusal };
+
+/**
+ * Composes one scene spec per scene brief, in brief order.
+ *
+ * One call per brief: a scene is the unit a cue sheet and a renderer consume, so
+ * asking for the whole lesson's specs in one answer would let one bad scene spoil
+ * every good one and would make "which brief failed" unanswerable.
+ *
+ * The returned SceneSpec is the model's, unchanged. §7's SceneBrief declares no
+ * anchor field, so this module constructs no anchor name and adds none the model
+ * did not write; the scene graph (T14) owns anchor membership and rejects a name
+ * that is not in the graph. The composer calls no TTS, builds no CueSheet, and
+ * touches neither the database nor the ledger (T23B is the director).
+ */
+export async function runComposer(
+  plan: LessonPlan,
+  audience: AudienceProfile,
+  deps: ComposerDeps,
+): Promise<ComposerResult> {
+  const scenes: SceneSpec[] = [];
+
+  for (const brief of plan.scenes) {
+    const request = {
+      kind: 'compose' as const,
+      promptVersion: deps.promptVersion,
+      user:
+        `Compose one scene for this brief — the idea "${brief.idea}" — spoken as ` +
+        `"${brief.narrationText}". Ground it in evidence claims ` +
+        `${brief.evidenceClaimIds.join(', ')}. Participation: ` +
+        `${brief.participation ?? 'unspecified'}. Target duration: ` +
+        `${brief.durationTargetSec} seconds. Audience: ${audience.ageBand} learner ` +
+        `at ${audience.readingLevel} reading level, with ${audience.priorKnowledge} ` +
+        `prior knowledge, paced ${audience.pace}.`,
+    };
+
+    let scene: SceneSpec;
+    try {
+      // The real schema is the boundary: model output is parsed, never trusted.
+      scene = await deps.llm.complete(request, SceneSpecSchema);
+    } catch (error) {
+      if (isProviderSchemaMismatch(error)) {
+        return {
+          ok: false,
+          refusal: new ComposerRefusal(
+            'SCENE_INVALID',
+            `scene brief ${brief.index} produced a SceneSpec that fails SceneSpecSchema`,
+            brief.index,
+          ),
+        };
+      }
+      throw error;
+    }
+
+    scenes.push(scene);
+  }
+
+  return { ok: true, scenes };
+}
+
+/**
+ * A schema mismatch is recognised by the port's stable `code`, not by
+ * `instanceof ProviderError`, because importing the seam's class would break the
+ * boundary the T18 scan enforces. Same distinction T21 and T22 made.
+ */
+function isProviderSchemaMismatch(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  return (error as { readonly code?: unknown }).code === 'PROVIDER_SCHEMA_MISMATCH';
+}
