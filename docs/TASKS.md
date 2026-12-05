@@ -10,28 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T20 — Session module and the first two routes
-
-- **Status:** ready
-- **Files:** `apps/server/src/modules/session/session.ts`, `apps/server/src/modules/session/session.routes.ts`, `apps/server/src/modules/session/session.test.ts`, `apps/server/src/app.ts`, `apps/server/src/index.ts`, `apps/server/vitest.config.ts`, `packages/contracts/src/session-view.ts`, `packages/contracts/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14. `docs/TASKS.md` is architect-owned; the coder stages it only.
-  - `index.ts` and `vitest.config.ts` are added to the dictated list: `buildApp` must receive the same `db` the server creates, and `schema.test.ts` and `session.test.ts` both reset `sce_test`, so `fileParallelism: false` prevents one file's reset from racing the other. No second test-database utility.
-- **Contract:** `SessionViewSchema` is a new public contract in `packages/contracts/src/session-view.ts`, exported from `@sce/contracts`; `AudienceProfileSchema` is reused, and every error parses with `ApiErrorSchema`. No table or migration change.
-- **Done when:**
-  - `POST /api/v1/sessions` parses `{ topic, audience }` against the contracts and persists a session row. It returns 201 with a body parsed by `SessionViewSchema` in the test, not asserted with `typeof` checks.
-  - When no valid topic or audience is supplied, or when the body is not an object, the route returns 400 with a typed `ApiError` envelope carrying code `VALIDATION_FAILED` and a stable shape. The test parses the error envelope with `ApiErrorSchema`.
-  - `GET /api/v1/sessions/:id` returns the session, parsed by `SessionViewSchema`.
-  - A well-formed uuid that matches no row returns 404 with code `SESSION_NOT_FOUND`, not 500 and not an empty 200.
-  - A path parameter that is not a uuid returns 400 with `VALIDATION_FAILED`, proved by a test that would otherwise surface Postgres's uuid cast error as a 500.
-  - The session is created in state `queued`. Record that choice in §14, because T19's round-trip test used `grounding` as a sample value and that is not a policy.
-  - `SessionViewSchema` is `{ id, topic, audience, state, createdAt, expiresAt }` with the audience typed by the existing `AudienceProfile` contract, and it is exported from `@sce/contracts`. A test asserts a response round-trips through it.
-  - The route persists through the same database client the rest of the server uses, and the test runs against the `sce_test` helper T19 built, not against `sce_dev`.
-  - `sessions` has no topic column, so POST writes `sessions` and `topics` in one transaction and this list records that, rather than a migration being added in this task. Because `topics.normalised_intent`, `topics.depth`, `sessions.sensitivity` and `sessions.budget_tokens` have no T20 input, use documented placeholders: `normalised_intent = topic`, `depth = 1`, `sensitivity = { flags: [] }`, `budget_tokens = 60000` (a named constant), `expires_at = null`. §13 records that the research/normaliser task, moderation, `OPEN-13`/P6 and `OPEN-5`/P6 own the real values.
-  - §13 and §14 record the transaction, the placeholders and the `state = queued` choice.
-- **Test that must exist:** `src/modules/session/session.test.ts` with the success POST, the success GET, the invalid-body 400s, the non-uuid 400 and the missing-row 404; every successful body parsed by `SessionViewSchema`, every error body parsed by `ApiErrorSchema`.
-- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/session && pnpm typecheck && pnpm format:check`.
-- **Out of scope:** the build route, the SSE endpoint, the research/planner/composer/director/validator modules, any auth, request logging, CORS, rate limiting, OpenAPI, notes/teachers/venues/moderation tables, any migration or schema change, and any new dependency or lockfile change.
-- **Skill:** test-driven-development.
-- **Estimated:** about 200 changed lines. If the non-test extraction puts it over 260, split the contract schema and the routes into two tasks and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -51,6 +30,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 - `checkOrdering` has no caller and is not wired into `resolve`; its consumer is P2's authoring pipeline, and possibly T16's reference test. Do not couple it to the drift report, which has no need for ordering rules.
 - claude-mem's observer has been signed out since 2026-10-20, and every agent session now reports it. It is a Claude Code credential problem, not a defect in this repository: fix it with `/login` there. Recorded once, here; do not repeat it in another task's notes.
 - `utterances` persists only `word_timings`; the P2 `Utterance` shape also carries `startMs` and `durationMs` (`P2-utterance`, with the 2026-12-02 `startMs` correction). The first task that writes TTS output to the database must reconcile the persisted columns with that shape. T19's columns match `docs/TECHNICAL_DESIGN.md` §13 as written, so this is not a T19 defect.
+- `sessions.sensitivity`, `sessions.budget_tokens`, `topics.normalised_intent` and `topics.depth` are T20 placeholders (`{ flags: [] }`, `60000`, the raw topic, `1`), not real data. Owners: moderation (`sensitivity`), `OPEN-13`/P6 (`budget_tokens`), the research normaliser (`normalised_intent`) and the research/planner task (`depth`); `OPEN-5`/P6 owns the separately-null `expires_at` retention deadline, not `depth`.
 
 ## Done
 
@@ -217,3 +197,8 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - Deviations: the 280-line extraction gate was exceeded (~333 non-test hand-written lines; under the PR policy's ~400 hand-written budget), recorded rather than split after the fact; the `client.test.ts` `skipIf` was removed in `c21d3c4`; the utterances `startMs`/`durationMs` gap is a Deferred housekeeping bullet for the first task that writes TTS output to the database; the named-error branch of `connectToConfiguredDatabase` has no automated unit test (manual stopped-database proof only).
   - TASKS prose in `c21d3c4` is architect-authored and was staged by the coder on instruction, which is why `docs/TASKS.md` appears in that test commit.
   - Merge SHA: `6007b27` (PR #40), CI green on the merge commit.
+- T20 — Session module and the first two routes — `feat(server): add the session routes and their contract view` (branch `feat/p2-t20-session`, `57a29d0` the record, `aa786d9` the routes/contract, `3cc01cc` the review fixes; judged HEAD `3cc01cc`). Proving command: `pnpm --filter @sce/server exec vitest run src/modules/session && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — 8 session tests; red `expected 404 to be 201` before the route; `pnpm verify` exit 0; CI `check`/`test`/`build` green on `3cc01cc`; post-merge `main` run `47519858488` green. **Reviewer: execution without verdict** — it ran the proving command (8 tests, typecheck, format) and its own body probes, then hit its step cap; recorded as an execution, not a review. **Judge: PASS on all six** — every success body parsed by `SessionViewSchema` and every error by `ApiErrorSchema`; the UUID guard cannot reach Postgres; 404 and 400 are distinguished by behaviour; `SessionViewSchema` reuses `AudienceProfileSchema` and duplicates nothing; `sce_test` with `fileParallelism: false`; no auth, logging, CORS, rate limiting, OpenAPI or migration.
+  - `SessionViewSchema` is `{ id, topic, audience, state, createdAt, expiresAt }`, exported from `@sce/contracts`; POST returns 201 and GET 200 through it. `POST` writes `sessions` and `topics` in one transaction, `state = queued`; `GET` joins the topic, returns 404 `SESSION_NOT_FOUND` for a well-formed unknown uuid, and 400 `VALIDATION_FAILED` for a non-uuid before the query.
+  - The non-uuid proof was first-hand: `GET /api/v1/sessions/not-a-uuid` → 400 with `{"error":{"code":"VALIDATION_FAILED",...}}`; the test also shows Postgres rejects the raw string, so the guard is what prevents a `22P02` 500. Stopped Postgres → `DatabaseUnreachableError … ECONNREFUSED` and a failed file; restart → 8/8.
+  - Deviations: hand-rolled body/strict-key/topic/uuid validation because `@sce/server` has no `zod` and the lockfile must not change (the audience is still parsed by the real `AudienceProfileSchema`); 274 non-test lines against the 260 gate (the judge counts 264), under the PR policy's ~400 hand-written budget; `index.ts` and `vitest.config.ts` were added to the file list; the placeholder columns are recorded in the Deferred housekeeping list below.
+  - Merge SHA: `9dd7a2a` (PR #42), CI green on the merge commit.
