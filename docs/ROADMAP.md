@@ -127,8 +127,8 @@ P1 closed on 2026-12-01. Each item is recorded against what satisfied it. The tw
 
 ## P2 — Lesson authoring pipeline
 
-**Status:** agreed  
-**Agreed:** human, 2026-12-01  
+**Status:** complete  
+**Agreed:** human, 2026-12-01; closed 2026-12-05  
 **Objective:** turn a topic and audience profile into a persisted, validated lesson through the documented pipeline.
 
 ### Frozen decisions (human, 2026-12-01)
@@ -186,6 +186,22 @@ Signed off with P2. These are decided. A later task does not re-open them, does 
 **Evidence required to exit:** a recorded mock-provider pipeline test, database rows for each artefact, SSE event capture, and `pnpm verify`.
 
 **Scope-cut rule:** cut live search and non-essential progress events first; never cut the evidence packet, citation failure, persistence, or typed error shape.
+
+### Exit evidence (human, 2026-12-05)
+
+Closed against the `P2-DoD-*` amendments signed with the phase. Item 1 and item 6 are the two the exit test most directly amends — the test requires at least two scenes with the scene count derived from the plan, and proves the mock was called once per stage with the expected schema. Items 2, 3, 4 and 7 are also met in their amended wording; item 5 was not amended.
+
+| # | Definition of done | Evidence |
+| --- | --- | --- |
+| 1 | **Amended by `P2-DoD-1`:** a mock-provider run produces one EvidencePacket, one LessonPlan, one SceneSpec per scene and one CueSheet per scene, persisted in PostgreSQL, with at least two scenes and the scene count derived from the plan. | `apps/server/src/pipeline.e2e.test.ts` happy path: one packet, one lesson, two scene specs, two cue sheets; scene count is `PLAN.scenes.length` (2); `cost_entries` is `2 + 2 * sceneCount`; the eight tables are read directly. |
+| 2 | **Amended by `P2-DoD-2`:** a claim with empty websiteRefs is refused at the pipeline boundary with a named code, and an unresolved citation fails the build. | `research.test.ts` empty websiteRefs → `EVIDENCE_INVALID` with 0 rows; `plan.test.ts` `PLAN_CITATION_UNRESOLVED`; the e2e failed-build stream ends `RESEARCH_FAILED`. |
+| 3 | **Amended by `P2-DoD-3`:** the SSE endpoint delivers queued, researching, planning, composing, directing, validating, ready and failed in order from a captured stream, and replays after reconnect. | `pipeline.e2e.test.ts` seven-state stream and failed stream; `event-stream.test.ts` replay by `Last-Event-ID` and `?afterSeq`. |
+| 4 | **Amended by `P2-DoD-4`:** each response body is parsed by its contract schema inside the test, and each error asserts its stable code. | `pipeline.e2e.test.ts` parses `SessionViewSchema`, `BuildEventViewSchema`, `LessonViewSchema`; `ApiErrorSchema` in the session/build/lesson tests. |
+| 5 | A failed validation names the scene, cue and rule violated. | `validate.test.ts` problems carry `sceneId`/`cueId`/`code`/`detail`; `builder.test.ts` `VALIDATION_FAILED` payload asserts scene, cue and rule. |
+| 6 | **Amended by `P2-DoD-6`:** `pnpm test` and `pnpm verify` pass without a real provider key, and the mock was called once per stage with the expected schema. | `pipeline.e2e.test.ts` no-key proof and exact mock call/schema log; `pnpm verify` exit 0; CI green. |
+| 7 | **Amended by `P2-DoD-7`:** `TECHNICAL_DESIGN.md` §13–§15 is updated in the same PR as a persisted-shape or pipeline-order change. | T25A §13/§15, T25B §14/§15, T26A §13.1/§17, T26B §13/§14, and this close's §13–§15 consistency pass. |
+
+**Evidence required to exit:** the recorded mock-provider pipeline test (`apps/server/src/pipeline.e2e.test.ts`), the eight table rows it reads, the SSE capture, and `pnpm verify`.
 
 ## P3 — Deterministic playback and scene runtime
 
