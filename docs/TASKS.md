@@ -10,26 +10,7 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T24 — Validator module: one verdict per scene
-
-- **Status:** ready
-- **Files:** `apps/server/src/modules/validator/validate.ts`, `apps/server/src/modules/validator/validate.test.ts`, `apps/server/package.json`, `pnpm-lock.yaml` (the `apps/server` importer only), `docs/TECHNICAL_DESIGN.md` §9 and §10.5. `docs/TASKS.md` is architect-owned; the coder stages it only.
-  - **Dependency exception, human-approved 2026-12-05:** the validator's shipped code imports `validateCues` from `@sce/scene/validate` and `resolve`/`checkOrdering` from `@sce/timeline`. `apps/server` lacked `@sce/scene` and held `@sce/timeline` only as a devDependency. Add `@sce/scene` to `dependencies` and move `@sce/timeline` to `dependencies`; the lockfile changes only by the `apps/server` importer, with no external package. This is the one approved exception to T24's no-lockfile-change rule.
-- **Contract:** the existing `ResolveResult`, `ResolutionProblem`, `ProblemCode` and `UtteranceMeasurement` from `@sce/timeline`; `SceneResult`, `SceneProblem` and `SceneGraph` from `@sce/scene`; `CueSheet` and `SceneSpec` from `@sce/contracts`. **No new result type and no new problem code.** The scene problems carry no `detail` today, so the validator adds a detail string while preserving the stage's own `code` and `cueId`.
-- **Done when:**
-  - `validateScene({ cueSheet, utterances, graph, sceneSpec, sceneId })` composes the three existing checks in this order: `resolve({ cueSheet, utterances })`, then `checkOrdering({ cueSheet, utterances }, timeline)`, then `validateCues(cueSheet, graph, sceneSpec)`. It never throws, never returns undefined, and reuses the three existing result types.
-  - The verdict is a discriminated union: ok with the resolved timeline, or a refusal carrying the stage that failed (`'resolve' | 'ordering' | 'scene'`) and the problems from that stage only. Fail-fast: a later stage does not run when an earlier one fails, proved by a test that spies on the later stage and asserts it was never called.
-  - Every problem in the refusal carries `sceneId`, `cueId`, the existing `code` and a non-empty `detail` string. The codes are the ones the three stages already emit; none is invented.
-  - A cue sheet that fails resolution reports stage `'resolve'` with the resolver's codes; one that resolves but breaks an ordering rule reports `'ordering'`; one that resolves and orders cleanly but names an unknown anchor reports `'scene'`.
-  - The ok arm returns the resolved timeline, including `approximateCueIds`.
-  - One scene per call. The module contains no loop over scenes and no reference to a lesson; T25 owns iteration. A test asserts the runtime surface is exactly `ValidatorRefusal` and `validateScene`.
-  - No database, no ledger, no route, no scene-graph construction: the graph is passed in. A source scan asserts no db, drizzle, ledger or platform import and no `buildSceneGraph`.
-  - §9 records the composition order, the fail-fast rule and the single-scene scope; §10.5 notes that the T16 reference sheet is the fixture this module is first exercised on.
-- **Test that must exist:** `src/modules/validator/validate.test.ts` with the reference-fixture ok arm (timeline and `approximateCueIds`), one broken variant per stage, the fail-fast spy (later stage never called), `sceneId` on every problem, the scene-stage detail string, the single-scene/source scan and the export surface. Reuse the T16 reference cue sheet and fixtures; do not modify them.
-- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/validator && pnpm typecheck && pnpm format:check`.
-- **Out of scope:** T25/builder, iteration over scenes, persistence, SSE, a route, DB, ledger, scene-graph construction, anchor checks, ordering re-implementation, any new problem code or result type, and any external dependency.
-- **Skill:** test-driven-development.
-- **Estimated:** about 140 changed lines. If the extraction puts it over 220, stop and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -245,3 +226,8 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - One utterance per scene, TTS exactly once under `${sceneSpec.sceneId}:u1`; the returned sheet pins the scene and the single utterance; `CUE_SHEET_INVALID` covers an unknown primitive or mismatched params; the runtime exports exactly `DirectorRefusal` and `runDirector`.
   - Deviations: whitespace-only narration is refused alongside absent/empty; the final `CueSheetSchema.safeParse` after pinning is defensive (the provider parse is the real union gate) and is kept because the record specified the final union check; the null-timings interpretation is that no atWord cue means no fallback, so `approximateCueIds` is empty by consequence rather than by omission.
   - Merge SHA: `517e05b` (PR #50), CI green on the merge commit.
+- T24 — Validator module: one verdict per scene — `feat(validator): compose resolution, ordering and scene checks into one verdict` (branch `feat/p2-t24-validator`, `e183549` the record, `84bba68` the validator/tests/package/lockfile/docs; judged HEAD `84bba68`). Proving command: `pnpm --filter @sce/server exec vitest run src/modules/validator && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — 8 validator tests plus 7 boundary tests (15 total); `pnpm verify` exit 0; CI `check`/`test`/`build` green on `84bba68`; post-merge `main` run `47528849308` green. **Reviewer: execution without verdict** — it ran the validator + boundary suite (15 tests), typecheck and format, and read the diff/lockfile/docs, but issued no verdict; recorded as an execution, not a review. **Judge: PASS on all six** — the three stages run in order and stop at the first failure with a real spy; every problem has `sceneId`/`cueId`/existing code/detail; no new code; the ok arm carries the timeline and `approximateCueIds`; no scene loop, DB, ledger or graph construction; the T16 fixtures are byte-identical. No blocking findings.
+  - The dependency exception is recorded: `@sce/scene` added to `apps/server` dependencies and `@sce/timeline` moved to dependencies; `pnpm-lock.yaml` changes only the `apps/server` importer, with no external package. The T16 reference fixtures are untouched; the broken variants are parsed copies.
+  - Deviations: the human-approved dependency/lockfile exception; the fixture path depth is five levels, not four; `prettier --write` reflowed `validate.ts` after the first green run; the scene-stage detail is added because `SceneProblem` carries none; no GOTCHAS entry.
+  - Low note: the spec-level `SceneProblem` arm (`DUPLICATE_ANCHOR`/`ANCHOR_NOT_FOUND`) is defensive because `validateCues` emits only cue-level problems; that arm uses `sceneId` as the fallback `cueId`, while every actual scene-stage problem carries a real one.
+  - Merge SHA: `e2ddd5b` (PR #52), CI green on the merge commit.
