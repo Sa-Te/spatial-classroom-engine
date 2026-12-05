@@ -10,11 +10,11 @@ if (!connectionString) {
   console.warn('DATABASE_URL is not set; readiness will report the database as down.');
 }
 
-const { pool } = createDb(
+const { db, pool } = createDb(
   connectionString ?? 'postgres://sce:sce_dev_password@localhost:5432/sce_dev',
 );
 
-const app = buildApp({ isReady: () => pingDatabase(pool) });
+const app = buildApp({ isReady: () => pingDatabase(pool), db });
 
 async function shutdown(): Promise<void> {
   await app.close();
