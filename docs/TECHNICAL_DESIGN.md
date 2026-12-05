@@ -607,21 +607,32 @@ July and January Earths share one light. If a scene needs two key lights to make
 
 ## 13  Data model
 
+The full model is below. P2 creates eight of these tables — sessions, topics, evidence_packets, lessons, scenes, utterances, cost_entries and build_events — plus the pre-existing app_meta; the rest arrive with the phases that need them.
+
 | **Table** | **Holds** | **Key columns** |
 | --- | --- | --- |
 | sessions | one learner’s visit | id, audience_profile jsonb, sensitivity jsonb, state, budget_tokens, created_at, expires_at |
 | topics | what was asked | id, session_id, raw_text, normalised_intent, depth |
 | evidence_packets | frozen research | id, topic_id, schema_version, researched_at, payload jsonb |
-| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, version |
-| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb, scene_spec jsonb |
-| utterances | narration + timings | id, scene_id, text, voice_id, audio_ref, word_timings jsonb |
+| lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, version, schema_version |
+| scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb, scene_spec jsonb, schema_version |
+| utterances | narration + timings | id, scene_id, text, voice_id, word_timings jsonb |
+| build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb |
 | notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, created_at |
 | teachers | persona configs | id, display_name, archetype, voice_id, register_by_age jsonb, style, avatar_ref |
 | venues | environments | id, asset_ref, lighting_rig jsonb, anchors jsonb |
 | moderation_events | incidents | id, session_id, level, signal, action, reversible, created_at |
-| cost_entries | spend | id, session_id, provider, model, units, estimated_cost, created_at |
+| cost_entries | spend | id, session_id, provider, model, prompt_version, artefact_kind, artefact_id, units, estimated_cost, created_at |
 | eval_runs | quality history | id, suite, tier, model, started_at, score jsonb |
 | consents | acknowledgements | id, subject_id, purpose, version, granted_at, withdrawn_at |
+
+**The P2 tables (T19).** `build_events` is not in the original model: it is added by the `P2-tables` decision because SSE must replay a reconnect from stored rows, and an in-memory queue cannot. `cost_entries` gains `prompt_version`, `artefact_kind` and `artefact_id` by `P2-schema-gaps`, so §13.1's provenance requirement is checkable by a join rather than by reading a log. `utterances` carries no audio column in P2 and gains one with the P3 player.
+
+- Every primary key is `uuid` with a database default (`gen_random_uuid()`), so a raw insert is valid without the application supplying an id.
+- The foreign keys are `topics.session_id` → `sessions.id`; `evidence_packets.topic_id` → `topics.id`; `lessons.session_id` → `sessions.id` and `lessons.evidence_packet_id` → `evidence_packets.id`; `scenes.lesson_id` → `lessons.id`; `utterances.scene_id` → `scenes.id`; `cost_entries.session_id` and `build_events.session_id` → `sessions.id`. **Every one is `on delete cascade`,** so deleting a session removes its whole chain and leaves no orphan. `cost_entries.artefact_id` is deliberately not a foreign key: one ledger serves several artefact tables, so the pair is a provenance tag, not a referential claim.
+- **Retention policy is P6's** (`OPEN-5`); the constraint shape is T19's. P2 writes `sessions.expires_at` and nothing reads it, so P6 changes a policy, not a migration. `sessions.expires_at` is nullable and every other session column is `not null`.
+- Two unique constraints carry behaviour: `lessons_session_id_version_unique` on `(session_id, version)` enforces `P2-versioning` — a rebuild inserts `max(version) + 1` and a shipped row is never mutated — and `build_events_session_id_seq_unique` on `(session_id, seq)` makes the replay stream's order unique per session.
+- `lessons` and `scenes` carry `schema_version` `int not null default 1`. `build_events.state` is restricted **in the database** by the check `build_events_state_check` to the eight §15 states — queued, researching, planning, composing, directing, validating, ready, failed — not merely by a TypeScript union, because a replayed stream must never read a state no player can render.
 
 ### 13.1  Storage rules
 
@@ -632,6 +643,8 @@ July and January Earths share one light. If a scene needs two key lights to make
 - Every generated artefact records the model, prompt version, and cost that produced it.
 
 - Retention is explicit per table, and deletion is proved by a test, not by intention.
+
+- Database tests run against a dedicated `sce_test` database created on demand by `apps/server/src/db/test-database.ts`, with every migration applied from scratch on each run. The URL is derived from `DATABASE_URL` with the host forced to `127.0.0.1` (`GOTCHAS.md` §2.2), and an unreachable server fails the run with `DatabaseUnreachableError` naming that host and the driver's code. A skipped database test is a failed one (`P2-db`). A test may reset `sce_test`'s `public` schema; it never touches `sce_dev` or the docker volume.
 
 - V2 adds materials, material_pages, chunks (with vector(1536)), citations, courses, enrollments, rooms, participants, publications.
 
