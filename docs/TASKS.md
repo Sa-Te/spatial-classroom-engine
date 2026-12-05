@@ -1,62 +1,16 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T28 in flight)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T28 complete; T29 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T28 is the first P3 task and is in flight.**
+**P3 is signed (human, 2026-12-05). T28 is complete and merged; T29 is next.**
 
 ## In flight
 
-### T28 — World state and the executor contract
-
-- **Status:** in flight
-- **Phase:** P3
-- **Files:** `packages/timeline/src/world.ts`, `packages/timeline/src/executor.ts`, `packages/timeline/src/world.test.ts`, `packages/timeline/src/executor.test.ts`, `packages/timeline/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §10.5, `docs/TASKS.md`.
-- **Contract:** `docs/TECHNICAL_DESIGN.md` §10.5. Read-only inputs: `SceneSpec` and `Manipulable` in `packages/contracts/src/scene-spec.ts`; `CameraFraming`, `AxisParameter` and `PrimitiveId` from `@sce/contracts`; `SceneGraph` from `@sce/scene/graph`; `TimelineEntry` from `packages/timeline/src/timeline.ts`. No change to any of them. `SceneGraph` is a type-only import, erased at runtime: do not add `@sce/scene` to `dependencies` and do not touch `pnpm-lock.yaml`. If the type-only import cannot resolve under `pnpm typecheck`, stop and report.
-- **Objective:** define the pure, serializable world a P3 executor transforms and the total executor lookup T29 fills, without shipping a single executor.
-- **Done when:**
-  1. `world.ts` exports `WorldState`, exactly this shape and no other field, with every field `readonly`:
-     ```ts
-     interface WorldState {
-       readonly atMs: number;
-       readonly camera: {
-         readonly framing: CameraFraming | null;
-         readonly targetAnchor: string | null;
-       };
-       readonly teacher: {
-         readonly lookTarget: string | null;
-         readonly pointTarget: string | null;
-         readonly hand: 'left' | 'right' | null;
-       };
-       readonly scene: {
-         readonly params: Readonly<Partial<Record<AxisParameter, number>>>;
-       };
-       readonly light: {
-         readonly sunElevationDeg: number | null;
-       };
-       readonly learner: {
-         readonly grab: { readonly objectId: string; readonly parameter: AxisParameter } | null;
-         readonly silenceUntilMs: number;
-       };
-     }
-     ```
-     It contains no `Vec3`, no position, no Three.js object and no React type. An exact `keyof` assertion pins the top-level keys and every nested object's keys — including `keyof NonNullable<WorldState['learner']['grab']>` — so adding `position` anywhere fails `pnpm typecheck` (the T18 `Utterance` pattern).
-  2. `createInitialWorld(sceneSpec: SceneSpec): WorldState` is pure and never mutates the spec. It sets `atMs: 0`; seeds `scene.params` from each `Manipulable.parameter` → that entry's own `default`; leaves `camera` (`framing: null`, `targetAnchor: null`), `teacher` (all `null`) and `learner` (`grab: null`, `silenceUntilMs: 0`) empty; and sets `light.sunElevationDeg: null`. Two specs with different defaults must produce different `scene.params`, and a parameter absent from the spec must be absent from `params`; that pair proves the values come from the spec, not a constant.
-  3. `light.sunElevationDeg` starts `null`, never `0` or `45`. Elevation is cue-owned (§9, §12.1), so seeding it from a manipulable default would let an authored default masquerade as a `light.keyFromSun` cue, and a numeric placeholder would be an invented physical claim. §10.5 records that `null` means “no light cue has run” and that T36 must handle it explicitly.
-  4. `executor.ts` exports `Executor = (entry: TimelineEntry, world: WorldState, ctx: ExecutorContext) => WorldState`, `ExecutorContext = { readonly sceneGraph: SceneGraph; readonly nowMs: number }`, `ExecutorTable = Record<PrimitiveId, Executor>`, the `{ ok: true; executor }` / `{ ok: false; code: 'EXECUTOR_MISSING'; primitive: PrimitiveId }` union, and `executorFor`. `ExecutorContext` is pinned by `keyof` to exactly `'sceneGraph' | 'nowMs'`; `ExecutorTable` is pinned to exactly `Record<PrimitiveId, Executor>`, so it is total.
-  5. T28 ships no executors. `executorFor(primitive)` reads the module's registry and returns the typed refusal for every one of the nine ids; the test loops `PrimitiveIdSchema.options` and asserts `ok === false`, `code === 'EXECUTOR_MISSING'` and `primitive` equals the id asked for. It never returns `undefined`, never throws and never silently skips. Until T29 can fill it, the private registry is a `Partial<ExecutorTable>`; T29 replaces that annotation with a total table and the refusal then becomes unreachable at runtime. It stays as the defensive path; it is not deleted.
-  6. An executor returns a new world and never mutates its argument. The test deep-freezes a `WorldState`, passes it to an `Executor`-typed stub that returns `{ ...world, atMs: ctx.nowMs, teacher: { ...world.teacher, pointTarget: 'earth.patch' } }`, and asserts no throw, the input deep-equal to a pre-call clone, and the result not the input. A mutating implementation throws on the frozen object, so the proof is behavioural.
-  7. The returned world carries `atMs: ctx.nowMs`; `nowMs` is the frame instant the caller supplies and `atMs` is the instant the world represents (T30 owns the tick).
-  8. `world.ts` and `executor.ts` are covered by the existing `packages/timeline/src/purity.test.ts` scan, with no change to that file. A separate source scan in a new test file reads both sources and asserts neither imports `three`, `@react-three/*`, `react`, `drizzle-orm`, `pg`, `postgres`, or any `db` path; it asserts both files were read, so a vacuous scan cannot pass. No second I/O purity test.
-  9. `packages/timeline/src/index.ts` exports the new public names explicitly, with no `export *`.
-  10. `docs/TECHNICAL_DESIGN.md` §10.5 records the world shape, the executor contract, the immutability rule, the total table, the `EXECUTOR_MISSING` interim and T29's closure, and that `shadowLengthM` is deliberately absent until T36 adds `objectHeight / tan(sunElevationDeg × π / 180)` with its clamp. Insert after §10.5's last paragraph; do not retype the `## 11` heading.
-- **Out of scope:** any of the nine executors (T29); the player tick or active-entry selector (T30); the browser clock or store (T31); the renderer (T32); physics, `shadowLengthM` or `objectHeight` (T36); semantic DOM fallback (T37); the golden lesson (T33/T38); `packages/contracts`; new dependencies; `package.json`; `pnpm-lock.yaml`; edits to `purity.test.ts`; an ADR (no public contract in `packages/contracts` and no durable-state decision).
-- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/world.test.ts src/executor.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** test-driven-development.
-- **Estimated:** about 180 changed lines. If the extraction is over 260 non-test, non-generated lines, stop and report.
+(nothing)
 
 ## Ready
 
@@ -239,7 +193,7 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
   - The TASKS and ROADMAP prose in this branch is architect-authored and was staged by the coder on instruction, which is why those files appear in a task whose file list the architect amended.
   - Merge SHA: `a1beb1f` (PR #38), CI green on the merge commit.
 
-### P2 — lesson authoring pipeline (in progress)
+### P2 — lesson authoring pipeline (complete)
 
 - T19 — P2 tables and migration — `feat(db): add the eight P2 tables, their constraints and a clean-database proof` (branch `feat/p2-t19-schema`, `8c3e837` the record, `67d4794` the schema/migration/tests, `68f06f6` the retention-deadline fix, `c21d3c4` the skip and constraint-gap fixes, `ab08cf0` the GOTCHAS snippet; judged HEAD `ab08cf0`). Proving command: `pnpm db:up && pnpm --filter @sce/server exec vitest run src/db/schema.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — schema tests 2/2 then 4/4, client tests 2/2, 6/6 combined; `pnpm verify` exit 0 (coder and architect); CI `check`/`test`/`build` green on `ab08cf0` and on the merge commit `6007b27`; post-merge `main` run `47517096445` green. **Reviewer: PASS** on the final tree after a first PARTIAL caused solely by a `pnpm db:up` auto-reject; two standalone delta reviews PASS (`c21d3c4`, `ab08cf0`). **Judge: PASS on all six** — eight tables and every FK match; the uniqueness assertions name SQLSTATE and constraint; cascade is stated and consistent; neither test can skip when the database is down; the clean proof starts from `sce_test`'s empty `public` schema; no table or column outside the list.
   - Eight tables plus the pre-existing `app_meta`; every PK is `uuid` with `gen_random_uuid()`; all eight foreign keys are `on delete cascade`; `lessons (session_id, version)` and `build_events (session_id, seq)` are unique; `build_events.state` is a database CHECK over the eight §15 states; `cost_entries` carries the provenance pair; `sessions.expires_at` is written but not read.
@@ -307,3 +261,11 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
   - What shipped: `apps/server/src/pipeline.e2e.test.ts` — the real HTTP surface with `app.listen(0)`, POST session, POST build, SSE read to completion, GET lesson, all eight tables read directly, `cost_entries` derived as `2 + 2 * sceneCount` at `'0.000000'`, the no-key proof, and a failed-build stream ending in `RESEARCH_FAILED`. `vitest.config.ts` gained `testTimeout: 30_000` only; `fileParallelism: false` still serialises the sixth destructive file. §15 records the test as P2's exit evidence and that it runs under `pnpm test`/CI.
   - Deviations: the test passed on first run because the pipeline was already complete — no red was manufactured and no assertion weakened; the e2e file duplicates the PACKET/PLAN/SCENE/SHEET fixtures from `lesson.test.ts` because they are not exported and that file is out of scope; no source change was needed because no defect was found.
   - Merge SHA: `f86d3ba` (PR #62), CI green on the merge commit.
+
+### P3 — deterministic playback and scene runtime (in progress)
+
+- T28 — World state and the executor contract — `feat(timeline): add the world state and the executor contract` (branch `feat/p3-t28-world`, `34355ae` the record, `893efcf` the implementation; merge `28d07d0`). Proving command: `pnpm --filter @sce/timeline exec vitest run src/world.test.ts src/executor.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect, plus the standalone reviewer** — 16 tests; red 4 failed / 12 passed at assertion level; green 16/16, `pnpm typecheck` all packages/apps, `format:check` clean; the coder's `pnpm verify` exit 0 (contracts 133, scene 28, timeline 98, server 126); CI `check`/`test`/`build` green on `893efcf` (run `47564743724`) and on the merge commit `28d07d0` (run `47564984954`). **Reviewer: PASS** — standalone `opencode run --agent reviewer`, executed the proving command; one low (the `readonly` assertion strips only one level) not taken. **Judge: PASS** — standalone, on `origin/main...HEAD`; no blocking findings; it read `world.ts`, `world.test.ts`, `executor.ts`, `executor.test.ts`, `purity.test.ts`, `graph.ts` and §10.5. Its three non-blocking observations: the same shallow-readonly test; the test `SceneGraph` is a live `Map` (T29 should pass a readonly view); and a comment naming `light.keyFromSun`, dismissed because that id is already defined in `packages/contracts/src/primitives/light.ts` and used by the T16 reference sheet.
+  - What shipped: `WorldState` is the pure, serializable world — `atMs`, camera `{ framing, targetAnchor }`, teacher `{ lookTarget, pointTarget, hand }`, scene `{ params }`, light `{ sunElevationDeg }`, learner `{ grab, silenceUntilMs }` — every field `readonly`, no `Vec3`/position/Three.js/React type. `createInitialWorld(sceneSpec)` seeds `scene.params` from each `Manipulable.default`, leaves camera/teacher/learner empty, and starts `light.sunElevationDeg` at `null` because elevation is cue-owned. `Executor = (entry, world, ctx) => WorldState`; `ExecutorContext = { sceneGraph, nowMs }` and nothing else; `ExecutorTable = Record<PrimitiveId, Executor>` is total by type. T28 ships no executors: `executorFor(primitive)` returns `{ ok: false, code: 'EXECUTOR_MISSING', primitive }` for all nine ids, and T29 fills the table so the refusal becomes unreachable but is retained.
+  - Evidence: the exact `keyof` pins are in `world.test.ts:42-60` and `executor.test.ts:44-63`; a temporary `readonly position: { x: number }` produced `src/world.test.ts(45,7): error TS2344` on the keyof pin, then was removed and typecheck was green. Immutability is proved behaviourally in `executor.test.ts:85-114` against a recursively deep-frozen world (and a mutator throws at `105-114`). `createInitialWorld` reads spec defaults: two specs with different defaults differ, and an absent parameter stays absent (`world.test.ts:84-106`). The untouched `purity.test.ts` scans every non-test `src/**/*.ts`; probes named `src/world.ts:3 Date.now` and `src/executor.ts:6 Date.now` and were removed; the separate source scan at `executor.test.ts:144-163` reads both files and is non-vacuous.
+  - Deviations: T28 was executed as soon as it was recorded, so its record lived under **In flight** rather than **Ready**; the coder used a types-correct, behaviour-wrong skeleton so the red run failed at assertion level rather than module-not-found; `light.sunElevationDeg` starts `null` rather than a numeric placeholder, and §10.5 records that T36 must handle it explicitly; `SceneGraph` is a type-only import from `@sce/scene/graph`, so no dependency, `package.json` or lockfile change; no reviewer refusal occurred, so GOTCHAS §7.4 stays at 133; graphify was rebuilt after the new modules (`WorldState` indexed at `world.ts:13`); no GOTCHAS entry, because no trap cost more than 15 minutes.
+  - Merge SHA: `28d07d0` (PR #66), CI green on the merge commit.
