@@ -1,16 +1,62 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, awaiting first task)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T28 in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T28 is the first task next session; no P3 task exists yet.**
+**P3 is signed (human, 2026-12-05). T28 is the first P3 task and is in flight.**
 
 ## In flight
 
-(nothing)
+### T28 — World state and the executor contract
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `packages/timeline/src/world.ts`, `packages/timeline/src/executor.ts`, `packages/timeline/src/world.test.ts`, `packages/timeline/src/executor.test.ts`, `packages/timeline/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §10.5, `docs/TASKS.md`.
+- **Contract:** `docs/TECHNICAL_DESIGN.md` §10.5. Read-only inputs: `SceneSpec` and `Manipulable` in `packages/contracts/src/scene-spec.ts`; `CameraFraming`, `AxisParameter` and `PrimitiveId` from `@sce/contracts`; `SceneGraph` from `@sce/scene/graph`; `TimelineEntry` from `packages/timeline/src/timeline.ts`. No change to any of them. `SceneGraph` is a type-only import, erased at runtime: do not add `@sce/scene` to `dependencies` and do not touch `pnpm-lock.yaml`. If the type-only import cannot resolve under `pnpm typecheck`, stop and report.
+- **Objective:** define the pure, serializable world a P3 executor transforms and the total executor lookup T29 fills, without shipping a single executor.
+- **Done when:**
+  1. `world.ts` exports `WorldState`, exactly this shape and no other field, with every field `readonly`:
+     ```ts
+     interface WorldState {
+       readonly atMs: number;
+       readonly camera: {
+         readonly framing: CameraFraming | null;
+         readonly targetAnchor: string | null;
+       };
+       readonly teacher: {
+         readonly lookTarget: string | null;
+         readonly pointTarget: string | null;
+         readonly hand: 'left' | 'right' | null;
+       };
+       readonly scene: {
+         readonly params: Readonly<Partial<Record<AxisParameter, number>>>;
+       };
+       readonly light: {
+         readonly sunElevationDeg: number | null;
+       };
+       readonly learner: {
+         readonly grab: { readonly objectId: string; readonly parameter: AxisParameter } | null;
+         readonly silenceUntilMs: number;
+       };
+     }
+     ```
+     It contains no `Vec3`, no position, no Three.js object and no React type. An exact `keyof` assertion pins the top-level keys and every nested object's keys — including `keyof NonNullable<WorldState['learner']['grab']>` — so adding `position` anywhere fails `pnpm typecheck` (the T18 `Utterance` pattern).
+  2. `createInitialWorld(sceneSpec: SceneSpec): WorldState` is pure and never mutates the spec. It sets `atMs: 0`; seeds `scene.params` from each `Manipulable.parameter` → that entry's own `default`; leaves `camera` (`framing: null`, `targetAnchor: null`), `teacher` (all `null`) and `learner` (`grab: null`, `silenceUntilMs: 0`) empty; and sets `light.sunElevationDeg: null`. Two specs with different defaults must produce different `scene.params`, and a parameter absent from the spec must be absent from `params`; that pair proves the values come from the spec, not a constant.
+  3. `light.sunElevationDeg` starts `null`, never `0` or `45`. Elevation is cue-owned (§9, §12.1), so seeding it from a manipulable default would let an authored default masquerade as a `light.keyFromSun` cue, and a numeric placeholder would be an invented physical claim. §10.5 records that `null` means “no light cue has run” and that T36 must handle it explicitly.
+  4. `executor.ts` exports `Executor = (entry: TimelineEntry, world: WorldState, ctx: ExecutorContext) => WorldState`, `ExecutorContext = { readonly sceneGraph: SceneGraph; readonly nowMs: number }`, `ExecutorTable = Record<PrimitiveId, Executor>`, the `{ ok: true; executor }` / `{ ok: false; code: 'EXECUTOR_MISSING'; primitive: PrimitiveId }` union, and `executorFor`. `ExecutorContext` is pinned by `keyof` to exactly `'sceneGraph' | 'nowMs'`; `ExecutorTable` is pinned to exactly `Record<PrimitiveId, Executor>`, so it is total.
+  5. T28 ships no executors. `executorFor(primitive)` reads the module's registry and returns the typed refusal for every one of the nine ids; the test loops `PrimitiveIdSchema.options` and asserts `ok === false`, `code === 'EXECUTOR_MISSING'` and `primitive` equals the id asked for. It never returns `undefined`, never throws and never silently skips. Until T29 can fill it, the private registry is a `Partial<ExecutorTable>`; T29 replaces that annotation with a total table and the refusal then becomes unreachable at runtime. It stays as the defensive path; it is not deleted.
+  6. An executor returns a new world and never mutates its argument. The test deep-freezes a `WorldState`, passes it to an `Executor`-typed stub that returns `{ ...world, atMs: ctx.nowMs, teacher: { ...world.teacher, pointTarget: 'earth.patch' } }`, and asserts no throw, the input deep-equal to a pre-call clone, and the result not the input. A mutating implementation throws on the frozen object, so the proof is behavioural.
+  7. The returned world carries `atMs: ctx.nowMs`; `nowMs` is the frame instant the caller supplies and `atMs` is the instant the world represents (T30 owns the tick).
+  8. `world.ts` and `executor.ts` are covered by the existing `packages/timeline/src/purity.test.ts` scan, with no change to that file. A separate source scan in a new test file reads both sources and asserts neither imports `three`, `@react-three/*`, `react`, `drizzle-orm`, `pg`, `postgres`, or any `db` path; it asserts both files were read, so a vacuous scan cannot pass. No second I/O purity test.
+  9. `packages/timeline/src/index.ts` exports the new public names explicitly, with no `export *`.
+  10. `docs/TECHNICAL_DESIGN.md` §10.5 records the world shape, the executor contract, the immutability rule, the total table, the `EXECUTOR_MISSING` interim and T29's closure, and that `shadowLengthM` is deliberately absent until T36 adds `objectHeight / tan(sunElevationDeg × π / 180)` with its clamp. Insert after §10.5's last paragraph; do not retype the `## 11` heading.
+- **Out of scope:** any of the nine executors (T29); the player tick or active-entry selector (T30); the browser clock or store (T31); the renderer (T32); physics, `shadowLengthM` or `objectHeight` (T36); semantic DOM fallback (T37); the golden lesson (T33/T38); `packages/contracts`; new dependencies; `package.json`; `pnpm-lock.yaml`; edits to `purity.test.ts`; an ADR (no public contract in `packages/contracts` and no durable-state decision).
+- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/world.test.ts src/executor.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development.
+- **Estimated:** about 180 changed lines. If the extraction is over 260 non-test, non-generated lines, stop and report.
 
 ## Ready
 
