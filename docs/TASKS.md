@@ -10,7 +10,27 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T26B — Lesson read route and rebuild versioning
+
+- **Status:** ready
+- **Phase:** P2
+- **Files:** `apps/server/src/modules/lesson/lesson.ts`, `apps/server/src/modules/lesson/lesson.routes.ts`, `apps/server/src/modules/lesson/lesson.test.ts`, `apps/server/src/app.ts`, `packages/contracts/src/lesson-view.ts`, `packages/contracts/src/index.ts`, `apps/server/src/db/schema.ts`, `apps/server/drizzle/0004_*.sql`, `apps/server/drizzle/meta/0004_snapshot.json`, `apps/server/drizzle/meta/_journal.json`, `apps/server/src/db/schema.test.ts`, `apps/server/src/modules/builder/builder.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14, `docs/TASKS.md`. No `pnpm-lock.yaml` change and no change to an existing contract shape.
+- **Contract:** `LessonPlanSchema`, `SceneSpecSchema`, `CueSheetSchema` and `WordTimingSchema` as shipped; a new `LessonViewSchema` in `@sce/contracts`; `ApiErrorSchema`; the `utterances` table gains `utterance_key`. The route is read-only and never imports the builder, runner, ledger or a pipeline stage.
+- **Objective:** expose the newest ready lesson for a session over HTTP with a contract-parsed body, and prove that a rebuild creates a new version without mutating the old one.
+- **Done when:**
+  - `GET /api/v1/sessions/:id/lesson` returns the newest ready lesson for the session: the row with the highest `version` whose `ready_at` is not null. It returns 200 with a body parsed by `LessonViewSchema` in the test, not asserted field by field.
+  - `LessonViewSchema` is `{ id, sessionId, version, readyAt, plan, scenes }`, where each scene is `{ id, index, idea, sceneSpec, cueSheet, utterances }` and each utterance is `{ utteranceId, text, startMs, durationMs, wordTimings }`. It reuses `LessonPlanSchema`, `SceneSpecSchema`, `CueSheetSchema` and `WordTimingSchema` rather than restating them, and the test asserts a response round-trips through it.
+  - A session with no ready lesson returns 404 with code `LESSON_NOT_READY`. An unknown uuid returns 404 `SESSION_NOT_FOUND`. A non-uuid returns 400 `VALIDATION_FAILED`. All three are parsed by `ApiErrorSchema`, distinguished by code, and none is a 500.
+  - The route never reads `sce_dev`, never writes, and never calls the builder or the ledger. A source scan asserts `lesson.routes.ts` imports no builder, runner, ledger or pipeline stage.
+  - The utterance key gap is closed: `utterances` gains `utterance_key text not null` through migration `0004`, the builder writes the director's deterministic id, and a test asserts that every `atWord` cue in a stored cue sheet resolves to a stored `utterance_key` in the same scene.
+  - Rebuild versioning is proved end to end: build once, read version 1, build again, read version 2, and assert version 1's row is byte-unchanged and still readable directly from the database. The route returns the newest, and the old row is not mutated. A second test seeds version 1 with a later `ready_at` than version 2 and asserts the route returns version 2, proving version ordering rather than time ordering.
+  - §13 records that the utterance key is the join between a cue's `atWord` reference and an `utterances` row, and §14 documents the route, its three status codes and the version-selection rule.
+- **Test that must exist:** the `LessonViewSchema` round-trip; the three error codes by behaviour; the two-build version proof with the version-1 row compared before and after the second build; the inverted-`ready_at` version-ordering test; the `atWord`-to-`utterance_key` resolution test; the route import scan; and a clean-`sce_test` migration proof for `utterance_key`. Reuse `prepareTestDatabase()`/`sce_test`; confirm `fileParallelism: false` still serialises the fifth destructive file.
+- **Out of scope:** the end-to-end evidence test (T27), a list route, pagination, auth, caching, any write path, a new provider dependency, and any builder change other than writing the utterance key.
+- **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/modules/lesson && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development
+- **Size gate:** estimated about 200 changed lines, or 240 with migration `0004`. If the extraction puts it over 280, stop and report before writing code.
+- **Amendments to the dictated brief, recorded before execution:** (1) **JOB 0 found the utterance key open:** no `utterances` column stores the director's `utteranceId`, so a stored cue sheet's `atWord` references cannot resolve. Migration `0004` adds `utterance_key text not null`, the builder writes `result.utterance.utteranceId`, and `schema.test.ts` supplies the new not-null column in the T19 round-trip. (2) The migration's generated `meta/0004_snapshot.json` and `_journal.json` travel with the SQL. (3) `LessonViewSchema.utterances[].utteranceId` is mapped from `utterances.utterance_key`, not from the row's uuid. (4) A version-ordering test with an inverted `ready_at` is added so "highest version" is proved independently of insertion time.
 
 ## Deferred housekeeping
 
