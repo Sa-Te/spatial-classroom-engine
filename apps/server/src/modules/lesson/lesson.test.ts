@@ -9,7 +9,7 @@ import { ApiErrorSchema, CueSheetSchema, LessonViewSchema } from '@sce/contracts
 
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
-import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { closeTestDatabase, prepareTestDatabase, readErrorField } from '../../db/test-database.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import { runBuild, type BuildDeps } from '../builder/builder.js';
@@ -372,6 +372,76 @@ describe('GET /api/v1/sessions/:id/lesson', () => {
     expect(rows[0]?.data_type).toBe('text');
   });
 
+  it('runs the real 0004 migration against a populated pre-0004 table and backfills the key', async () => {
+    const { pool } = await prepareTestDatabase();
+    // Read the shipped file, not a restatement: if the SQL regresses to a
+    // single NOT NULL add, this test runs exactly that and the backfill fails.
+    const sql = readFileSync(
+      new URL('../../../drizzle/0004_lively_zeigeist.sql', import.meta.url),
+      'utf8',
+    );
+    const statements = sql
+      .split('--> statement-breakpoint')
+      .map((statement) => statement.trim())
+      .filter((statement) => statement.length > 0);
+    // Three steps: add nullable, backfill, set NOT NULL. A different count means
+    // the split no longer matches the file and the assertions below would be hollow.
+    expect(statements).toHaveLength(3);
+
+    const client = await pool.connect();
+    try {
+      // A dedicated schema, so `public` is never touched. `finally` drops it.
+      await client.query('drop schema if exists mig_0004 cascade');
+      await client.query('create schema mig_0004');
+      await client.query('set search_path to mig_0004');
+      await client.query('create table scenes (id uuid primary key, cue_sheet jsonb)');
+      await client.query(
+        'create table utterances (id uuid primary key, scene_id uuid references scenes(id))',
+      );
+
+      // 1. pinned-id path: the sheet names the utterance id the director pins.
+      await client.query(
+        `insert into scenes values ('11111111-1111-4111-8111-111111111111',
+           '{"sceneId":"seasons/s1","utterances":[{"id":"seasons/s1:u1"}]}')`,
+      );
+      // 2. fallback path: an empty utterances array falls back to `${sceneId}:u1`.
+      await client.query(
+        `insert into scenes values ('22222222-2222-4222-8222-222222222222',
+           '{"sceneId":"seasons/s2","utterances":[]}')`,
+      );
+      // 3. corrupt row: a null sheet has nothing to backfill from.
+      await client.query(
+        `insert into scenes values ('33333333-3333-4333-8333-333333333333', null)`,
+      );
+      await client.query(
+        `insert into utterances values
+           ('aaaaaaaa-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111'),
+           ('bbbbbbbb-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
+           ('cccccccc-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333')`,
+      );
+
+      // Add nullable, then backfill — the two steps that make the table populated-safe.
+      await client.query(statements[0] ?? '');
+      await client.query(statements[1] ?? '');
+      const { rows } = await client.query<{ id: string; utterance_key: string | null }>(
+        'select id, utterance_key from utterances order by id',
+      );
+      expect(rows.map((row) => row.utterance_key)).toEqual([
+        'seasons/s1:u1',
+        'seasons/s2:u1',
+        null,
+      ]);
+
+      // The final SET NOT NULL must reject the corrupt null row with 23502.
+      const failure = await captureFailure(() => client.query(statements[2] ?? ''));
+      expect(readErrorField(failure, 'code')).toBe('23502');
+    } finally {
+      await client.query('set search_path to public');
+      await client.query('drop schema if exists mig_0004 cascade');
+      client.release();
+    }
+  });
+
   it('imports no builder, runner, ledger or pipeline stage and never writes', () => {
     const routeSource = readFileSync(new URL('./lesson.routes.ts', import.meta.url), 'utf8');
     const moduleSource = readFileSync(new URL('./lesson.ts', import.meta.url), 'utf8');
@@ -393,6 +463,16 @@ describe('GET /api/v1/sessions/:id/lesson', () => {
     }
   });
 });
+
+/** Returns the thrown value, or null when the operation succeeded. */
+async function captureFailure(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run();
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
 
 /** A builder, runner, ledger or pipeline-stage path segment anywhere. */
 function isForbiddenSpecifier(specifier: string): boolean {
