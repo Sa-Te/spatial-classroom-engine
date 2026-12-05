@@ -39,8 +39,7 @@ const STAGE_MESSAGES = {
   validating: 'Checking every cue…',
   ready: 'Lesson ready',
 } as const;
-type PipelineState = keyof typeof STAGE_MESSAGES;
-type BuildState = PipelineState | 'failed';
+type BuildState = keyof typeof STAGE_MESSAGES | 'failed';
 
 /** Closed: no provider code may enter the build vocabulary or an event payload. */
 type BuildFailureCode =
@@ -79,7 +78,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     .innerJoin(schema.topics, eq(schema.topics.sessionId, schema.sessions.id))
     .where(eq(schema.sessions.id, sessionId));
   if (row === undefined) throw new Error(`session ${sessionId} has no topic row`);
-  // jsonb is `unknown` until the contract agrees it is an audience profile.
+  // jsonb is `unknown`; a corrupt row throws here, before any stage, not as a fake stage code.
   const audience = AudienceProfileSchema.parse(row.session.audienceProfile);
   const topic = { id: row.topic.id, rawText: row.topic.rawText };
 
@@ -154,7 +153,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       if (!built.ok) {
         const rule = built.problems[0]?.code ?? 'SCENE_GRAPH_INVALID';
         const message = `scene '${scene.id}' declares a graph that cannot load`;
-        return fail(db, sessionId, stage, message, { sceneId: scene.id, cueId: scene.id, rule });
+        return fail(db, sessionId, stage, message, { sceneId: scene.id, rule });
       }
       const verdict = validateScene({
         cueSheet: scene.cueSheet,
@@ -173,6 +172,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
           rule: problem.rule ?? problem.code,
         });
       }
+      // Utterances only: a future silent beat would need the resolved timeline.
       durationMs += scene.utterance.durationMs;
     }
 
@@ -183,9 +183,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       .where(eq(schema.lessons.id, lesson.id));
     await recordBuildEvent(db, sessionId, 'ready');
     return { ok: true, lessonId: lesson.id, sceneIds: scenes.map((scene) => scene.id) };
-  } catch (error) {
-    const message = error instanceof Error && error.message ? error.message : 'the stage failed';
-    return fail(db, sessionId, stage, message);
+  } catch {
+    return fail(db, sessionId, stage, `the ${stage} stage failed`); // never error.message
   }
 }
 

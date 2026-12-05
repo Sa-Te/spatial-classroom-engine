@@ -390,6 +390,18 @@ describe('runBuild', () => {
     expect(payload['rule']).toBe('look at the target before pointing at it');
   });
 
+  it('writes fixed copy, not a thrown message, into the failed event', async () => {
+    const sentinel = 'SENTINEL_RAW_ADAPTER_TEXT';
+    vi.mocked(plannerModule.runPlanner).mockRejectedValueOnce(new Error(sentinel));
+
+    const { sessionId, result } = await build();
+
+    expect(failureOf(result).code).toBe('PLAN_FAILED');
+    const payload = await failedEventOf(sessionId, 'PLAN_FAILED');
+    expect(payload['message']).toBe('the PLAN_FAILED stage failed');
+    expect(JSON.stringify(payload)).not.toContain(sentinel);
+  });
+
   it('leaves ready_at null when a later stage fails, so no half-built lesson is readable', async () => {
     const { sessionId, result } = await build(
       registry({ compose: { fixture: { schemaVersion: 1 }, schemaName: 'SceneSpecSchema' } }),
@@ -467,6 +479,13 @@ describe('runBuild', () => {
     expect(columns.get('scenes.cue_sheet')?.is_nullable).toBe('YES');
   });
 
+  it('flags route, app, server and fastify specifiers by path segment, not suffix', () => {
+    expect(isForbiddenSpecifier('../../routes/build.js')).toBe(true);
+    expect(isForbiddenSpecifier('../../app/routes/build.js')).toBe(true);
+    expect(isForbiddenSpecifier('fastify')).toBe(true);
+    expect(isForbiddenSpecifier('../research/research.js')).toBe(false);
+  });
+
   it('imports no route module and no app instance', () => {
     const source = readFileSync(new URL('./builder.ts', import.meta.url), 'utf8');
     const specifiers = specifiersIn(source);
@@ -482,12 +501,14 @@ describe('runBuild', () => {
       expect(specifiers).toContain(stage);
     }
 
-    const forbidden = specifiers.filter((specifier) =>
-      /(^|\/)(routes?|app|server)(\.js)?$|fastify/i.test(specifier),
-    );
-    expect(forbidden).toEqual([]);
+    expect(specifiers.filter(isForbiddenSpecifier)).toEqual([]);
   });
 });
+
+/** A route/app/server path segment anywhere, or the Fastify package. */
+function isForbiddenSpecifier(specifier: string): boolean {
+  return /(^|\/)(app|server)(\.js)?$|(^|\/)routes?(\/|\.js$)|fastify/i.test(specifier);
+}
 
 function specifiersIn(source: string): string[] {
   const importPattern = /(?:from\s+|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
