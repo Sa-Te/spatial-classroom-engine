@@ -217,6 +217,8 @@ export interface Misconception {
 
 **What T21 writes.** `runResearch(topic, deps)` in `apps/server/src/modules/research/research.ts` is the only writer of `evidence_packets`. It asks the LLM port for kind `research` with the real `EvidencePacketSchema`, pins `packet.topic` to the requested `TopicRef` and `packet.researchedAt` to the injected `now()` (a test pins the instant; production defaults to the real clock), and inserts one row whose `payload` is that parsed packet — never an unparsed value. Append-only is a property of the module's exported surface: the runtime exports exactly `ResearchError` and `runResearch`, no update or delete path exists, so a second run for the same topic appends a row and leaves the first byte-identical. A database-level guard (a trigger, or revoked `UPDATE`/`DELETE` grants) is a P6 hardening candidate; T21 does not claim it. The module refuses a packet with zero claims, and translates a provider `PROVIDER_SCHEMA_MISMATCH` — what an ungrounded claim with empty `websiteRefs` produces — into the domain code `EVIDENCE_INVALID` carrying the topic, before any insert. It returns the provenance the ledger needs — model, `promptVersion` and the provider call count — but writes no `cost_entries` row; T26 owns the ledger and must remain its only writer.
 
+**What T22 writes.** Nothing. `runPlanner` returns the parsed `LessonPlan`; it has no database dependency, and its runtime exports are exactly `PlanRefusal` and `runPlanner`, so no insert, update or delete path exists to call. `lessons.plan` belongs to the lesson builder at T25, which is the only writer of that column.
+
 ## 7  Lesson plan
 
 ```ts
@@ -252,6 +254,10 @@ export interface SceneBrief {
 ```
 
 - `idea` carries exactly one idea. That is not expressible as a type, so it is a P2 validator obligation (the Tier 4 judge rubric in §16), not a schema constraint.
+
+**What T22 does.** `runPlanner(packet, audience, deps)` in `apps/server/src/modules/planner/plan.ts` is the plan step. It asks the LLM port for kind `plan` with the real `LessonPlanSchema`; the request carries the packet's topic and all four `AudienceProfile` values — age band, reading level, prior knowledge and pace — because those drive terminology and pacing, so a topic-only request is a defect. The parsed plan is the only value it can return. The citation gate then walks every scene brief: each id in `SceneBrief.evidenceClaimIds` must exist among `packet.claims`, and a miss is refused with `PLAN_CITATION_UNRESOLVED`, naming the brief by its `index` and the missing id. A plan that fails the schema is refused with `PLAN_INVALID`; any other provider failure is rethrown unchanged, never laundered into either code. Both refusals are returned in a `PlanResult` union, never thrown. The module has no database access of any kind: the plan is returned, not persisted, and `lessons.plan` is written by the lesson builder at T25.
+
+An empty-refs claim cannot reach a scene brief, and the proof is structural rather than a second check: the planner reads claims only from a parsed `EvidencePacket`, and `ClaimSchema` rejects `websiteRefs: []` at parse, so a claim with no refs is not a claim the planner can cite. A test asserts that rejection, asserts every id the valid plan cites exists in the packet, and asserts the planner's source contains no empty-refs gate. The builder owns the runtime refusal under `P2-DoD-2`; T22 adds none.
 
 ### 7.1  Course splitting
 
