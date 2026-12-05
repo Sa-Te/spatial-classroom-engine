@@ -22,7 +22,15 @@ export interface PlannerLlm {
 export interface PlannerDeps {
   readonly llm: PlannerLlm;
   /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly model: string;
   readonly promptVersion: string;
+}
+
+/** The shared shape every LLM stage returns; the ledger stores it verbatim. */
+export interface PlanProvenance {
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly units: number;
 }
 
 export class PlanRefusal {
@@ -45,7 +53,7 @@ export class PlanRefusal {
 }
 
 export type PlanResult =
-  | { readonly ok: true; readonly plan: LessonPlan }
+  | { readonly ok: true; readonly plan: LessonPlan; readonly provenance: PlanProvenance }
   | { readonly ok: false; readonly refusal: PlanRefusal };
 
 /**
@@ -110,7 +118,12 @@ export async function runPlanner(
     }
   }
 
-  return { ok: true, plan };
+  return {
+    ok: true,
+    plan,
+    // One provider call per plan, no retry, so `units` is a fact this module knows.
+    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+  };
 }
 
 /**

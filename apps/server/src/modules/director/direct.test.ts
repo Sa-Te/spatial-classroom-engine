@@ -19,6 +19,7 @@ import {
 // No database and no clock: the director returns the sheet and the measurement,
 // so T25 can persist them. Nothing here touches Postgres.
 
+const MODEL = 'mock-direct-model-v1';
 const PROMPT_VERSION = 'direct-v1';
 const VOICE_ID = 'teacher.maya';
 
@@ -115,7 +116,13 @@ function countingTts(mode: 'withWordTimings' | 'withoutWordTimings'): {
 }
 
 function depsFor(parts: { llm: DirectorLlm; tts: DirectorTts }): DirectorDeps {
-  return { llm: parts.llm, tts: parts.tts, promptVersion: PROMPT_VERSION, voiceId: VOICE_ID };
+  return {
+    llm: parts.llm,
+    tts: parts.tts,
+    model: MODEL,
+    promptVersion: PROMPT_VERSION,
+    voiceId: VOICE_ID,
+  };
 }
 
 function llmFor(fixture: unknown): MockLlmProvider {
@@ -172,6 +179,13 @@ describe('runDirector', () => {
     expect(llm.callCount).toBe(1);
     expect(llm.calls.map((call) => call.kind)).toEqual(['direct']);
     expect(llm.calls[0]?.promptVersion).toBe(PROMPT_VERSION);
+    // One model call per scene, so the sheet's provenance units is 1; the
+    // builder writes that 1 on this scene's cue_sheet ledger row.
+    expect(result.provenance).toEqual({
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: 1,
+    });
 
     // §8.2: the utterance is the director's, not the model's.
     expect(result.cueSheet.sceneId).toBe(SCENE.sceneId);

@@ -1,0 +1,43 @@
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import * as schema from '../../db/schema.js';
+
+type Database = NodePgDatabase<typeof schema>;
+
+/** The four artefacts an LLM produces in P2. Utterances are TTS and carry no row. */
+export type ArtefactKind = 'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet';
+
+/**
+ * The one shape every LLM stage reports: which model, which prompt version, and
+ * how many provider calls the artefact cost. Units are counted by the stage that
+ * made the calls; the ledger never derives them (§13.1).
+ */
+export interface Provenance {
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly units: number;
+}
+
+export interface CostEntry extends Provenance {
+  readonly sessionId: string;
+  readonly artefactKind: ArtefactKind;
+  readonly artefactId: string;
+  /** P2 writes the mock; a real adapter passes its own name. */
+  readonly provider?: string;
+  /** The numeric wire string the caller computed; the ledger never formats or prices. */
+  readonly estimatedCost: string;
+}
+
+/** Appends one provenance row. The caller owns the price; the ledger only stores it. */
+export async function recordCost(db: Database, entry: CostEntry): Promise<void> {
+  await db.insert(schema.costEntries).values({
+    sessionId: entry.sessionId,
+    provider: entry.provider ?? 'mock',
+    model: entry.model,
+    promptVersion: entry.promptVersion,
+    artefactKind: entry.artefactKind,
+    artefactId: entry.artefactId,
+    units: entry.units,
+    estimatedCost: entry.estimatedCost,
+  });
+}

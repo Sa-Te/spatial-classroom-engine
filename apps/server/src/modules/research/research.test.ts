@@ -135,11 +135,12 @@ describe('runResearch', () => {
       depsFor(fixture, () => new Date(injectedInstant)),
     );
 
-    // Provenance the ledger will need, computed without T26's table.
+    // The shared provenance shape the ledger reads: one provider call per run,
+    // so `units` is 1. `toEqual` rejects an extra field, so the shape is pinned.
     expect(result.provenance).toEqual({
       model: MODEL,
       promptVersion: PROMPT_VERSION,
-      providerCalls: 1,
+      units: 1,
     });
 
     // The fixture's timestamp is deliberately different, so the injected clock

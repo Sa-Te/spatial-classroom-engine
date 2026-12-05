@@ -18,6 +18,7 @@ import { PlanRefusal, runPlanner, type PlannerDeps, type PlannerLlm } from './pl
 // No database and no clock: the plan is returned, not persisted (T25 writes
 // `lessons.plan`), so this file runs with no fixture setup at all.
 
+const MODEL = 'mock-plan-model-v1';
 const PROMPT_VERSION = 'plan-v1';
 
 const TOPIC: TopicRef = { id: 'topic-1', rawText: 'Why does Earth have seasons?' };
@@ -127,7 +128,7 @@ function recordingLlm(answer: unknown): { llm: PlannerLlm; calls: CapturedCall[]
 }
 
 function depsFor(llm: PlannerLlm): PlannerDeps {
-  return { llm, promptVersion: PROMPT_VERSION };
+  return { llm, model: MODEL, promptVersion: PROMPT_VERSION };
 }
 
 // Read as text on purpose: the no-database and no-second-gate proofs are
@@ -142,8 +143,13 @@ describe('runPlanner', () => {
 
     const result = await runPlanner(PACKET, AUDIENCE, depsFor(llm));
 
-    // Exact object: a refusal branch and a plan cannot both be present.
-    expect(result).toEqual({ ok: true, plan: PLAN });
+    // Exact object: a refusal branch and a plan cannot both be present, and the
+    // planner makes one provider call, so `units` is 1.
+    expect(result).toEqual({
+      ok: true,
+      plan: PLAN,
+      provenance: { model: MODEL, promptVersion: PROMPT_VERSION, units: 1 },
+    });
     if (!result.ok) throw new Error('expected a plan');
     // Parsed, not a bare copy: the port's schema is the boundary and its output
     // re-parses against the real contract.

@@ -65,6 +65,8 @@ const MODEL = 'mock-llm-v1';
 const PROMPT_VERSION = 'build-v1';
 const VOICE_ID = 'teacher.maya';
 const NOW = '2026-12-05T12:00:00.000Z';
+/** P2's mocks bill nothing; the builder supplies the wire string, the ledger stores it. */
+const ZERO_COST = '0.000000';
 
 /** A packet the real schema accepts; its topic and instant are re-pinned by runResearch. */
 const PACKET = {
@@ -234,6 +236,86 @@ async function lessonsFor(sessionId: string) {
   return db.select().from(schema.lessons).where(eq(schema.lessons.sessionId, sessionId));
 }
 
+async function ledgerFor(sessionId: string) {
+  return db.select().from(schema.costEntries).where(eq(schema.costEntries.sessionId, sessionId));
+}
+
+type ArtefactKindCounts = Record<'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet', number>;
+
+/**
+ * Counts ledger rows by kind, throwing on any kind the ledger must never write
+ * (an `utterance` row would be a TTS ledger row, which §13.1 excludes).
+ */
+function countKinds(rows: readonly { readonly artefactKind: string }[]): ArtefactKindCounts {
+  const counts: ArtefactKindCounts = {
+    evidence_packet: 0,
+    lesson: 0,
+    scene_spec: 0,
+    cue_sheet: 0,
+  };
+  for (const row of rows) {
+    switch (row.artefactKind) {
+      case 'evidence_packet':
+      case 'lesson':
+      case 'scene_spec':
+      case 'cue_sheet':
+        counts[row.artefactKind] += 1;
+        break;
+      default:
+        throw new Error(`unexpected cost_entries kind '${row.artefactKind}'`);
+    }
+  }
+  return counts;
+}
+
+/** What the pipeline actually persisted for a session, read from the artefact tables. */
+async function persistedArtefactCounts(sessionId: string): Promise<ArtefactKindCounts> {
+  const packets = await db
+    .select({ id: schema.evidencePackets.id })
+    .from(schema.evidencePackets)
+    .innerJoin(schema.topics, eq(schema.topics.id, schema.evidencePackets.topicId))
+    .where(eq(schema.topics.sessionId, sessionId));
+
+  const lessons = await lessonsFor(sessionId);
+  const [lesson] = lessons;
+  const scenes =
+    lesson === undefined
+      ? []
+      : await db.select().from(schema.scenes).where(eq(schema.scenes.lessonId, lesson.id));
+
+  return {
+    evidence_packet: packets.length,
+    lesson: lessons.length,
+    scene_spec: scenes.length,
+    cue_sheet: scenes.filter((scene) => scene.cueSheet !== null).length,
+  };
+}
+
+/**
+ * The failure-path proof: the ledger describes what was persisted and nothing
+ * else. Both sides are read from the database, so a hard-coded count cannot
+ * drift away from the pipeline's real behaviour.
+ */
+async function assertLedgerMatchesPersisted(sessionId: string): Promise<ArtefactKindCounts> {
+  const persisted = await persistedArtefactCounts(sessionId);
+  const rows = await ledgerFor(sessionId);
+
+  expect(rows).toHaveLength(
+    persisted.evidence_packet + persisted.lesson + persisted.scene_spec + persisted.cue_sheet,
+  );
+  expect(countKinds(rows)).toEqual(persisted);
+
+  for (const row of rows) {
+    expect(row.sessionId).toBe(sessionId);
+    expect(row.provider).toBe('mock');
+    expect(row.model).toBe(MODEL);
+    expect(row.promptVersion).toBe(PROMPT_VERSION);
+    expect(row.estimatedCost).toBe(ZERO_COST);
+    expect(row.units).toBeGreaterThan(0);
+  }
+  return persisted;
+}
+
 async function failedEventOf(sessionId: string, code: string) {
   const events = await eventsFor(sessionId);
   const failed = events.filter((event) => event.state === 'failed');
@@ -329,6 +411,95 @@ describe('runBuild', () => {
     expect(validatorModule.validateScene).toHaveBeenCalledTimes(2);
   });
 
+  it('writes one ledger row per persisted artefact — six for two scenes — and every id joins', async () => {
+    const { sessionId, result } = await build();
+    if (!result.ok) throw new Error('expected the build to succeed');
+
+    const rows = await ledgerFor(sessionId);
+    // 1 packet + 1 lesson + 2 scene_spec + 2 cue_sheet: one row per artefact
+    // instance, and all four kinds are present.
+    expect(rows).toHaveLength(6);
+    expect(countKinds(rows)).toEqual({
+      evidence_packet: 1,
+      lesson: 1,
+      scene_spec: 2,
+      cue_sheet: 2,
+    });
+    // The same fact, read from the artefact tables rather than asserted twice.
+    expect(countKinds(rows)).toEqual(await persistedArtefactCounts(sessionId));
+
+    // Per-scene rows carry units 1 — the call that produced that scene — so a
+    // stage's rows sum to its provenance.units (research 1, plan 1, compose 2, direct 2).
+    const unitsByKind = (kind: string): number =>
+      rows.filter((row) => row.artefactKind === kind).reduce((sum, row) => sum + row.units, 0);
+    expect(unitsByKind('evidence_packet')).toBe(1);
+    expect(unitsByKind('lesson')).toBe(1);
+    expect(unitsByKind('scene_spec')).toBe(2);
+    expect(unitsByKind('cue_sheet')).toBe(2);
+    expect(rows.filter((row) => row.artefactKind === 'scene_spec').map((row) => row.units)).toEqual(
+      [1, 1],
+    );
+    expect(rows.filter((row) => row.artefactKind === 'cue_sheet').map((row) => row.units)).toEqual([
+      1, 1,
+    ]);
+
+    for (const row of rows) {
+      expect(row.sessionId).toBe(sessionId);
+      expect(row.provider).toBe('mock');
+      expect(row.model).toBe(MODEL);
+      expect(row.promptVersion).toBe(PROMPT_VERSION);
+      // The caller-supplied zero cost, stored rather than trusted from the mock.
+      expect(row.estimatedCost).toBe(ZERO_COST);
+    }
+
+    // No TTS row: two utterances were generated, but an utterance carries no
+    // model or prompt version and OPEN-1 leaves no vendor to name (§13.1).
+    const utterances = await db
+      .select({ id: schema.utterances.id })
+      .from(schema.utterances)
+      .innerJoin(schema.scenes, eq(schema.scenes.id, schema.utterances.sceneId))
+      .where(eq(schema.scenes.lessonId, result.lessonId));
+    expect(utterances).toHaveLength(2);
+    expect(rows.map((row) => row.artefactKind)).not.toContain('utterance');
+
+    // The join proof: a ledger row pointing at nothing is worse than no row.
+    for (const row of rows) {
+      switch (row.artefactKind) {
+        case 'evidence_packet': {
+          const [hit] = await db
+            .select({ id: schema.evidencePackets.id })
+            .from(schema.evidencePackets)
+            .where(eq(schema.evidencePackets.id, row.artefactId));
+          expect(hit, `evidence_packet ${row.artefactId}`).toBeDefined();
+          break;
+        }
+        case 'lesson': {
+          const [hit] = await db
+            .select({ id: schema.lessons.id })
+            .from(schema.lessons)
+            .where(eq(schema.lessons.id, row.artefactId));
+          expect(hit, `lesson ${row.artefactId}`).toBeDefined();
+          break;
+        }
+        case 'scene_spec':
+        case 'cue_sheet': {
+          const [hit] = await db
+            .select({ id: schema.scenes.id, cueSheet: schema.scenes.cueSheet })
+            .from(schema.scenes)
+            .where(eq(schema.scenes.id, row.artefactId));
+          expect(hit, `${row.artefactKind} ${row.artefactId}`).toBeDefined();
+          // A cue_sheet row must point at a scene that really carries the sheet.
+          if (row.artefactKind === 'cue_sheet') {
+            expect(hit?.cueSheet).not.toBeNull();
+          }
+          break;
+        }
+        default:
+          throw new Error(`unexpected cost_entries kind '${row.artefactKind}'`);
+      }
+    }
+  });
+
   it('maps a research refusal to RESEARCH_FAILED and never plans', async () => {
     const { sessionId, result } = await build(
       registry({ research: { fixture: { schemaVersion: 1 }, schemaName: 'EvidencePacketSchema' } }),
@@ -338,6 +509,8 @@ describe('runBuild', () => {
     await failedEventOf(sessionId, 'RESEARCH_FAILED');
     expect(plannerModule.runPlanner).not.toHaveBeenCalled();
     expect(composerModule.runComposer).not.toHaveBeenCalled();
+    // Research threw before its packet row existed, so there is nothing to bill.
+    expect((await assertLedgerMatchesPersisted(sessionId)).evidence_packet).toBe(0);
   });
 
   it('maps a plan refusal to PLAN_FAILED and never composes', async () => {
@@ -349,6 +522,9 @@ describe('runBuild', () => {
     await failedEventOf(sessionId, 'PLAN_FAILED');
     expect(composerModule.runComposer).not.toHaveBeenCalled();
     expect(directorModule.runDirector).not.toHaveBeenCalled();
+    // The packet was persisted, the lesson was not: one ledger row, not two.
+    const persisted = await assertLedgerMatchesPersisted(sessionId);
+    expect(persisted).toEqual({ evidence_packet: 1, lesson: 0, scene_spec: 0, cue_sheet: 0 });
   });
 
   it('maps a compose refusal to COMPOSE_FAILED and never directs', async () => {
@@ -360,6 +536,9 @@ describe('runBuild', () => {
     await failedEventOf(sessionId, 'COMPOSE_FAILED');
     expect(directorModule.runDirector).not.toHaveBeenCalled();
     expect(validatorModule.validateScene).not.toHaveBeenCalled();
+    // Packet and lesson exist; composing failed before any scene row was written.
+    const persisted = await assertLedgerMatchesPersisted(sessionId);
+    expect(persisted).toEqual({ evidence_packet: 1, lesson: 1, scene_spec: 0, cue_sheet: 0 });
   });
 
   it('maps a director refusal to DIRECT_FAILED and never validates', async () => {
@@ -370,6 +549,10 @@ describe('runBuild', () => {
     expect(failureOf(result).code).toBe('DIRECT_FAILED');
     await failedEventOf(sessionId, 'DIRECT_FAILED');
     expect(validatorModule.validateScene).not.toHaveBeenCalled();
+    // Both scene specs were persisted before the first direct call failed, so
+    // four rows: packet, lesson, and one scene_spec per scene, no cue_sheet.
+    const persisted = await assertLedgerMatchesPersisted(sessionId);
+    expect(persisted).toEqual({ evidence_packet: 1, lesson: 1, scene_spec: 2, cue_sheet: 0 });
   });
 
   it('maps a validation refusal to VALIDATION_FAILED with the scene, cue and rule', async () => {
@@ -388,6 +571,9 @@ describe('runBuild', () => {
     expect(payload['sceneId']).toBe(scenes[0]?.id);
     expect(payload['cueId']).toBe('c-point');
     expect(payload['rule']).toBe('look at the target before pointing at it');
+    // Every artefact was persisted before validation ran, so all six rows exist.
+    const persisted = await assertLedgerMatchesPersisted(sessionId);
+    expect(persisted).toEqual({ evidence_packet: 1, lesson: 1, scene_spec: 2, cue_sheet: 2 });
   });
 
   it('writes fixed copy, not a thrown message, into the failed event', async () => {
