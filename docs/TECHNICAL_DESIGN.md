@@ -636,7 +636,7 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 | lessons | built artefacts | id, session_id, evidence_packet_id, plan jsonb, status, duration_ms, ready_at, version, schema_version |
 | scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb (null until directing), scene_spec jsonb, schema_version |
 | utterances | narration + timings | id, scene_id, text, voice_id, start_ms, duration_ms, word_timings jsonb |
-| build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb |
+| build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb, created_at |
 | notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, created_at |
 | teachers | persona configs | id, display_name, archetype, voice_id, register_by_age jsonb, style, avatar_ref |
 | venues | environments | id, asset_ref, lighting_rig jsonb, anchors jsonb |
@@ -661,6 +661,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 
 **What T25A writes.** `runBuild(sessionId, deps)` in `apps/server/src/modules/builder/builder.ts` drives `queued → researching → planning → composing → directing → validating → ready`, calling `runResearch`, `runPlanner`, `runComposer`, `runDirector` and `validateScene` unchanged. Each stage's output is persisted before the next stage starts: the `evidence_packets` row (T21 returns its id, so `lessons.evidence_packet_id` is a real foreign key), the `lessons` row with the plan and `status = 'building'`, one `scenes` row per scene holding `scene_spec` with a null `cue_sheet`, then the director's `cue_sheet` and one `utterances` row per scene carrying the measured `start_ms` and `duration_ms`. Migration `0002` adds those two `utterances` columns as `not null` and `lessons.ready_at`, and drops `not null` from `scenes.cue_sheet` so composing's output can be stored before directing runs. That closes the T23B deferral recorded when the tables were created: the persisted `utterances` shape now matches the `Utterance` the TTS port returns, while `word_timings` stays nullable because null still means the engine returned no word boundaries. `lessons.ready_at` is written only after every scene validates, so a failed build leaves the row with `ready_at` null and the future GET route cannot serve it. A failure stops the pipeline and appends one `failed` event carrying exactly one of `RESEARCH_FAILED`, `PLAN_FAILED`, `COMPOSE_FAILED`, `DIRECT_FAILED` or `VALIDATION_FAILED`; a validation refusal also names the scene row id, the cue and the rule in the event payload, and no provider code enters that vocabulary. Events get `seq = max(seq) + 1` inside the transaction that inserts them, with the session row locked `for update` first. `runBuild` writes no `cost_entries` row (T26 owns the ledger) and exposes no HTTP surface (T25B owns the routes).
 A failed build keeps `status = 'building'` and `ready_at = null`: `ready_at` is the only readiness gate, and the future GET route filters on it.
+
+**What T25B adds.** Migration `0003` adds `build_events.created_at timestamptz not null default now()`, so the streamed `BuildEventView` carries a real row timestamp — `{ seq, state, payload, createdAt }`, ISO at the boundary. The builder's insert is unchanged; the database default fills the column. T25B writes no other column and no new table.
 
 ### 13.1  Storage rules
 
@@ -704,6 +706,8 @@ Codes are stable identifiers, not prose. Messages are user-facing and specific. 
 
 **T20 implements the first two session routes.** `POST /api/v1/sessions` validates `{ topic, audience }`, inserts the session and its topic in one transaction, and returns `201` with a body that round-trips through `SessionViewSchema` — `{ id, topic, audience, state, createdAt, expiresAt }`, ISO strings at the boundary, `expiresAt` nullable. Validation runs before any query: a missing or empty `topic`, an `audience` that is not an `AudienceProfile`, a body that is not a JSON object, or an unknown body field returns `400 VALIDATION_FAILED`. `GET /api/v1/sessions/:id` returns the same view, `404 SESSION_NOT_FOUND` for a well-formed uuid with no row, and `400 VALIDATION_FAILED` for a path segment that is not a uuid, so Postgres's uuid cast error never reaches the client as a `500`. The created session's `state` is `queued`, the first of §15's eight states; T19's round-trip test used `grounding` as a sample value, and that is a fixture, not a policy.
 
+**T25B implements the build routes.** `POST /api/v1/sessions/:id/build` claims the runner's single-flight slot synchronously and returns `202` with the existing `SessionView`; the build runs after the response, so the POST never waits for the pipeline. A second POST for a building session is `409 BUILD_ALREADY_RUNNING`; a non-uuid id is `400 VALIDATION_FAILED` and an unknown uuid `404 SESSION_NOT_FOUND`, matching T20. `GET /api/v1/sessions/:id/build/events` is `text/event-stream`, one frame per stored row: `id: <seq>`, `event: <state>`, and `data:` a JSON `BuildEventView` (`{ seq, state, payload, createdAt }`). It replays from `seq 1` when given no cursor, honours `Last-Event-ID: N` (which wins over `?afterSeq=N`) by sending only `seq > N`, and closes the response after the `ready` or `failed` terminal event. No frame is sent twice across a reconnect because the cursor is the last delivered `seq`. No auth, CORS, rate limiting or OpenAPI in P2.
+
 ## 15  Pipeline and progress
 
 ```text
@@ -718,6 +722,8 @@ queued → researching → planning → composing → directing → validating �
 - A validation failure names the scene, the cue, and the rule violated.
 
 - The job runner is in-process and single-flight per session (`apps/server/src/modules/jobs/runner.ts`): a second build for one session is refused with `BUILD_ALREADY_RUNNING`, and the slot is released when the build settles so a failed build can be retried. This is a single-process design for P2, not a hidden queue. A multi-instance deployment needs a real queue that owns the claim, which is a P7 concern rather than an oversight. The database `for update` lock in `recordBuildEvent` is defence in depth: even without the in-process guard, two writers cannot compute the same `seq`. **No long-running work may depend on a request continuing to exist.**
+
+- The SSE stream does not subscribe to an in-memory emitter: it polls `build_events` every 50 ms (`BUILD_EVENT_POLL_INTERVAL_MS`) for rows with `seq` greater than the last delivered one, and ends on `ready` or `failed`. Polling is deliberate for P2's single process; P7's multi-instance queue owns a real pub/sub, because an in-process emitter cannot cross instances.
 
 ## 16  Evaluation design
 

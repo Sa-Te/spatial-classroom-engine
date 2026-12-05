@@ -132,6 +132,9 @@ export const buildEvents = pgTable(
     seq: integer('seq').notNull(),
     state: text('state').notNull(),
     payload: jsonb('payload').notNull(),
+    // The SSE view's `createdAt`; the database fills it, so the builder's insert
+    // is untouched (T25B amendment 1).
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     // SSE replays a reconnect from these rows, so the sequence number is the

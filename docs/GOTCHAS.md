@@ -210,6 +210,14 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **FIX** Delete it and gitignore the path so it never returns. One constitution, at the root.
 
+### 3.8  The generic `build/` ignore pattern hides a source module named build
+
+**SYMPTOM** New files under `apps/server/src/modules/build/` never appear in `git status`; a `git add` of the module silently commits nothing, and `git check-ignore -v` is the only clue.
+
+**CAUSE** `.gitignore` carried a bare `build/`, which matches any directory named `build` at any depth, not just a root-level build output.
+
+**FIX** Anchor the pattern as `/build/` so it only matches the repository-root output directory. `git add -f` is a workaround, not a fix: the next new file in the module is hidden again. Re-run `git check-ignore -v <path>` after narrowing the pattern to prove the path is no longer ignored.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema

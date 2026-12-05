@@ -6,7 +6,7 @@ node_modules/
 dist/
 .next/
 out/
-build/
+/build/
 *.tsbuildinfo
  
 # env and secrets

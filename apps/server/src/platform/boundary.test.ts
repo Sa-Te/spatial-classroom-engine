@@ -57,6 +57,20 @@ function isUnderPlatform(file: SourceFile): boolean {
   return file.path.startsWith(PLATFORM_SEGMENT);
 }
 
+const COMPOSITION_ROOT = 'index.ts';
+
+/**
+ * The composition root is the one place that assembles adapters, so it may
+ * import `platform/`; every other module may not (`P2-ports`, corrected
+ * 2026-12-05). Paths are relative to `src/`.
+ */
+function isBoundaryOffender(file: SourceFile, specifier: string): boolean {
+  if (isUnderPlatform(file) || file.path === COMPOSITION_ROOT) {
+    return false;
+  }
+  return PLATFORM_SPECIFIER.test(specifier);
+}
+
 function offendingImports(
   predicate: (file: SourceFile, specifier: string) => boolean,
 ): Array<{ file: string; specifier: string }> {
@@ -108,12 +122,20 @@ describe('provider boundary', () => {
     expect(PLATFORM_SPECIFIER.test('./platform-utils.js')).toBe(false);
   });
 
-  it('is imported only from inside platform/', () => {
-    const offenders = offendingImports(
-      (file, specifier) => !isUnderPlatform(file) && PLATFORM_SPECIFIER.test(specifier),
-    );
+  it('is imported only from inside platform/, except by the composition root', () => {
+    expect(offendingImports(isBoundaryOffender)).toEqual([]);
+  });
 
-    expect(offenders).toEqual([]);
+  it('exempts only index.ts from the platform-import rule', () => {
+    const source = (path: string): SourceFile => ({ path, specifiers: [] });
+    // The root assembles the graph, so its adapter imports are allowed.
+    expect(isBoundaryOffender(source('index.ts'), './platform/llm/mock.js')).toBe(false);
+    // A module importing the adapter is still an offender.
+    expect(
+      isBoundaryOffender(source('modules/build/build.routes.ts'), '../../platform/llm/mock.js'),
+    ).toBe(true);
+    // A nested file named like the root is not the root.
+    expect(isBoundaryOffender(source('modules/index.ts'), '../platform/tts/mock.js')).toBe(true);
   });
 
   it('imports no node transport and no db module', () => {
