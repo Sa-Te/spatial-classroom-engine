@@ -551,6 +551,48 @@ expect(world.teacher.pointTarget).toBe('earth.patch');
 
 The T16 reference cue sheet is the fixture `validateScene` (T24, §9) is first exercised on: its ok arm returns the resolved timeline unchanged, including `approximateCueIds`, and each of the three stages has a broken copy of that same sheet proving its own refusal and the fail-fast rule.
 
+**World state (T28).** The executor transforms one immutable value, `WorldState`, declared in `packages/timeline/src/world.ts`:
+
+```ts
+interface WorldState {
+  readonly atMs: number;
+  readonly camera: {
+    readonly framing: CameraFraming | null;
+    readonly targetAnchor: string | null;
+  };
+  readonly teacher: {
+    readonly lookTarget: string | null;
+    readonly pointTarget: string | null;
+    readonly hand: 'left' | 'right' | null;
+  };
+  readonly scene: {
+    readonly params: Readonly<Partial<Record<AxisParameter, number>>>;
+  };
+  readonly light: {
+    readonly sunElevationDeg: number | null;
+  };
+  readonly learner: {
+    readonly grab: { readonly objectId: string; readonly parameter: AxisParameter } | null;
+    readonly silenceUntilMs: number;
+  };
+}
+```
+
+It is plain, serializable data — no `Vec3`, no position, no Three.js object, no React type — so the world survives `structuredClone` and a node test with no renderer. Every field is `readonly`; an executor returns a new world and never edits its argument, so a deeply frozen input is safe. `createInitialWorld(sceneSpec)` seeds `scene.params` from each `Manipulable.parameter` → that entry's own `default` and leaves every other track empty (`camera`, `teacher` and `learner` all start null, or `silenceUntilMs: 0`). `light.sunElevationDeg` starts `null`, never a number: elevation is cue-owned (§9, §12.1), so `null` means "no light cue has run" and T36 must handle it explicitly instead of reading it as a physical elevation. `shadowLengthM` is deliberately absent until T36 adds `objectHeight / tan(sunElevationDeg × π / 180)` with its own clamp (§12.1): a derived length here would predate the formula and clamp that define it.
+
+**Executor contract (T28).** `packages/timeline/src/executor.ts` declares:
+
+```ts
+type Executor = (entry: TimelineEntry, world: WorldState, ctx: ExecutorContext) => WorldState;
+interface ExecutorContext {
+  readonly sceneGraph: SceneGraph;
+  readonly nowMs: number;
+}
+type ExecutorTable = Record<PrimitiveId, Executor>;
+```
+
+`nowMs` is the caller's frame instant, and an executor returns a world carrying `atMs: ctx.nowMs` — T30 owns the tick, so the executor reads no clock. `ExecutorTable` is total by type: every `PrimitiveId` has an executor. T28 ships no executor. `executorFor(primitive)` reads a private `Partial<ExecutorTable>` and returns `{ ok: false, code: 'EXECUTOR_MISSING', primitive }` for every id — never `undefined`, never a throw, never a silent skip. T29 fills the table, so the refusal becomes unreachable at runtime; it stays as the defensive path and is not deleted.
+
 ## 11  Scene graph and anchors
 
 ```ts
