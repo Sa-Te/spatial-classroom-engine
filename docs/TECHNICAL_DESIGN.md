@@ -253,6 +253,10 @@ export interface SceneBrief {
 
 - `idea` carries exactly one idea. That is not expressible as a type, so it is a P2 validator obligation (the Tier 4 judge rubric in §16), not a schema constraint.
 
+**What T22 does.** `runPlanner(packet, audience, deps)` in `apps/server/src/modules/planner/plan.ts` is the plan step. It asks the LLM port for kind `plan` with the real `LessonPlanSchema`; the request carries the packet's topic and all four `AudienceProfile` values — age band, reading level, prior knowledge and pace — because those drive terminology and pacing, so a topic-only request is a defect. The parsed plan is the only value it can return. The citation gate then walks every scene brief: each id in `SceneBrief.evidenceClaimIds` must exist among `packet.claims`, and a miss is refused with `PLAN_CITATION_UNRESOLVED`, naming the brief by its `index` and the missing id. A plan that fails the schema is refused with `PLAN_INVALID`; any other provider failure is rethrown unchanged, never laundered into either code. Both refusals are returned in a `PlanResult` union, never thrown. The module has no database access of any kind: the plan is returned, not persisted, and `lessons.plan` is written by the lesson builder at T25.
+
+An empty-refs claim cannot reach a scene brief, and the proof is structural rather than a second check: the planner reads claims only from a parsed `EvidencePacket`, and `ClaimSchema` rejects `websiteRefs: []` at parse, so a claim with no refs is not a claim the planner can cite. A test asserts that rejection, asserts every id the valid plan cites exists in the packet, and asserts the planner's source contains no empty-refs gate. The builder owns the runtime refusal under `P2-DoD-2`; T22 adds none.
+
 ### 7.1  Course splitting
 
 When scope exceeds one lesson, the planner emits a CoursePlan with named lessons and per-lesson coverage. The learner accepts the arc, picks one lesson, or starts from the beginning. Follow-up lessons inherit the same evidence packet unless explicitly re-researched.
@@ -639,6 +643,8 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 **What T20 writes.** `sessions` has no topic column, so `POST /api/v1/sessions` inserts the session and its topic in one `db.transaction`: if either insert fails, neither row is left behind. Four columns have no T20 input and carry documented placeholders — `topics.normalised_intent` repeats the raw topic until the research/normaliser task owns a normalised intent, `topics.depth` is `1`, `sessions.sensitivity` is `{ "flags": [] }`, and `sessions.budget_tokens` is the named constant `DEFAULT_SESSION_BUDGET_TOKENS = 60000`. The research/normaliser task, moderation, `OPEN-13`/P6 and `OPEN-5`/P6 own the real values; T20 adds no migration to make room for them. `sessions.expires_at` is written as `null` because P2 records no deadline and `OPEN-5`/P6 owns the window.
 
 **What T21 writes.** `runResearch` inserts exactly one `evidence_packets` row per run: `topic_id` from the requested `TopicRef`, `schema_version` from the parsed packet, `researched_at` from the injected clock, and `payload` as the parsed packet with the topic and `researchedAt` pinned. Append-only holds because the module exposes no update or delete path — its runtime surface is exactly `ResearchError` and `runResearch` — so research on the same topic appends a version rather than rewriting one. A database-level guard is a P6 hardening candidate, not a T21 claim. `cost_entries` remains T26's: T21 returns provenance (`model`, `promptVersion`, `providerCalls`) and writes no ledger row.
+
+**What T22 writes.** Nothing. `runPlanner` returns the parsed `LessonPlan`; it has no database dependency, and its runtime exports are exactly `PlanRefusal` and `runPlanner`, so no insert, update or delete path exists to call. `lessons.plan` belongs to the lesson builder at T25, which is the only writer of that column.
 
 ### 13.1  Storage rules
 

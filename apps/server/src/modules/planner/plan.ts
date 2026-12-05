@@ -1,0 +1,126 @@
+import {
+  LessonPlanSchema,
+  type AudienceProfile,
+  type EvidencePacket,
+  type LessonPlan,
+  type ZodType,
+} from '@sce/contracts';
+
+/**
+ * The one method the planner needs from the text-generation port. Declared
+ * structurally, not imported from `platform/llm/provider.ts`: the T18 boundary
+ * scan forbids a module outside `platform/` importing the seam (AGENTS.md §1.3,
+ * frozen decision `P2-ports`).
+ */
+export interface PlannerLlm {
+  complete<T>(
+    request: { kind: 'plan'; promptVersion: string; system?: string; user: string },
+    schema: ZodType<T>,
+  ): Promise<T>;
+}
+
+export interface PlannerDeps {
+  readonly llm: PlannerLlm;
+  /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly promptVersion: string;
+}
+
+export class PlanRefusal {
+  readonly code: 'PLAN_INVALID' | 'PLAN_CITATION_UNRESOLVED';
+  readonly message: string;
+  readonly sceneIndex?: number;
+  readonly claimId?: string;
+
+  constructor(
+    code: 'PLAN_INVALID' | 'PLAN_CITATION_UNRESOLVED',
+    message: string,
+    sceneIndex?: number,
+    claimId?: string,
+  ) {
+    this.code = code;
+    this.message = message;
+    this.sceneIndex = sceneIndex;
+    this.claimId = claimId;
+  }
+}
+
+export type PlanResult =
+  | { readonly ok: true; readonly plan: LessonPlan }
+  | { readonly ok: false; readonly refusal: PlanRefusal };
+
+/**
+ * Plans one lesson from one frozen packet.
+ *
+ * The plan is returned, never persisted: `lessons.plan` is the lesson builder's
+ * column (T25) and this module has no database dependency at all. Grounding is
+ * checked here and only here: every claim id a scene brief cites must exist in
+ * the packet the planner was given, and a miss is a refusal, not a warning
+ * (AGENTS.md §1.2.6).
+ *
+ * A claim with no supporting refs has no second gate here on purpose. A packet
+ * is only ever read after `EvidencePacketSchema` accepted it, and that schema
+ * requires at least one ref per claim; the runtime refusal is the builder's
+ * under `P2-DoD-2`.
+ */
+export async function runPlanner(
+  packet: EvidencePacket,
+  audience: AudienceProfile,
+  deps: PlannerDeps,
+): Promise<PlanResult> {
+  const request = {
+    kind: 'plan' as const,
+    promptVersion: deps.promptVersion,
+    user:
+      `Plan one lesson on "${packet.topic.rawText}" for a ${audience.ageBand} learner ` +
+      `at ${audience.readingLevel} reading level, with ${audience.priorKnowledge} prior ` +
+      `knowledge, paced ${audience.pace}.`,
+  };
+
+  let plan: LessonPlan;
+  try {
+    // The real schema is the boundary: model output is parsed, never trusted.
+    plan = await deps.llm.complete(request, LessonPlanSchema);
+  } catch (error) {
+    if (isProviderSchemaMismatch(error)) {
+      return {
+        ok: false,
+        refusal: new PlanRefusal(
+          'PLAN_INVALID',
+          'the model answered with a plan that fails LessonPlanSchema',
+        ),
+      };
+    }
+    throw error;
+  }
+
+  const claimIds = new Set(packet.claims.map((claim) => claim.id));
+  for (const brief of plan.scenes) {
+    for (const claimId of brief.evidenceClaimIds) {
+      if (!claimIds.has(claimId)) {
+        return {
+          ok: false,
+          refusal: new PlanRefusal(
+            'PLAN_CITATION_UNRESOLVED',
+            `scene brief ${brief.index} cites claim "${claimId}", which the packet does not carry`,
+            brief.index,
+            claimId,
+          ),
+        };
+      }
+    }
+  }
+
+  return { ok: true, plan };
+}
+
+/**
+ * A schema mismatch is recognised by the port's stable `code`, not by
+ * `instanceof ProviderError`, because importing the seam's class would break the
+ * boundary the T18 scan enforces. Same distinction T21 made.
+ */
+function isProviderSchemaMismatch(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  return (error as { readonly code?: unknown }).code === 'PROVIDER_SCHEMA_MISMATCH';
+}

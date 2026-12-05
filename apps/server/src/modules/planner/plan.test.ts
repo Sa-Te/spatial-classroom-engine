@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+import {
+  EvidencePacketSchema,
+  LessonPlanSchema,
+  type AudienceProfile,
+  type EvidencePacket,
+  type LessonPlan,
+  type TopicRef,
+} from '@sce/contracts';
+
+import { MockLlmProvider } from '../../platform/llm/mock.js';
+import * as plannerModule from './plan.js';
+import { PlanRefusal, runPlanner, type PlannerDeps, type PlannerLlm } from './plan.js';
+
+// No database and no clock: the plan is returned, not persisted (T25 writes
+// `lessons.plan`), so this file runs with no fixture setup at all.
+
+const PROMPT_VERSION = 'plan-v1';
+
+const TOPIC: TopicRef = { id: 'topic-1', rawText: 'Why does Earth have seasons?' };
+
+const AUDIENCE: AudienceProfile = {
+  ageBand: '16+',
+  readingLevel: 'intro',
+  priorKnowledge: 'none',
+  pace: 'standard',
+};
+
+/** Parsed by the real schema, so the packet is the only source of claims. */
+const PACKET: EvidencePacket = EvidencePacketSchema.parse({
+  schemaVersion: 1,
+  id: 'packet-1',
+  topic: TOPIC,
+  researchedAt: '2026-12-01T00:00:00.000Z',
+  claims: [
+    {
+      id: 'c1',
+      text: "Earth's axis is tilted about 23.4 degrees, which causes the seasons.",
+      numericValue: 23.4,
+      unit: 'deg',
+      websiteRefs: ['https://example.org/earth-tilt'],
+      confidence: 'verified',
+    },
+    {
+      id: 'c2',
+      text: 'Axial tilt changes the angle of sunlight, not the distance to the Sun.',
+      websiteRefs: ['https://example.org/seasons'],
+      confidence: 'single-source',
+    },
+  ],
+  sources: [
+    {
+      id: 's1',
+      url: 'https://example.org/earth-tilt',
+      title: 'Axial tilt',
+      publisher: 'Example Observatory',
+      retrievedAt: '2026-12-01T00:00:00.000Z',
+      excerpt: "Earth's axis is tilted about 23.4 degrees from the orbital plane.",
+    },
+  ],
+  misconceptions: [],
+  unresolved: [],
+});
+
+const PLAN: LessonPlan = LessonPlanSchema.parse({
+  schemaVersion: 1,
+  id: 'plan-1',
+  evidencePacketId: PACKET.id,
+  topic: TOPIC,
+  audience: AUDIENCE,
+  title: 'Why Earth has seasons',
+  objective: 'Explain that axial tilt, not distance, causes the seasons.',
+  estimatedMinutes: 8,
+  arc: {
+    setup: ['Seasons change; ask why.'],
+    confrontation: ['Distance does not explain opposite seasons.'],
+    resolution: ['Tilt changes the angle of sunlight.'],
+  },
+  scenes: [
+    {
+      index: 0,
+      idea: 'Axial tilt is about 23.4 degrees',
+      evidenceClaimIds: ['c1'],
+      participation: 'guess',
+      durationTargetSec: 75,
+    },
+    {
+      index: 1,
+      idea: 'Tilt changes the angle of sunlight, not the distance',
+      evidenceClaimIds: ['c2'],
+      participation: 'watch',
+      durationTargetSec: 70,
+    },
+  ],
+});
+
+type CapturedCall = {
+  readonly kind: 'plan';
+  readonly promptVersion: string;
+  readonly user: string;
+  readonly schema: unknown;
+};
+
+/**
+ * A local fake port: it records the request and parses the answer with the
+ * schema the planner hands in, which is how a real adapter behaves.
+ */
+function recordingLlm(answer: unknown): { llm: PlannerLlm; calls: CapturedCall[] } {
+  const calls: CapturedCall[] = [];
+  const llm: PlannerLlm = {
+    async complete(request, schema) {
+      calls.push({
+        kind: request.kind,
+        promptVersion: request.promptVersion,
+        user: request.user,
+        schema,
+      });
+      return schema.parse(answer);
+    },
+  };
+  return { llm, calls };
+}
+
+function depsFor(llm: PlannerLlm): PlannerDeps {
+  return { llm, promptVersion: PROMPT_VERSION };
+}
+
+// Read as text on purpose: the no-database and no-second-gate proofs are
+// assertions about what this module imports and mentions, not about behaviour.
+const PLAN_SOURCE = readFileSync(fileURLToPath(new URL('./plan.ts', import.meta.url)), 'utf8');
+
+const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
+
+describe('runPlanner', () => {
+  it('returns the schema-parsed plan when every cited claim is in the packet', async () => {
+    const { llm } = recordingLlm(PLAN);
+
+    const result = await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    // Exact object: a refusal branch and a plan cannot both be present.
+    expect(result).toEqual({ ok: true, plan: PLAN });
+    if (!result.ok) throw new Error('expected a plan');
+    // Parsed, not a bare copy: the port's schema is the boundary and its output
+    // re-parses against the real contract.
+    expect(LessonPlanSchema.safeParse(result.plan).success).toBe(true);
+  });
+
+  it('sends kind plan, the prompt version, the topic and all four audience values', async () => {
+    const { llm, calls } = recordingLlm(PLAN);
+
+    await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    expect(calls).toHaveLength(1);
+    const call = calls[0];
+    if (call === undefined) throw new Error('the planner made no provider call');
+
+    expect(call.kind).toBe('plan');
+    expect(call.promptVersion).toBe(PROMPT_VERSION);
+    // The real schema, not a looser stand-in: an unparsed plan cannot pass here.
+    expect(call.schema).toBe(LessonPlanSchema);
+
+    // Audience drives terminology and pace; a topic-only prompt would miss all four.
+    expect(call.user).toContain(TOPIC.rawText);
+    expect(call.user).toContain(AUDIENCE.ageBand);
+    expect(call.user).toContain(AUDIENCE.readingLevel);
+    expect(call.user).toContain(AUDIENCE.priorKnowledge);
+    expect(call.user).toContain(AUDIENCE.pace);
+  });
+
+  it('refuses a plan that fails LessonPlanSchema as PLAN_INVALID without throwing', async () => {
+    const invalidPlan: Record<string, unknown> = { ...PLAN };
+    delete invalidPlan.objective;
+    const llm = new MockLlmProvider({
+      plan: { fixture: invalidPlan, schemaName: 'LessonPlanSchema' },
+    });
+
+    const result = await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.refusal).toBeInstanceOf(PlanRefusal);
+    expect(result.refusal.code).toBe('PLAN_INVALID');
+  });
+
+  it('refuses a brief citing a claim the packet does not carry, naming the brief and the id', async () => {
+    // The missing id sits in the second brief, so a gate that only checks the
+    // first scene would return a plan here and fail this assertion.
+    const planWithMissingClaim: LessonPlan = {
+      ...PLAN,
+      scenes: PLAN.scenes.map((brief, position) =>
+        position === 1 ? { ...brief, evidenceClaimIds: ['c-missing'] } : brief,
+      ),
+    };
+    const { llm } = recordingLlm(planWithMissingClaim);
+
+    const result = await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.refusal).toBeInstanceOf(PlanRefusal);
+    expect(result.refusal.code).toBe('PLAN_CITATION_UNRESOLVED');
+    expect(result.refusal.sceneIndex).toBe(1);
+    expect(result.refusal.claimId).toBe('c-missing');
+    expect(result.refusal.message).toContain('c-missing');
+  });
+
+  it('proves structurally that an empty-websiteRefs claim cannot reach a brief', async () => {
+    // The packet schema, not the planner, is the gate: a claim with no refs
+    // cannot be parsed, so no such claim can exist in a packet the planner reads.
+    const claimWithNoRefs = {
+      id: 'c-empty',
+      text: 'Seasons are caused by distance from the Sun.',
+      websiteRefs: [],
+      confidence: 'contested' as const,
+    };
+    expect(
+      EvidencePacketSchema.safeParse({ ...PACKET, claims: [...PACKET.claims, claimWithNoRefs] })
+        .success,
+    ).toBe(false);
+
+    // And every id this plan cites is carried by the parsed packet. Non-empty,
+    // so the proof is not vacuously true.
+    const packetClaimIds = new Set(PACKET.claims.map((claim) => claim.id));
+    const cited = PLAN.scenes.flatMap((brief) => brief.evidenceClaimIds);
+    expect(cited.length).toBeGreaterThan(0);
+    expect(cited.filter((claimId) => !packetClaimIds.has(claimId))).toEqual([]);
+
+    // No second empty-refs gate in the planner: the builder owns that runtime
+    // refusal under `P2-DoD-2`.
+    expect(PLAN_SOURCE).not.toContain('websiteRefs');
+  });
+
+  it('imports no database module; the plan is returned, not persisted', () => {
+    const specifiers = [...PLAN_SOURCE.matchAll(IMPORT_SPECIFIER)].map((match) => match[1] ?? '');
+
+    // A broken extractor would pass the assertion below for the wrong reason.
+    expect(specifiers.length).toBeGreaterThan(0);
+    const forbidden = specifiers.filter((specifier) =>
+      /(^|\/)db(\/|$)|drizzle-orm|schema\.js|test-database/.test(specifier),
+    );
+    expect(forbidden).toEqual([]);
+  });
+
+  it('rethrows a provider failure that is not a schema mismatch unchanged', async () => {
+    // No fixture for 'plan': the mock refuses before any parse. Wrapping that as
+    // PLAN_INVALID would hide a wiring fault as bad model data.
+    const attempt = runPlanner(PACKET, AUDIENCE, depsFor(new MockLlmProvider({})));
+
+    await expect(attempt).rejects.toMatchObject({ code: 'PROVIDER_NO_FIXTURE' });
+    await expect(attempt).rejects.not.toBeInstanceOf(PlanRefusal);
+  });
+
+  it('exposes exactly the refusal type and the one entry point', () => {
+    expect(Object.keys(plannerModule).sort()).toEqual(['PlanRefusal', 'runPlanner']);
+  });
+});
