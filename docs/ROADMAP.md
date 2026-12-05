@@ -205,9 +205,26 @@ Closed against the `P2-DoD-*` amendments signed with the phase. Item 1 and item 
 
 ## P3 — Deterministic playback and scene runtime
 
-**Status:** not-started  
-**Agreed:** pending-human  
+**Status:** agreed  
+**Agreed:** human, 2026-12-05  
 **Objective:** perform a validated cue sheet deterministically in the browser, with camera direction, teacher deixis, manipulable parameters, and physics-derived shadows.
+
+### Frozen decisions (human, 2026-12-05)
+
+| ID | Decision |
+| --- | --- |
+| P3-visual-proof | A rendered frame is proved by two layers and neither alone suffices. (a) Blocking in CI: a state assertion at the named instants. (b) Sign-off: a headless Playwright screenshot of the golden lesson at two named instants, compared to a committed golden image with a small pixel tolerance, reviewed by a human once. A state assertion cannot prove pixels; a screenshot cannot prove a shadow is derived rather than a fake. |
+| P3-browser | Both layers run on headless Chromium in CI. P3 makes no frame-rate claim: the 30 fps floor and its reference device are OPEN-11 and belong to P6. P3 records the intended device in §19 without gating on it. |
+| P3-drift | DoD 2 is playback-versus-resolved, not resolved-versus-intended. The existing computeDrift stays as the resolver report and does not satisfy DoD 2. A browser harness records appliedAtMs per entry and reports { cueId, intendedMs, appliedAtMs, driftMs }; the two numbers are reported separately so a resolver regression and a frame-budget regression cannot hide behind each other. |
+| OPEN-2 | Resolved: the playback drift ceiling is 50 ms worst case, measured in the browser from the intended entry time to the frame that applied it. The build fails above it. Rationale: one frame at 20 fps, ~1.5 frames at 30 fps, against word durations of 200–300 ms. Exact cues have no resolver drift; approximate cues are reported separately. |
+| OPEN-8 | Resolved: hand tracking ships behind a flag, default off, with no camera permission at load and no MediaPipe dependency in P3. P4 owns the feature. |
+| OPEN-7-rig | Resolved for P3: a procedural rig exposing the ten signed anchors as named empty Object3Ds. Humanoid, metres, +Y up, root at the feet, hands as IK targets, eyes at the head. lookAt and point are procedural constraints, not baked clips. The anchor contract is the names, not an asset's bone names. LOD conventions defer to P6. Record the asset licence before any mesh lands. |
+| P3-dod-3-4 | DoD items 3 and 4 are already satisfied by P1's validators (T14/T15 for anchors and unknown primitives, T12 for deixis order). P3 therefore adds a playback-time obligation instead: the player must refuse to apply an entry the validator would reject, proved by feeding a deliberately invalid sheet to the player and asserting a typed PlayerError naming the cue and primitive. Ticking the P1 tests is not P3 evidence. |
+| P3-dod-1 | DoD 1 means the golden lesson plays from the stored cue sheet with the state asserted at three named instants AND one screenshot at a named instant. "Plays" without a captured frame is not evidence. |
+| P3-dod-5 | DoD 5 means the manipulable changes WorldState AND shadowLengthM recomputes from the light via the documented formula, asserted numerically, with the screenshot as the visual witness. A store value alone is not evidence. |
+| P3-camera-scope | T34 (pushIn, orbitArc, pullOut) and T35 (diveThrough) are cut from P3. The golden lesson uses only the nine core ids; the phase's own scope-cut rule cuts camera primitives it does not use; and each addition needs a contract change, an ADR and a golden test. PrimitiveId stays closed at nine for P3. DiveThrough's reference implementation moves to P4. |
+| P3-tasks | P3 is nine tasks: T28, T29, T30, T31, T32, T33, T36, T37, T38. The T34/T35 numbers are retired, not reused. |
+| P3-concurrency | One writer at a time. The coder is the only writing agent and exactly one task is in flight. Read-only agents — reviewer, judge, investigation subagents — may run concurrently with a writer because they modify neither the tree nor the database. Two reasons: a shared working tree makes concurrent writers produce stacked branches whose diffs contain each other's uncommitted files, and sce_test is reset by six destructive files serialised by fileParallelism: false, so concurrent database runs corrupt each other. One safe overlap: the judge may review a merged commit while the coder begins the next task on a fresh branch. |
 
 **In scope**
 - Timeline player with injected clock. [DERIVED: docs/TECHNICAL_DESIGN.md §10.5]

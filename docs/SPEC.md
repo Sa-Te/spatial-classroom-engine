@@ -162,18 +162,18 @@ V1 covers the session-to-lesson pipeline, deterministic playback, manipulable de
 
 ## 8. Open questions
 
-OPEN-1 and OPEN-7 are resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No other item below is answered here.
+OPEN-1, OPEN-2, OPEN-7 and OPEN-8 are resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No other item below is answered here.
 
 | ID | Question | Provenance |
 |---|---|---|
 | OPEN-1 | **Resolved** — no free TTS returns per-word boundaries, so the proportional fallback is the permanent path for free engines; a paid provider that returns timestamps may be added behind `TtsProvider` later. P2 ships the port and the mock only. | [DERIVED: docs/ROADMAP.md P2 "Frozen decisions (human, 2026-12-01)"] |
-| OPEN-2 | [OPEN] What is the timing-drift ceiling in milliseconds? — **Deferred to:** P3. | [DERIVED: AGENTS.md §1.19; docs/TECHNICAL_DESIGN.md §10.3] |
+| OPEN-2 | **Resolved** — the playback drift ceiling is 50 ms worst case, measured in the browser; see docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)" (P3-drift, OPEN-2). | [DERIVED: docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)"] |
 | OPEN-3 | [OPEN] Which three teacher personas launch, and who writes their voice and register? — **Deferred to:** P4. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-4 | [OPEN] Does V1 include live web search or only curated knowledge? — **Deferred to:** P2. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-5 | [OPEN] What is the retention window for anonymous sessions and generated lessons? — **Deferred to:** P6. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-6 | [OPEN] What is the product name and domain? — **Deferred to:** P7. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-7 | **Resolved** — who signs off the asset contract before custom art work begins: the human signed the ten v1 anchor names on 2026-11-27. | [DERIVED: docs/ROADMAP.md P1 "Frozen decisions (human, 2026-11-27)"] |
-| OPEN-8 | [OPEN] Does hand tracking ship enabled or behind a flag? — **Deferred to:** P3/P4. | [DERIVED: AGENTS.md §1.19] |
+| OPEN-8 | **Resolved** — hand tracking ships behind a flag, default off; P4 owns the feature; see docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)" (OPEN-8). | [DERIVED: docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)"] |
 | OPEN-9 | [OPEN] Why is the evaluation harness Python rather than TypeScript? — **Deferred to:** P5. | [DERIVED: docs/adr/0009-typescript-app-python-eval-harness.md] |
 | OPEN-10 | [OPEN] Where does the Python harness live, what version, and how is it run in CI? — **Deferred to:** P5. | [DERIVED: docs/adr/0009-typescript-app-python-eval-harness.md] |
 | OPEN-11 | [OPEN] What is the reference device for the 30 fps floor? — **Deferred to:** P6. | [DERIVED: docs/TECHNICAL_DESIGN.md §18] |
