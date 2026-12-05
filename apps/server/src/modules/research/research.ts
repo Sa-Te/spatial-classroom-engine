@@ -37,7 +37,7 @@ export interface ResearchDeps {
 export interface ResearchProvenance {
   readonly model: string;
   readonly promptVersion: string;
-  readonly providerCalls: number;
+  readonly units: number;
 }
 
 export interface ResearchResult {
@@ -74,8 +74,8 @@ export class ResearchError extends Error {
  * database-level guard (trigger, or revoked UPDATE/DELETE) is a P6 hardening
  * candidate; T21 does not claim it.
  *
- * No cost row is written. The returned provenance is what T26's ledger needs,
- * and T26 must remain `cost_entries`' only writer.
+ * No cost row is written. The returned provenance is what T26A's ledger needs,
+ * and that ledger must remain `cost_entries`' only writer.
  */
 export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<ResearchResult> {
   const request = {
@@ -133,7 +133,7 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
   return {
     packet,
     evidencePacketId: row.id,
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, providerCalls: 1 },
+    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
   };
 }
 

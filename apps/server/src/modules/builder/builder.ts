@@ -6,6 +6,7 @@ import { buildSceneGraph } from '@sce/scene/graph';
 
 import * as schema from '../../db/schema.js';
 import { runComposer, type ComposerLlm } from '../composer/compose.js';
+import { recordCost } from '../cost/ledger.js';
 import {
   runDirector,
   type DirectorLlm,
@@ -44,6 +45,12 @@ type BuildState = keyof typeof STAGE_MESSAGES | 'failed';
 /** Closed: no provider code may enter the build vocabulary or an event payload. */
 type BuildFailureCode =
   'RESEARCH_FAILED' | 'PLAN_FAILED' | 'COMPOSE_FAILED' | 'DIRECT_FAILED' | 'VALIDATION_FAILED';
+
+/**
+ * P2's mocks bill nothing. The adapter owns pricing, so the builder supplies the
+ * numeric wire string and the ledger stores it without formatting (§13.1).
+ */
+const ZERO_COST = '0.000000';
 
 interface BuildFailurePayload {
   readonly code: BuildFailureCode;
@@ -87,10 +94,19 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     await recordBuildEvent(db, sessionId, 'queued');
     await recordBuildEvent(db, sessionId, 'researching');
     const research = await runResearch(topic, { llm, db, model, promptVersion, now: clock });
+    // The packet row exists, so its id is a real artefact_id; the ledger never
+    // invents an id and never prices a call.
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'evidence_packet',
+      artefactId: research.evidencePacketId,
+      ...research.provenance,
+      estimatedCost: ZERO_COST,
+    });
 
     stage = 'PLAN_FAILED';
     await recordBuildEvent(db, sessionId, 'planning');
-    const planned = await runPlanner(research.packet, audience, { llm, promptVersion });
+    const planned = await runPlanner(research.packet, audience, { llm, model, promptVersion });
     if (!planned.ok) return fail(db, sessionId, stage, planned.refusal.message);
     const [lesson] = await db
       .insert(schema.lessons)
@@ -104,10 +120,18 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       })
       .returning({ id: schema.lessons.id });
     if (lesson === undefined) throw new Error('insert into lessons returned no row');
+    // The lesson artefact is the plan the planner produced; bill it only now.
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'lesson',
+      artefactId: lesson.id,
+      ...planned.provenance,
+      estimatedCost: ZERO_COST,
+    });
 
     stage = 'COMPOSE_FAILED';
     await recordBuildEvent(db, sessionId, 'composing');
-    const composed = await runComposer(planned.plan, audience, { llm, promptVersion });
+    const composed = await runComposer(planned.plan, audience, { llm, model, promptVersion });
     if (!composed.ok) return fail(db, sessionId, stage, composed.refusal.message);
     const scenes: SceneWork[] = [];
     for (const [index, spec] of composed.scenes.entries()) {
@@ -119,6 +143,17 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         .returning({ id: schema.scenes.id });
       if (scene === undefined) throw new Error('insert into scenes returned no row');
       scenes.push({ id: scene.id, spec, narrationText: brief.narrationText });
+      // One call produced this scene, so its row carries units 1; the stage's
+      // rows sum to composed.provenance.units.
+      await recordCost(db, {
+        sessionId,
+        artefactKind: 'scene_spec',
+        artefactId: scene.id,
+        model: composed.provenance.model,
+        promptVersion: composed.provenance.promptVersion,
+        units: 1,
+        estimatedCost: ZERO_COST,
+      });
     }
 
     stage = 'DIRECT_FAILED';
@@ -127,7 +162,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     for (const scene of scenes) {
       const result = await runDirector(
         { sceneSpec: scene.spec, narrationText: scene.narrationText },
-        { llm, tts, promptVersion, voiceId },
+        { llm, tts, model, promptVersion, voiceId },
       );
       if (!result.ok) return fail(db, sessionId, stage, result.refusal.message);
       await db
@@ -143,6 +178,15 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         wordTimings: result.utterance.wordTimings,
       });
       directed.push({ ...scene, cueSheet: result.cueSheet, utterance: result.utterance });
+      // The scene row now carries the sheet, so the cue_sheet artefact exists.
+      // TTS wrote an utterance but no ledger row (§13.1, OPEN-1).
+      await recordCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: scene.id,
+        ...result.provenance,
+        estimatedCost: ZERO_COST,
+      });
     }
 
     stage = 'VALIDATION_FAILED';

@@ -52,8 +52,16 @@ export interface DirectorDeps {
   readonly llm: DirectorLlm;
   readonly tts: DirectorTts;
   /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly model: string;
   readonly promptVersion: string;
   readonly voiceId: string;
+}
+
+/** The shared shape every LLM stage returns; the ledger stores it verbatim. */
+export interface DirectorProvenance {
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly units: number;
 }
 
 /**
@@ -88,7 +96,12 @@ export class DirectorRefusal {
 }
 
 export type DirectorResult =
-  | { readonly ok: true; readonly cueSheet: CueSheet; readonly utterance: DirectorUtterance }
+  | {
+      readonly ok: true;
+      readonly cueSheet: CueSheet;
+      readonly utterance: DirectorUtterance;
+      readonly provenance: DirectorProvenance;
+    }
   | { readonly ok: false; readonly refusal: DirectorRefusal };
 
 /**
@@ -210,7 +223,14 @@ export async function runDirector(
     }
   }
 
-  return { ok: true, cueSheet: reparsed.data, utterance };
+  return {
+    ok: true,
+    cueSheet: reparsed.data,
+    utterance,
+    // One model call per scene, so this sheet's units is 1; the builder writes
+    // that 1 on this scene's cue_sheet ledger row.
+    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+  };
 }
 
 /**

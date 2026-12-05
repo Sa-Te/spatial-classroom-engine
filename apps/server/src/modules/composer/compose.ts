@@ -23,7 +23,15 @@ export interface ComposerLlm {
 export interface ComposerDeps {
   readonly llm: ComposerLlm;
   /** Recorded with the artefact; the builder's provenance needs it. */
+  readonly model: string;
   readonly promptVersion: string;
+}
+
+/** The shared shape every LLM stage returns; the ledger stores it verbatim. */
+export interface ComposerProvenance {
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly units: number;
 }
 
 /**
@@ -45,7 +53,7 @@ export class ComposerRefusal {
 }
 
 export type ComposerResult =
-  | { readonly ok: true; readonly scenes: SceneSpec[] }
+  | { readonly ok: true; readonly scenes: SceneSpec[]; readonly provenance: ComposerProvenance }
   | { readonly ok: false; readonly refusal: ComposerRefusal };
 
 /**
@@ -103,7 +111,13 @@ export async function runComposer(
     scenes.push(scene);
   }
 
-  return { ok: true, scenes };
+  return {
+    ok: true,
+    scenes,
+    // One call per brief, so the stage's units is the call count. The builder
+    // writes 1 on each scene's ledger row, and those rows sum back to this.
+    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: scenes.length },
+  };
 }
 
 /**

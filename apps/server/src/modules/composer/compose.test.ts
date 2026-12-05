@@ -17,6 +17,7 @@ import { ComposerRefusal, runComposer, type ComposerDeps, type ComposerLlm } fro
 // No database and no clock: the composer returns scene specs and persists
 // nothing, so this file runs with no fixture setup at all.
 
+const MODEL = 'mock-compose-model-v1';
 const PROMPT_VERSION = 'compose-v1';
 
 const AUDIENCE: AudienceProfile = {
@@ -111,7 +112,7 @@ function recordingLlm(answer: (callIndex: number) => SceneSpec): {
 }
 
 function depsFor(llm: ComposerLlm): ComposerDeps {
-  return { llm, promptVersion: PROMPT_VERSION };
+  return { llm, model: MODEL, promptVersion: PROMPT_VERSION };
 }
 
 // Read as text on purpose: the no-anchor-construction and no-db/no-tts/no-cue-sheet
@@ -141,6 +142,13 @@ describe('runComposer', () => {
     for (const scene of result.scenes) {
       expect(SceneSpecSchema.safeParse(scene).success).toBe(true);
     }
+    // One provider call per brief, so `units` is the call count — the same fact
+    // the director's per-scene rows sum back to.
+    expect(result.provenance).toEqual({
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: calls.length,
+    });
 
     for (const [position, call] of calls.entries()) {
       const brief = PLAN.scenes[position];
