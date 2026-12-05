@@ -10,7 +10,25 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-(nothing)
+### T21 — Research module and immutable evidence packet
+
+- **Status:** ready
+- **Files:** `apps/server/src/modules/research/research.ts`, `apps/server/src/modules/research/research.test.ts`, `docs/TECHNICAL_DESIGN.md` §6 and §13. `apps/server/src/modules/research/research.routes.ts` only if a route is genuinely required — it is not: T21 is a module, so do not create it. `docs/TASKS.md` is architect-owned; the coder stages it only.
+- **Contract:** `EvidencePacketSchema`, `ClaimSchema` and `TopicRefSchema` in `packages/contracts/src/evidence.ts`. The LLM port shape lives in `apps/server/src/platform/llm/provider.ts`, but the T18 boundary test forbids any import from `platform/` outside `platform/`: declare the minimal `complete` dependency structurally and translate a provider schema mismatch by its stable `code`, not by importing `ProviderError`. No contract change.
+- **Done when:**
+  - `runResearch(topic, deps)` calls the LLM port with kind `'research'` and the real `EvidencePacketSchema`, and persists one `evidence_packets` row whose payload is the parsed packet. It never persists an unparsed value.
+  - A second run for the same topic inserts a second row and leaves the first byte-identical. The test reads the first row's payload before and after and asserts deep equality.
+  - Append-only is guaranteed by the module exposing no update or delete path. Say that in the test and in §6, and record that a database-level guard is a P6 hardening candidate, not something T21 claims to have.
+  - A provider fixture whose claim has an empty `websiteRefs` is refused with the domain code `EVIDENCE_INVALID`, not a provider code. The mock's `PROVIDER_SCHEMA_MISMATCH` is caught and translated. Assert the domain code and the topic, and prove the refusal wrote no row.
+  - `researchedAt` comes from an injected `now: () => Date`, defaulting to the real clock, so a test pins it exactly. Assert the persisted column and payload equal the injected instant. The packet's `topic` is pinned to the requested `TopicRef`.
+  - `runResearch` returns the provenance the ledger will need — model id, `promptVersion`, and the provider call count — without writing a `cost_entries` row. T26 owns the ledger; state that in §6 so nobody adds a second writer.
+  - A packet with zero claims is refused with `EVIDENCE_INVALID` rather than persisted as an empty truth.
+  - "The packet is immutable after write" is proved by attempting a second read after a second run, not by asserting a comment.
+- **Test that must exist:** `src/modules/research/research.test.ts` using `prepareTestDatabase()`/`sce_test`, never `sce_dev`; `fileParallelism: false` in `apps/server/vitest.config.ts` already serializes the three destructive test files, so confirm it still holds. Cover the success with the real schema and persisted payload, the two-run immutability deep equality, the empty-refs `EVIDENCE_INVALID` refusal with row counts before and after, the zero-claims refusal, the injected `researchedAt`, the provenance/no-`cost_entries` assertion, and the absence of update/delete exports.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/research && pnpm typecheck && pnpm format:check`.
+- **Out of scope:** the planner, builder, queue, SSE, a cost row, a research route, auth, logging, CORS, rate limiting, OpenAPI, any migration or schema change, and any new dependency or lockfile change.
+- **Skill:** test-driven-development.
+- **Estimated:** about 220 changed lines. If the non-test extraction puts it over 280, split persistence from the refusal path and say so before writing code.
 
 ## Deferred housekeeping
 
