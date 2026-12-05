@@ -3,6 +3,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { HealthResponse } from '@sce/contracts';
 
 import * as schema from './db/schema.js';
+import { registerBuildRoutes } from './modules/build/build.routes.js';
+import type { BuildDeps } from './modules/builder/builder.js';
 import { registerSessionRoutes } from './modules/session/session.routes.js';
 
 export interface BuildAppOptions {
@@ -13,12 +15,17 @@ export interface BuildAppOptions {
    * pool for the whole server, not a second one the routes own.
    */
   db?: NodePgDatabase<typeof schema>;
+  /**
+   * The composition root supplies providers; without them the build routes are
+   * not registered, the same way session routes need a database.
+   */
+  buildDeps?: BuildDeps;
 }
 
 const SERVICE_NAME = 'sce-server';
 const SERVICE_VERSION = process.env.APP_VERSION ?? '0.0.0';
 
-export function buildApp({ isReady, db }: BuildAppOptions): FastifyInstance {
+export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: false });
 
   app.get('/health/live', async (): Promise<HealthResponse> => {
@@ -52,6 +59,10 @@ export function buildApp({ isReady, db }: BuildAppOptions): FastifyInstance {
 
   if (db !== undefined) {
     registerSessionRoutes(app, db);
+  }
+
+  if (buildDeps !== undefined) {
+    registerBuildRoutes(app, buildDeps);
   }
 
   return app;

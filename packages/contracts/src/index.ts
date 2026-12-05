@@ -21,6 +21,7 @@ export {
   type SceneBrief,
 } from './lesson.js';
 export { SessionViewSchema, type SessionView } from './session-view.js';
+export { BUILD_EVENT_STATES, BuildEventViewSchema, type BuildEventView } from './build-event.js';
 export {
   LightSpecSchema,
   ManipulableSchema,

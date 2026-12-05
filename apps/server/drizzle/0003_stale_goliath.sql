@@ -1,0 +1,1 @@
+ALTER TABLE "build_events" ADD COLUMN "created_at" timestamp with time zone DEFAULT now() NOT NULL;
