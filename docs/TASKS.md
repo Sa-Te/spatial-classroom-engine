@@ -10,34 +10,11 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
 
 ## Ready
 
-### T19 — P2 tables and migration
-
-- **Status:** ready
-- **Files:** `apps/server/src/db/schema.ts`, `apps/server/drizzle/0001_*.sql` plus the generated `apps/server/drizzle/meta/_journal.json` and `apps/server/drizzle/meta/0001_snapshot.json`, `apps/server/src/db/schema.test.ts`, `apps/server/src/db/test-database.ts`, `docs/TECHNICAL_DESIGN.md` §13, `apps/server/package.json` only if a script is genuinely required.
-- **Contract:** no `packages/contracts` change. Frozen decisions `P2-tables`, `P2-schema-gaps`, `P2-versioning`, `P2-utterance`, `P2-db` in `docs/ROADMAP.md`; data model and storage rules in `docs/TECHNICAL_DESIGN.md` §13/§13.1; pipeline states in §15.
-- **Done when:**
-  - Eight tables exist: `sessions`, `topics`, `evidence_packets`, `lessons`, `scenes`, `utterances`, `cost_entries`, `build_events`. Seven is the older number; `build_events` was added by the frozen decision `P2-tables` because SSE must replay after reconnect. The existing `app_meta` table stays.
-  - Every primary key is `uuid` with a database default, so a raw insert works without the application supplying an id.
-  - Foreign keys: `topics.session_id` → `sessions.id`; `evidence_packets.topic_id` → `topics.id`; `lessons.session_id` → `sessions.id` and `lessons.evidence_packet_id` → `evidence_packets.id`; `scenes.lesson_id` → `lessons.id`; `utterances.scene_id` → `scenes.id`; `cost_entries.session_id` and `build_events.session_id` → `sessions.id`. All session-scoped rows cascade on delete, so deleting a session removes the whole chain and leaves no orphan; §13 states that retention policy is P6's and the constraint shape is T19's.
-  - `lessons` has `version` int not null and `schema_version` int not null default 1, with a unique constraint on `(session_id, version)`. `scenes` has `schema_version` int not null default 1.
-  - `build_events` has `seq` int not null with a unique constraint on `(session_id, seq)`, a `state` column restricted in the database to the eight pipeline states (`queued`, `researching`, `planning`, `composing`, `directing`, `validating`, `ready`, `failed`), and `payload` jsonb.
-  - `cost_entries` carries `artefact_kind` text and `artefact_id` uuid, plus `model`, `prompt_version`, `units` and `estimated_cost`, so §13.1's provenance requirement is checkable by a join.
-  - `sessions` carries `expires_at`, which P2 writes and nothing reads; `OPEN-5` stays P6's.
-  - A round-trip test inserts one row per table in foreign-key order and reads each back, asserting a value from every table. Eight tables, eight assertions.
-  - A second test proves the `(session_id, version)` uniqueness by attempting a duplicate insert and asserting the specific constraint error (constraint name, not merely that some insert threw).
-  - "Applies to a clean database" is proved against a dedicated `sce_test` database created on demand by `test-database.ts`, with migrations applied from scratch there. Do not drop the docker volume, do not use `docker compose down -v`, and do not run migrations against `sce_dev` inside the test.
-  - Every test fails loudly with a named error when the database is unreachable. A skipped database test is a defect under the `P2-db` frozen decision.
-  - `DATABASE_URL` for tests uses `127.0.0.1`, never `localhost`.
-  - §13 is updated with the eight tables, the two unique constraints, the cascade decision and the `sce_test` database rule.
-- **Test that must exist:** the two tests above in `apps/server/src/db/schema.test.ts`, both unconditional (no `skipIf`), and `test-database.ts` wrapping connection failures in a named error.
-- **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/db/schema.test.ts && pnpm typecheck && pnpm format:check`.
-- **Out of scope:** any table outside the eight (`notes`, `teachers`, `venues`, `moderation_events`, `eval_runs`, `consents`, pgvector/chunks); a repository layer, query-builder wrapper, seed data or retention job; changes to `packages/contracts`; new dependencies or an unjustified lockfile change; session/build/lesson HTTP wiring; an `audio_ref` column on `utterances` (P2-utterance carries no audio field); any real-provider work.
-- **Skill:** test-driven-development.
-- **Estimated:** about 240 changed lines. This is close to the review ceiling: if the extraction puts it over 280, split the schema and migration from the round-trip test and say so before writing code.
+(nothing)
 
 ## Deferred housekeeping
 
-**Before T19:** it is the first task that needs a live Postgres. Run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
+**Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit.
 - T6B follows T7 on purpose. The discriminated union for `Cue.params` needs all nine core parameter schemas to be exhaustive: camera and teacher land in T6, scene, light and learner in T7. T6B then carries ADR 0016, the union, `LessonPlan.topic: TopicRef`, and the cue-sheet test updates. This ordering is deliberate; do not renumber it to look tidy.
@@ -207,3 +184,15 @@ Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded 
   - Judge observations: `ProviderError` lives in `llm/provider.ts` and `tts/mock.ts` imports it across the two ports — acceptable while the code set is shared, and `platform/errors.ts` is its home when a second consumer needs it; `node:https` was missing from the forbidden list and is fixed before merge; one test comment described a field the fixture omits and is corrected.
   - The TASKS and ROADMAP prose in this branch is architect-authored and was staged by the coder on instruction, which is why those files appear in a task whose file list the architect amended.
   - Merge SHA: `a1beb1f` (PR #38), CI green on the merge commit.
+
+### P2 — lesson authoring pipeline (in progress)
+
+- T19 — P2 tables and migration — `feat(db): add the eight P2 tables, their constraints and a clean-database proof` (branch `feat/p2-t19-schema`, `8c3e837` the record, `67d4794` the schema/migration/tests, `68f06f6` the retention-deadline fix, `c21d3c4` the skip and constraint-gap fixes, `ab08cf0` the GOTCHAS snippet; judged HEAD `ab08cf0`). Proving command: `pnpm db:up && pnpm --filter @sce/server exec vitest run src/db/schema.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder and the architect** — schema tests 2/2 then 4/4, client tests 2/2, 6/6 combined; `pnpm verify` exit 0 (coder and architect); CI `check`/`test`/`build` green on `ab08cf0` and on the merge commit `6007b27`; post-merge `main` run `47517096445` green. **Reviewer: PASS** on the final tree after a first PARTIAL caused solely by a `pnpm db:up` auto-reject; two standalone delta reviews PASS (`c21d3c4`, `ab08cf0`). **Judge: PASS on all six** — eight tables and every FK match; the uniqueness assertions name SQLSTATE and constraint; cascade is stated and consistent; neither test can skip when the database is down; the clean proof starts from `sce_test`'s empty `public` schema; no table or column outside the list.
+  - Eight tables plus the pre-existing `app_meta`; every PK is `uuid` with `gen_random_uuid()`; all eight foreign keys are `on delete cascade`; `lessons (session_id, version)` and `build_events (session_id, seq)` are unique; `build_events.state` is a database CHECK over the eight §15 states; `cost_entries` carries the provenance pair; `sessions.expires_at` is written but not read.
+  - `sce_test` is created on demand by `test-database.ts`, its `public` schema reset, and every migration applied from scratch; `sce_dev` and the docker volume are never touched by the test. The test URL forces `127.0.0.1`; the test fail path is `DatabaseUnreachableError`.
+  - The loud-failure rule was proved first-hand for both the schema test and the client test: stopped Postgres → `DatabaseUnreachableError … ECONNREFUSED` (the port-1 unit test still passes); restarted → green.
+  - Red before the migration was `42P01 relation "sessions" does not exist`, 2 failed; green 2/2. The two added constraint tests — `23514 build_events_state_check` and `23505 build_events_session_id_seq_unique` — are **pinning tests** and passed on first write; no fake red.
+  - `docs/GOTCHAS.md` §4.4 records the Drizzle cause-chain trap; the fenced block is the verbatim `readErrorField` body.
+  - Deviations: the 280-line extraction gate was exceeded (~333 non-test hand-written lines; under the PR policy's ~400 hand-written budget), recorded rather than split after the fact; the `client.test.ts` `skipIf` was removed in `c21d3c4`; the utterances `startMs`/`durationMs` gap is a Deferred housekeeping bullet for the first task that writes TTS output to the database; the named-error branch of `connectToConfiguredDatabase` has no automated unit test (manual stopped-database proof only).
+  - TASKS prose in `c21d3c4` is architect-authored and was staged by the coder on instruction, which is why `docs/TASKS.md` appears in that test commit.
+  - Merge SHA: `6007b27` (PR #40), CI green on the merge commit.
