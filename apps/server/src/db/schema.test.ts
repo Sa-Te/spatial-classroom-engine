@@ -92,6 +92,7 @@ describe('P2 schema', () => {
           plan: { title: 'Why July is hot', scenes: [{ index: 0 }] },
           status: 'ready',
           durationMs: 84_000,
+          readyAt: RESEARCHED_AT,
           version: 1,
         })
         .returning(),
@@ -119,6 +120,8 @@ describe('P2 schema', () => {
           sceneId: scene.id,
           text: 'Same sunlight, same amount.',
           voiceId: 'teacher.maya',
+          startMs: 0,
+          durationMs: 780,
           wordTimings: [
             { word: 'Same', startMs: 0, endMs: 320 },
             { word: 'sunlight,', startMs: 320, endMs: 780 },
@@ -186,6 +189,8 @@ describe('P2 schema', () => {
     expect(lessonRow?.version).toBe(1);
     // Default from the frozen decision `P2-schema-gaps`, applied by the database.
     expect(lessonRow?.schemaVersion).toBe(1);
+    // Null until validating passes; this row stands in for a finished build.
+    expect(lessonRow?.readyAt?.toISOString()).toBe(RESEARCHED_AT.toISOString());
 
     const [sceneRow] = await db.select().from(schema.scenes).where(eq(schema.scenes.id, scene.id));
     expect(sceneRow?.idea).toBe('Sunlight lands steeper in July');
@@ -199,6 +204,9 @@ describe('P2 schema', () => {
       { word: 'Same', startMs: 0, endMs: 320 },
       { word: 'sunlight,', startMs: 320, endMs: 780 },
     ]);
+    // The director's measurement is persisted alongside the words (0002).
+    expect(utteranceRow?.startMs).toBe(0);
+    expect(utteranceRow?.durationMs).toBe(780);
 
     const [costRow] = await db
       .select()

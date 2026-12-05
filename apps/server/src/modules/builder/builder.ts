@@ -1,0 +1,227 @@
+import { eq, sql } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { AudienceProfileSchema, type CueSheet, type SceneSpec } from '@sce/contracts';
+import { buildSceneGraph } from '@sce/scene/graph';
+
+import * as schema from '../../db/schema.js';
+import { runComposer, type ComposerLlm } from '../composer/compose.js';
+import {
+  runDirector,
+  type DirectorLlm,
+  type DirectorTts,
+  type DirectorUtterance,
+} from '../director/direct.js';
+import { runPlanner, type PlannerLlm } from '../planner/plan.js';
+import { runResearch, type ResearchLlm } from '../research/research.js';
+import { validateScene } from '../validator/validate.js';
+
+type Database = NodePgDatabase<typeof schema>;
+
+export interface BuildDeps {
+  readonly db: Database;
+  /** The four authoring stages' shared seam; the intersection invents no new type. */
+  readonly llm: ResearchLlm & PlannerLlm & ComposerLlm & DirectorLlm;
+  readonly tts: DirectorTts;
+  readonly model: string;
+  readonly promptVersion: string;
+  readonly voiceId: string;
+  readonly now?: () => Date;
+}
+
+/** §15's order, with the copy each transition writes. The keys are the states. */
+const STAGE_MESSAGES = {
+  queued: 'Queued',
+  researching: 'Researching sources…',
+  planning: 'Building your lesson…',
+  composing: 'Designing the scenes…',
+  directing: 'Animating the teacher…',
+  validating: 'Checking every cue…',
+  ready: 'Lesson ready',
+} as const;
+type BuildState = keyof typeof STAGE_MESSAGES | 'failed';
+
+/** Closed: no provider code may enter the build vocabulary or an event payload. */
+type BuildFailureCode =
+  'RESEARCH_FAILED' | 'PLAN_FAILED' | 'COMPOSE_FAILED' | 'DIRECT_FAILED' | 'VALIDATION_FAILED';
+
+interface BuildFailurePayload {
+  readonly code: BuildFailureCode;
+  readonly message: string;
+  readonly sceneId?: string;
+  readonly cueId?: string;
+  readonly rule?: string;
+}
+
+export type BuildResult =
+  | { readonly ok: true; readonly lessonId: string; readonly sceneIds: readonly string[] }
+  | { readonly ok: false; readonly code: BuildFailureCode; readonly payload: BuildFailurePayload };
+
+interface SceneWork {
+  readonly id: string;
+  readonly spec: SceneSpec;
+  readonly narrationText: string;
+}
+interface DirectedScene extends SceneWork {
+  readonly cueSheet: CueSheet;
+  readonly utterance: DirectorUtterance;
+}
+
+// Drives queued → ready; the current stage is the unit of failure, so a throw or
+// a typed refusal stops the pipeline under that stage's one closed code.
+export async function runBuild(sessionId: string, deps: BuildDeps): Promise<BuildResult> {
+  const { db, llm, tts, model, promptVersion, voiceId } = deps;
+  const clock = deps.now ?? (() => new Date());
+  const [row] = await db
+    .select({ session: schema.sessions, topic: schema.topics })
+    .from(schema.sessions)
+    .innerJoin(schema.topics, eq(schema.topics.sessionId, schema.sessions.id))
+    .where(eq(schema.sessions.id, sessionId));
+  if (row === undefined) throw new Error(`session ${sessionId} has no topic row`);
+  // jsonb is `unknown`; a corrupt row throws here, before any stage, not as a fake stage code.
+  const audience = AudienceProfileSchema.parse(row.session.audienceProfile);
+  const topic = { id: row.topic.id, rawText: row.topic.rawText };
+
+  let stage: BuildFailureCode = 'RESEARCH_FAILED';
+  try {
+    await recordBuildEvent(db, sessionId, 'queued');
+    await recordBuildEvent(db, sessionId, 'researching');
+    const research = await runResearch(topic, { llm, db, model, promptVersion, now: clock });
+
+    stage = 'PLAN_FAILED';
+    await recordBuildEvent(db, sessionId, 'planning');
+    const planned = await runPlanner(research.packet, audience, { llm, promptVersion });
+    if (!planned.ok) return fail(db, sessionId, stage, planned.refusal.message);
+    const [lesson] = await db
+      .insert(schema.lessons)
+      .values({
+        sessionId,
+        evidencePacketId: research.evidencePacketId,
+        plan: planned.plan,
+        status: 'building', // ready_at stays null until validating passes
+        durationMs: 0,
+        version: sql<number>`(select coalesce(max(${schema.lessons.version}), 0) + 1 from ${schema.lessons} where ${schema.lessons.sessionId} = ${sessionId})`,
+      })
+      .returning({ id: schema.lessons.id });
+    if (lesson === undefined) throw new Error('insert into lessons returned no row');
+
+    stage = 'COMPOSE_FAILED';
+    await recordBuildEvent(db, sessionId, 'composing');
+    const composed = await runComposer(planned.plan, audience, { llm, promptVersion });
+    if (!composed.ok) return fail(db, sessionId, stage, composed.refusal.message);
+    const scenes: SceneWork[] = [];
+    for (const [index, spec] of composed.scenes.entries()) {
+      const brief = planned.plan.scenes[index];
+      if (brief === undefined) throw new Error(`the composer returned scene ${index} unasked`);
+      const [scene] = await db
+        .insert(schema.scenes)
+        .values({ lessonId: lesson.id, index, idea: brief.idea, cueSheet: null, sceneSpec: spec })
+        .returning({ id: schema.scenes.id });
+      if (scene === undefined) throw new Error('insert into scenes returned no row');
+      scenes.push({ id: scene.id, spec, narrationText: brief.narrationText });
+    }
+
+    stage = 'DIRECT_FAILED';
+    await recordBuildEvent(db, sessionId, 'directing');
+    const directed: DirectedScene[] = [];
+    for (const scene of scenes) {
+      const result = await runDirector(
+        { sceneSpec: scene.spec, narrationText: scene.narrationText },
+        { llm, tts, promptVersion, voiceId },
+      );
+      if (!result.ok) return fail(db, sessionId, stage, result.refusal.message);
+      await db
+        .update(schema.scenes)
+        .set({ cueSheet: result.cueSheet })
+        .where(eq(schema.scenes.id, scene.id));
+      await db.insert(schema.utterances).values({
+        sceneId: scene.id,
+        text: scene.narrationText,
+        voiceId,
+        startMs: result.utterance.startMs,
+        durationMs: result.utterance.durationMs,
+        wordTimings: result.utterance.wordTimings,
+      });
+      directed.push({ ...scene, cueSheet: result.cueSheet, utterance: result.utterance });
+    }
+
+    stage = 'VALIDATION_FAILED';
+    await recordBuildEvent(db, sessionId, 'validating');
+    let durationMs = 0;
+    for (const scene of directed) {
+      const built = buildSceneGraph(scene.spec);
+      if (!built.ok) {
+        const rule = built.problems[0]?.code ?? 'SCENE_GRAPH_INVALID';
+        const message = `scene '${scene.id}' declares a graph that cannot load`;
+        return fail(db, sessionId, stage, message, { sceneId: scene.id, rule });
+      }
+      const verdict = validateScene({
+        cueSheet: scene.cueSheet,
+        utterances: { [scene.utterance.utteranceId]: scene.utterance },
+        graph: built.graph,
+        sceneSpec: scene.spec,
+        sceneId: scene.id,
+      });
+      if (!verdict.ok) {
+        const [problem] = verdict.refusal.problems;
+        if (problem === undefined) throw new Error('validator refused without a problem');
+        return fail(db, sessionId, stage, problem.detail, {
+          sceneId: problem.sceneId,
+          cueId: problem.cueId,
+          // Ordering problems name a rule; the other passes' code is the identifier.
+          rule: problem.rule ?? problem.code,
+        });
+      }
+      // Utterances only: a future silent beat would need the resolved timeline.
+      durationMs += scene.utterance.durationMs;
+    }
+
+    // ready_at is set only here, after every scene validated.
+    await db
+      .update(schema.lessons)
+      .set({ status: 'ready', durationMs, readyAt: clock() })
+      .where(eq(schema.lessons.id, lesson.id));
+    await recordBuildEvent(db, sessionId, 'ready');
+    return { ok: true, lessonId: lesson.id, sceneIds: scenes.map((scene) => scene.id) };
+  } catch {
+    return fail(db, sessionId, stage, `the ${stage} stage failed`); // never error.message
+  }
+}
+
+// Appends one ordered event: max(seq) + 1 and the session row lock share the
+// transaction that inserts it, so two writers cannot read the same maximum.
+export async function recordBuildEvent(
+  db: Database,
+  sessionId: string,
+  state: BuildState,
+  payload?: Readonly<Record<string, unknown>>,
+): Promise<number> {
+  const body = payload ?? { message: state === 'failed' ? 'Build failed' : STAGE_MESSAGES[state] };
+  return db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ id: schema.sessions.id })
+      .from(schema.sessions)
+      .where(eq(schema.sessions.id, sessionId))
+      .for('update');
+    if (locked.length === 0) throw new Error(`session ${sessionId} does not exist`);
+    const [row] = await tx
+      .select({ maxSeq: sql<number>`coalesce(max(${schema.buildEvents.seq}), 0)` })
+      .from(schema.buildEvents)
+      .where(eq(schema.buildEvents.sessionId, sessionId));
+    const seq = Number(row?.maxSeq ?? 0) + 1;
+    await tx.insert(schema.buildEvents).values({ sessionId, seq, state, payload: body });
+    return seq;
+  });
+}
+
+async function fail(
+  db: Database,
+  sessionId: string,
+  code: BuildFailureCode,
+  message: string,
+  detail: Omit<BuildFailurePayload, 'code' | 'message'> = {},
+): Promise<BuildResult> {
+  const payload: BuildFailurePayload = { code, message, ...detail };
+  await recordBuildEvent(db, sessionId, 'failed', { ...payload });
+  return { ok: false, code, payload };
+}
