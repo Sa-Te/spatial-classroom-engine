@@ -1,0 +1,399 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+import type { SceneSpec } from '@sce/contracts';
+import { resolve } from '@sce/timeline';
+
+import { MockLlmProvider } from '../../platform/llm/mock.js';
+import { MockTtsProvider } from '../../platform/tts/mock.js';
+import * as directorModule from './direct.js';
+import {
+  DirectorRefusal,
+  runDirector,
+  type DirectorDeps,
+  type DirectorLlm,
+  type DirectorTts,
+} from './direct.js';
+
+// No database and no clock: the director returns the sheet and the measurement,
+// so T25 can persist them. Nothing here touches Postgres.
+
+const PROMPT_VERSION = 'direct-v1';
+const VOICE_ID = 'teacher.maya';
+
+const SCENE: SceneSpec = {
+  schemaVersion: 1,
+  sceneId: 'seasons/s4',
+  anchors: ['earth', 'earth.axis', 'earth.patch', 'teacher.hand.right'],
+  objects: [],
+  lights: [{ id: 'sun', kind: 'sun' }],
+  manipulables: [],
+};
+
+// Ten words, so the mock measures 10 × 250 ms and the last valid index is 9.
+const NARRATION = 'Earth leans about twenty-three degrees, and that lean never changes.';
+const WORD_COUNT = 10;
+const UTTERANCE_ID = `${SCENE.sceneId}:u1`;
+
+/**
+ * The model's answer. Its own sceneId and utterance are deliberately wrong: the
+ * director pins the scene and replaces the utterance list, so a test that only
+ * re-read the fixture's ids would pass without that work.
+ */
+const SHEET_WITH_TIMINGS = {
+  schemaVersion: 1,
+  sceneId: 'a-different-scene',
+  utterances: [{ id: 'u4', text: 'the model invented this line', voiceId: 'model.voice' }],
+  cues: [
+    {
+      id: 'c4.1',
+      track: 'teacher',
+      primitive: 'teacher.point',
+      params: { hand: 'right', target: 'earth.patch' },
+      at: { utteranceId: UTTERANCE_ID, wordIndex: 2 },
+    },
+    {
+      id: 'c4.2',
+      track: 'camera',
+      primitive: 'camera.lockOff',
+      params: { framing: 'wideSideProfile' },
+      at: { utteranceId: UTTERANCE_ID, wordIndex: 0 },
+      motivation: 'hold the frame so the two patches can be compared',
+    },
+  ],
+};
+
+/** No word timings, so the model has no word to name and authors offsets only. */
+const SHEET_WITHOUT_TIMINGS = {
+  schemaVersion: 1,
+  sceneId: 'a-different-scene',
+  utterances: [{ id: 'u1', text: 'the model invented this line', voiceId: 'model.voice' }],
+  cues: [
+    {
+      id: 'c5.1',
+      track: 'camera',
+      primitive: 'camera.cut',
+      params: { framing: 'wideSideProfile' },
+      at: { offsetMs: 0 },
+      motivation: 'open on the wide shot',
+    },
+    {
+      id: 'c5.2',
+      track: 'learner',
+      primitive: 'learner.holdSilence',
+      params: { ms: 2000 },
+      at: { offsetMs: 3000 },
+    },
+  ],
+};
+
+interface TtsCall {
+  readonly utteranceId: string;
+  readonly text: string;
+  readonly voiceId: string;
+}
+
+/** A counting wrapper around the T18 mock: "called exactly once" short-circuits without it. */
+function countingTts(mode: 'withWordTimings' | 'withoutWordTimings'): {
+  tts: DirectorTts;
+  calls: TtsCall[];
+} {
+  const inner = new MockTtsProvider(mode);
+  const calls: TtsCall[] = [];
+  const tts: DirectorTts = {
+    async synthesise(request) {
+      calls.push({
+        utteranceId: request.utteranceId,
+        text: request.text,
+        voiceId: request.voiceId,
+      });
+      return inner.synthesise(request);
+    },
+  };
+  return { tts, calls };
+}
+
+function depsFor(parts: { llm: DirectorLlm; tts: DirectorTts }): DirectorDeps {
+  return { llm: parts.llm, tts: parts.tts, promptVersion: PROMPT_VERSION, voiceId: VOICE_ID };
+}
+
+function llmFor(fixture: unknown): MockLlmProvider {
+  return new MockLlmProvider({ direct: { fixture, schemaName: 'CueSheetSchema' } });
+}
+
+describe('runDirector', () => {
+  it('refuses a scene with no narration, before calling either provider', async () => {
+    // Absent, empty, and whitespace-only: all three are "there is nothing to say",
+    // which is a refusal rather than a zero-length utterance.
+    const inputs = [
+      { sceneSpec: SCENE },
+      { sceneSpec: SCENE, narrationText: '' },
+      { sceneSpec: SCENE, narrationText: '   ' },
+    ];
+
+    for (const input of inputs) {
+      const { tts, calls } = countingTts('withWordTimings');
+      const llm = llmFor(SHEET_WITH_TIMINGS);
+
+      const result = await runDirector(input, depsFor({ llm, tts }));
+
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error('expected a refusal');
+      expect(result.refusal).toBeInstanceOf(DirectorRefusal);
+      expect(result.refusal.code).toBe('NARRATION_MISSING');
+      expect(result.refusal.sceneId).toBe(SCENE.sceneId);
+      // Neither port ran: a synthesised empty utterance would cost money and
+      // produce a sheet the resolver cannot place.
+      expect(calls).toHaveLength(0);
+      expect(llm.callCount).toBe(0);
+    }
+  });
+
+  it('speaks the narration once, pins one utterance, and keeps the word-anchored cues', async () => {
+    const { tts, calls } = countingTts('withWordTimings');
+    const llm = llmFor(SHEET_WITH_TIMINGS);
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a cue sheet');
+
+    // One scene, one utterance, one synthesis call.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      utteranceId: UTTERANCE_ID,
+      text: NARRATION,
+      voiceId: VOICE_ID,
+    });
+    expect(llm.callCount).toBe(1);
+    expect(llm.calls.map((call) => call.kind)).toEqual(['direct']);
+    expect(llm.calls[0]?.promptVersion).toBe(PROMPT_VERSION);
+
+    // §8.2: the utterance is the director's, not the model's.
+    expect(result.cueSheet.sceneId).toBe(SCENE.sceneId);
+    expect(result.cueSheet.utterances).toEqual([
+      { id: UTTERANCE_ID, text: NARRATION, voiceId: VOICE_ID },
+    ]);
+    expect(result.utterance.utteranceId).toBe(UTTERANCE_ID);
+    expect(result.utterance.wordTimings).toHaveLength(WORD_COUNT);
+
+    // The two atWord cues survive, so the check below is not vacuous.
+    const atWordCueIds = result.cueSheet.cues
+      .filter((cue) => 'utteranceId' in cue.at)
+      .map((cue) => cue.id);
+    expect(atWordCueIds).toEqual(['c4.1', 'c4.2']);
+
+    const resolved = resolve({
+      cueSheet: result.cueSheet,
+      utterances: { [UTTERANCE_ID]: result.utterance },
+    });
+
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) throw new Error('expected a timeline');
+    // Exact, not approximate: 250 ms per word, so word 2 starts at 500.
+    expect(resolved.timeline.entries).toEqual([
+      {
+        cueId: 'c4.2',
+        atMs: 0,
+        primitive: 'camera.lockOff',
+        track: 'camera',
+        durationMs: 0,
+        approximate: false,
+      },
+      {
+        cueId: 'c4.1',
+        atMs: 500,
+        primitive: 'teacher.point',
+        track: 'teacher',
+        durationMs: 0,
+        approximate: false,
+      },
+    ]);
+    expect(resolved.timeline.approximateCueIds).toEqual([]);
+  });
+
+  it('refuses a word index at the timing count, naming the cue, the index and the count', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const llm = llmFor({
+      ...SHEET_WITH_TIMINGS,
+      cues: [
+        {
+          id: 'c6.1',
+          track: 'teacher',
+          primitive: 'teacher.lookAt',
+          params: { target: 'earth.axis' },
+          // Index 10 of a 10-word utterance: the first index that is not a word.
+          at: { utteranceId: UTTERANCE_ID, wordIndex: WORD_COUNT },
+        },
+      ],
+    });
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.refusal.code).toBe('CUE_WORD_OUT_OF_RANGE');
+    expect(result.refusal.cueId).toBe('c6.1');
+    expect(result.refusal.wordIndex).toBe(WORD_COUNT);
+    expect(result.refusal.wordCount).toBe(WORD_COUNT);
+    expect(result.refusal.sceneId).toBe(SCENE.sceneId);
+    expect(result.refusal.message).toContain('c6.1');
+    expect(result.refusal.message).toContain(String(WORD_COUNT));
+  });
+
+  it('refuses an atWord cue naming an utterance this director did not create', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const llm = llmFor({
+      ...SHEET_WITH_TIMINGS,
+      cues: [
+        {
+          id: 'c7.1',
+          track: 'teacher',
+          primitive: 'teacher.lookAt',
+          params: { target: 'earth.axis' },
+          // The model invented a second utterance that no synthesis call produced.
+          at: { utteranceId: 'seasons/s4:u9', wordIndex: 0 },
+        },
+      ],
+    });
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.refusal.code).toBe('CUE_WORD_OUT_OF_RANGE');
+    expect(result.refusal.cueId).toBe('c7.1');
+    expect(result.refusal.wordIndex).toBe(0);
+    expect(result.refusal.wordCount).toBe(WORD_COUNT);
+    expect(result.refusal.message).toContain('seasons/s4:u9');
+  });
+
+  it('emits no word-anchored cue without timings, and the offset cues resolve exactly', async () => {
+    const { tts, calls } = countingTts('withoutWordTimings');
+    const llm = llmFor(SHEET_WITHOUT_TIMINGS);
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a cue sheet');
+
+    expect(calls).toHaveLength(1);
+    expect(result.utterance.wordTimings).toBeNull();
+    expect(result.utterance.durationMs).toBe(WORD_COUNT * 250);
+
+    // No timings means no word to anchor to, so every cue is an offset cue.
+    const atWordCues = result.cueSheet.cues.filter((cue) => 'utteranceId' in cue.at);
+    expect(atWordCues).toEqual([]);
+
+    const resolved = resolve({
+      cueSheet: result.cueSheet,
+      utterances: { [UTTERANCE_ID]: result.utterance },
+    });
+
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) throw new Error('expected a timeline');
+    expect(resolved.timeline.entries).toEqual([
+      {
+        cueId: 'c5.1',
+        atMs: 0,
+        primitive: 'camera.cut',
+        track: 'camera',
+        durationMs: 0,
+        approximate: false,
+      },
+      {
+        cueId: 'c5.2',
+        atMs: 3000,
+        primitive: 'learner.holdSilence',
+        track: 'learner',
+        durationMs: 2000,
+        approximate: false,
+      },
+    ]);
+    // The fallback is reachable only from an atWord cue, and the director emits
+    // none without timings, so no cue can be approximate here. Offsets are exact.
+    expect(resolved.timeline.approximateCueIds).toEqual([]);
+  });
+
+  it('refuses a cue sheet that fails CueSheetSchema as CUE_SHEET_INVALID, naming the scene', async () => {
+    const invalidFixtures = {
+      'an unknown primitive': {
+        ...SHEET_WITH_TIMINGS,
+        cues: [
+          {
+            id: 'c8.1',
+            track: 'teacher',
+            primitive: 'teacher.wave',
+            params: {},
+            at: { utteranceId: UTTERANCE_ID, wordIndex: 0 },
+          },
+        ],
+      },
+      'params that do not match the primitive': {
+        ...SHEET_WITH_TIMINGS,
+        cues: [
+          {
+            id: 'c8.2',
+            track: 'teacher',
+            primitive: 'teacher.point',
+            params: { hand: 'right' },
+            at: { utteranceId: UTTERANCE_ID, wordIndex: 0 },
+          },
+        ],
+      },
+    };
+
+    for (const [label, fixture] of Object.entries(invalidFixtures)) {
+      const { tts } = countingTts('withWordTimings');
+      const llm = llmFor(fixture);
+
+      const result = await runDirector(
+        { sceneSpec: SCENE, narrationText: NARRATION },
+        depsFor({ llm, tts }),
+      );
+
+      expect(result.ok, label).toBe(false);
+      if (result.ok) throw new Error(`expected a refusal for ${label}`);
+      expect(result.refusal).toBeInstanceOf(DirectorRefusal);
+      expect(result.refusal.code, label).toBe('CUE_SHEET_INVALID');
+      expect(result.refusal.sceneId, label).toBe(SCENE.sceneId);
+      expect(result.refusal.message, label).toContain(SCENE.sceneId);
+    }
+  });
+
+  it('imports no database, ledger, scene-graph or ordering module', () => {
+    // Read as text: the no-db and no-scene-graph proofs are assertions about what
+    // this module contains, not about what one call happens to do.
+    const source = readFileSync(fileURLToPath(new URL('./direct.ts', import.meta.url)), 'utf8');
+    const specifiers = [
+      ...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g),
+    ].map((match) => match[1] ?? '');
+
+    // A broken extractor would pass the filter below for the wrong reason.
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(specifiers).toContain('@sce/contracts');
+    const forbidden = specifiers.filter((specifier) =>
+      /(^|\/)db(\/|$)|drizzle|schema\.js|test-database|ledger|@sce\/scene|checkOrdering|resolveAnchor/.test(
+        specifier,
+      ),
+    );
+    expect(forbidden).toEqual([]);
+  });
+
+  it('exposes exactly the refusal type and the one entry point', () => {
+    expect(Object.keys(directorModule).sort()).toEqual(['DirectorRefusal', 'runDirector']);
+  });
+});
