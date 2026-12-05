@@ -83,6 +83,8 @@ The delegation must not carry shell restrictions.
 
 If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
 
+One writer at a time: the coder is the only writing agent; exactly one task is in flight. Read-only agents (reviewer, judge, investigation subagents) may run concurrently; the one safe overlap is the judge reviewing a merged commit while the coder starts the next task on a fresh branch.
+
 ## Hard limits
 - One task in flight.
 - Never change a public contract in `packages/contracts` — if a task needs it,

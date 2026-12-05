@@ -260,6 +260,14 @@ A task with no file list, no contract reference, and no “done when” is not a
 
 Stop and ask when the work requires: changing an invariant in §1, changing a public contract, choosing a data model, adding a dependency with architectural weight, or anything in §1.17.
 
+### 1.8.4  One writer at a time
+
+> The coder is the only agent that writes; exactly one task is in flight. Read-only agents — the reviewer, the judge, and any investigation subagent — may run concurrently with a writer, because they do not modify the tree or the database.
+>
+> Two reasons. A shared working tree makes concurrent writers produce stacked branches: the second writer's diff contains the first writer's uncommitted files, and neither can be reviewed or reverted cleanly. And `sce_test` is reset by six destructive files serialised by `fileParallelism: false`; two database test runs at once drop and re-migrate the same schema under each other, so a green result means nothing.
+>
+> The one safe overlap: the judge may review a merged commit while the coder begins the next task on a fresh branch, because the judge reads a fixed commit and the coder writes a different branch.
+
 ## 1.9  Commands
 
 The canonical interface. If a command changes, update this section in the same commit.
