@@ -15,13 +15,14 @@
   },
   "dependencies": {
     "@sce/contracts": "workspace:*",
+    "@sce/scene": "workspace:*",
+    "@sce/timeline": "workspace:*",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@sce/timeline": "workspace:*",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

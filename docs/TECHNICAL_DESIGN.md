@@ -403,6 +403,8 @@ Scene-aware checks are not schema work: a schema cannot see a scene. `validateCu
 
 **What the director may emit (T23B).** `runDirector` in `apps/server/src/modules/director/direct.ts` emits only ids the `CueSheetSchema` union accepts: an unknown primitive, or a params shape the registry entry for it does not own, fails the parse and never reaches a sheet. It does not consult the scene graph, so it checks no anchor name, no declared parameter, no declared range and no ordering rule; those are the rows above and T24's `validateCues` and `checkOrdering`. The one authoring check the director makes is its own: a cue anchored to a word its single synthesised utterance never spoke is refused as `CUE_WORD_OUT_OF_RANGE`.
 
+The validator composes the three passes (T24). `validateScene({ cueSheet, utterances, graph, sceneSpec, sceneId })` in `apps/server/src/modules/validator/validate.ts` calls `resolve({ cueSheet, utterances })`, then `checkOrdering({ cueSheet, utterances }, timeline)` on the timeline that produced, then `validateCues(cueSheet, graph, sceneSpec)`. It is fail-fast and returns a discriminated verdict: `{ ok: true, timeline }` only after all three pass, or `{ ok: false, refusal }` whose `ValidatorRefusal` carries the stage that refused (`"resolve" | "ordering" | "scene"`) and that stage’s problems alone. Every problem is stamped with the scene’s `sceneId`; the resolver and ordering problems keep their `code`, `cueId`, `detail` and optional `rule`, and the cue-level scene problems — which carry no detail of their own — keep their `code` and `cueId` and gain a detail naming the cue and the offending anchor, parameter, object or primitive. No new problem code and no new result type are introduced; it never throws and never returns `undefined`. One scene per call: the module loops over no scenes, knows no lesson, constructs no graph and touches no database, ledger, route or `platform/` adapter — it takes the `SceneGraph` as an input, and T25 owns iteration and persistence.
+
 ## 10  Timeline resolution
 
 ### 10.1  The signature
@@ -546,6 +548,8 @@ expect(world.teacher.pointTarget).toBe('earth.patch');
 ```
 
 `ManualClock.advance(deltaMs)` advances by the delta and returns the new time in milliseconds. The example starts at zero, so advancing by 12,400 lands on the 12,400 ms instant.
+
+The T16 reference cue sheet is the fixture `validateScene` (T24, §9) is first exercised on: its ok arm returns the resolved timeline unchanged, including `approximateCueIds`, and each of the three stages has a broken copy of that same sheet proving its own refusal and the fail-fast rule.
 
 ## 11  Scene graph and anchors
 

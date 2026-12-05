@@ -197,6 +197,12 @@ importers:
       '@sce/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sce/scene':
+        specifier: workspace:*
+        version: link:../../packages/scene
+      '@sce/timeline':
+        specifier: workspace:*
+        version: link:../../packages/timeline
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -210,9 +216,6 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@sce/timeline':
-        specifier: workspace:*
-        version: link:../../packages/timeline
       '@types/node':
         specifier: ^20.19.43
         version: 20.19.43
