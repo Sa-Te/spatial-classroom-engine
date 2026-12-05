@@ -1,10 +1,12 @@
 # TASKS
 
-Phase: **P2 — lesson authoring pipeline (complete 2026-12-05)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, awaiting first task)**
 
-Phase definition of done: `docs/ROADMAP.md` P2, with the amended items recorded in its "Frozen decisions (human, 2026-12-01)". P1's exit evidence stays recorded in `docs/ROADMAP.md` P1 "Exit evidence (human, 2026-12-01)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P2 is complete (human, 2026-12-05). No P3 task may enter this file until the human signs off P3.**
+**P2 is complete (human, 2026-12-05).**
+
+**P3 is signed (human, 2026-12-05). T28 is the first task next session; no P3 task exists yet.**
 
 ## In flight
 
