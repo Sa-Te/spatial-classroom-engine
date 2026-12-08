@@ -11,6 +11,7 @@ function entryOf(cueId: string, atMs: number): TimelineEntry {
     cueId,
     atMs,
     primitive: 'camera.cut',
+    params: { framing: 'wideSideProfile' },
     track: 'camera',
     durationMs: 0,
     approximate: false,

@@ -12,10 +12,21 @@ import {
 import type { TimelineEntry } from './timeline.js';
 import { createInitialWorld, type WorldState } from './world.js';
 
-const sceneGraph: SceneGraph = { anchors: new Map<string, AnchorRef>() };
+// Read-only view: a test that needs to add an anchor must build a new map, and
+// nothing here can mutate the graph a context is holding (T28's judge finding).
+const anchors: ReadonlyMap<string, AnchorRef> = new Map<string, AnchorRef>();
+const sceneGraph: SceneGraph = { anchors };
 
-function entry(primitive: PrimitiveId = 'teacher.point'): TimelineEntry {
-  return { cueId: 'c1', atMs: 0, primitive, track: 'teacher', durationMs: 0, approximate: false };
+function entry(): TimelineEntry {
+  return {
+    cueId: 'c1',
+    atMs: 0,
+    primitive: 'teacher.point',
+    params: { hand: 'right', target: 'earth.patch' },
+    track: 'teacher',
+    durationMs: 0,
+    approximate: false,
+  };
 }
 
 function spec(): SceneSpec {
@@ -64,17 +75,16 @@ describe('executor contract shapes', () => {
 });
 
 describe('executorFor', () => {
-  it('refuses every one of the nine ids with EXECUTOR_MISSING and the id asked for', () => {
+  it('finds an executor for every one of the nine ids, because the table is total', () => {
     expect(PrimitiveIdSchema.options).toHaveLength(9);
     for (const primitive of PrimitiveIdSchema.options) {
       const lookup = executorFor(primitive);
 
-      expect(lookup.ok, `executorFor(${primitive}).ok`).toBe(false);
-      if (lookup.ok) {
-        throw new Error(`executorFor(${primitive}) unexpectedly returned an executor`);
+      expect(lookup.ok, `executorFor(${primitive}).ok`).toBe(true);
+      if (!lookup.ok) {
+        throw new Error(`executorFor(${primitive}) returned ${lookup.code}`);
       }
-      expect(lookup.code, `${primitive} code`).toBe('EXECUTOR_MISSING');
-      expect(lookup.primitive, `${primitive} primitive`).toBe(primitive);
+      expect(typeof lookup.executor, `${primitive} executor`).toBe('function');
     }
   });
 });

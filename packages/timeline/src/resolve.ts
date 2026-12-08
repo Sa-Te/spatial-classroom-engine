@@ -211,12 +211,19 @@ export function approximateEntry(cue: Cue, atMs: number): ApproximateEntry {
   return { ...entryBody(cue, atMs), approximate: true };
 }
 
-/** Everything an entry carries except the placement marker, built once for both paths. */
-function entryBody(cue: Cue, atMs: number): Omit<TimelineEntry, 'approximate'> {
+/**
+ * Everything an entry carries except the placement marker, built once for both
+ * paths. The rest destructure keeps `primitive` and `params` together as `Cue`'s
+ * own discriminated union instead of widening `params` to the union of all nine
+ * parameter shapes (T29); the fields `TimelineEntry` does not carry — the cue's
+ * own `track`, its `at` anchor and its `motivation` — are dropped here.
+ */
+function entryBody(cue: Cue, atMs: number) {
+  const { id, at: _at, track: _track, motivation: _motivation, ...primitiveAndParams } = cue;
   return {
-    cueId: cue.id,
+    cueId: id,
     atMs,
-    primitive: cue.primitive,
+    ...primitiveAndParams,
     // The primitive's registry track, not the cue's own `track` field: the cue
     // sheet also admits board and audio, which TimelineEntry does not, and this
     // lookup is total over the closed nine. Whether the two agree is T12's
