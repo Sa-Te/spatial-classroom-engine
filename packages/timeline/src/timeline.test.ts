@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sortTimeline, type TimelineEntry } from './timeline.js';
+import type { PrimitiveId, PrimitiveParams, PrimitiveTrack } from '@sce/contracts';
+import { sortTimeline, type TimelineEntry, type TimelineEntryOf } from './timeline.js';
 
 // Compile-time fixture: annotated as TimelineEntry so a renamed, missing or
 // mistyped field fails `pnpm typecheck` here, before a resolver in T10 can
@@ -8,26 +9,43 @@ const lockOffCue: TimelineEntry = {
   cueId: 'c-lock-off',
   atMs: 1_200,
   primitive: 'camera.lockOff',
+  params: { framing: 'mediumFront' },
   track: 'camera',
   durationMs: 0,
   approximate: false,
 };
 
-function entry(
+// `primitive` and `params` travel together: a call supplying one branch's id
+// with another branch's params is a type error, which is what the discriminated
+// entry union (T29) buys.
+function entry<Id extends PrimitiveId>(
   cueId: string,
   atMs: number,
-  primitive: TimelineEntry['primitive'],
-  track: TimelineEntry['track'],
+  primitive: Id,
+  params: PrimitiveParams<Id>,
+  track: PrimitiveTrack,
   approximate = false,
-): TimelineEntry {
-  return { cueId, atMs, primitive, track, durationMs: 0, approximate };
+): TimelineEntryOf<Id> {
+  return { cueId, atMs, primitive, params, track, durationMs: 0, approximate };
 }
 
 describe('sortTimeline', () => {
   it('orders entries by ascending atMs, whatever their input order', () => {
-    const late = entry('c-late', 12_400, 'teacher.point', 'teacher');
-    const early = entry('a-early', 400, 'scene.setParam', 'scene');
-    const middle = entry('b-middle', 2_400, 'light.keyFromSun', 'light');
+    const late = entry(
+      'c-late',
+      12_400,
+      'teacher.point',
+      { hand: 'right', target: 'earth.patch' },
+      'teacher',
+    );
+    const early = entry(
+      'a-early',
+      400,
+      'scene.setParam',
+      { parameter: 'axisTiltDeg', value: 5 },
+      'scene',
+    );
+    const middle = entry('b-middle', 2_400, 'light.keyFromSun', { sunElevationDeg: 30 }, 'light');
 
     const sorted = sortTimeline([late, early, middle]);
 
@@ -38,9 +56,22 @@ describe('sortTimeline', () => {
   it('keeps input order for entries sharing one atMs, because the sort is stable', () => {
     // Deliberately not alphabetical: an accidental cueId tie-break would reorder
     // these three, and the sorter must not invent precedence between tracks.
-    const camera = entry('z-camera', 1_000, 'camera.cut', 'camera');
-    const teacher = entry('a-teacher', 1_000, 'teacher.lookAt', 'teacher', true);
-    const scene = entry('m-scene', 1_000, 'scene.setParam', 'scene');
+    const camera = entry('z-camera', 1_000, 'camera.cut', { framing: 'wideSideProfile' }, 'camera');
+    const teacher = entry(
+      'a-teacher',
+      1_000,
+      'teacher.lookAt',
+      { target: 'earth.axis' },
+      'teacher',
+      true,
+    );
+    const scene = entry(
+      'm-scene',
+      1_000,
+      'scene.setParam',
+      { parameter: 'orbitSpeed', value: 0.5 },
+      'scene',
+    );
 
     const sorted = sortTimeline([camera, teacher, scene]);
 
@@ -49,9 +80,9 @@ describe('sortTimeline', () => {
 
   it('does not mutate a frozen input array and returns a new array', () => {
     const input = Object.freeze([
-      entry('c-first', 3_000, 'teacher.point', 'teacher'),
-      entry('a-second', 1_000, 'camera.lockOff', 'camera'),
-      entry('b-third', 2_000, 'learner.holdSilence', 'learner'),
+      entry('c-first', 3_000, 'teacher.point', { hand: 'left', target: 'sun' }, 'teacher'),
+      entry('a-second', 1_000, 'camera.lockOff', { framing: 'closeUpFace' }, 'camera'),
+      entry('b-third', 2_000, 'learner.holdSilence', { ms: 1_000 }, 'learner'),
     ]);
 
     // A sorter that called .sort() on the argument would throw here, because

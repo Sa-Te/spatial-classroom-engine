@@ -1,5 +1,6 @@
 import type { PrimitiveId } from '@sce/contracts';
 import type { SceneGraph } from '@sce/scene/graph';
+import { executorTable } from './executors/index.js';
 import type { TimelineEntry } from './timeline.js';
 import type { WorldState } from './world.js';
 
@@ -23,28 +24,34 @@ export type Executor = (
 
 /**
  * One executor per primitive id. Total by type: every `PrimitiveId` has an
- * executor, so a missing id is a compile error once T29 fills it.
+ * executor, so deleting an entry from the real table is a compile error (T29).
  */
 export type ExecutorTable = Record<PrimitiveId, Executor>;
 
 /**
- * The typed result of an executor lookup. `EXECUTOR_MISSING` is the interim
- * refusal T28 needs while the table is empty; T29 makes the table total and the
- * refusal becomes unreachable at runtime, kept as the defensive path.
+ * The typed result of an executor lookup. `EXECUTOR_MISSING` was T28's interim
+ * refusal while the table was empty; T29 makes the table total, so the refusal is
+ * unreachable at runtime and is kept as the defensive path.
  */
 export type ExecutorLookup =
   | { readonly ok: true; readonly executor: Executor }
   | { readonly ok: false; readonly code: 'EXECUTOR_MISSING'; readonly primitive: PrimitiveId };
 
-// T28 ships no executors. T29 replaces the annotation with a total table.
-const EXECUTORS: Partial<ExecutorTable> = {};
-
 /**
  * The executor for a primitive, or a typed refusal. Never `undefined`, never a
  * throw, never a silent skip (docs/TECHNICAL_DESIGN.md §10.5).
+ *
+ * `table` defaults to the real, total `executorTable`, so at runtime every id is
+ * found and the refusal is unreachable. The branch stays as the defensive path
+ * and is reached only through a disclosed empty-table cast in the test: the
+ * lookup reads `table[primitive]` as `Executor | undefined` on purpose, because a
+ * caller may pass a partial table the type system did not see.
  */
-export function executorFor(primitive: PrimitiveId): ExecutorLookup {
-  const executor = EXECUTORS[primitive];
+export function executorFor(
+  primitive: PrimitiveId,
+  table: ExecutorTable = executorTable,
+): ExecutorLookup {
+  const executor: Executor | undefined = table[primitive];
   if (executor === undefined) {
     return { ok: false, code: 'EXECUTOR_MISSING', primitive };
   }

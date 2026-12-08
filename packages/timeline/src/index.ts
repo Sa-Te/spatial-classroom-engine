@@ -45,3 +45,4 @@ export {
   type ExecutorLookup,
   type ExecutorTable,
 } from './executor.js';
+export { executorTable } from './executors/index.js';

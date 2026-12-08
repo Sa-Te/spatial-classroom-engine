@@ -1,18 +1,21 @@
-import type { PrimitiveId } from '@sce/contracts';
+import type { PrimitiveId, PrimitiveParams, PrimitiveTrack } from '@sce/contracts';
 
 /**
- * One resolved cue, positioned on the lesson's single time axis. `atMs` is
- * milliseconds from the lesson start.
+ * One resolved cue for one primitive id (docs/TECHNICAL_DESIGN.md §8.2, §10.5).
+ * `primitive` is the literal id and `params` is that id's own parameter shape,
+ * so a consumer that narrows `primitive` gets the matching `params` without a
+ * cast — the same discriminated-union pattern `Cue` uses (ADR 0016).
  *
- * Adopted by instruction at T9 and given `durationMs` at T10, where the resolver
- * makes both derived.
+ * `atMs` is milliseconds from the lesson start.
  */
-export interface TimelineEntry {
+export interface TimelineEntryOf<Id extends PrimitiveId> {
   cueId: string;
   atMs: number;
-  primitive: PrimitiveId;
+  primitive: Id;
+  /** The cue's validated parameters, shaped by `primitive` (T29). */
+  params: PrimitiveParams<Id>;
   /** The track the cue acts on; tie-break precedence between tracks is T12's. */
-  track: 'camera' | 'teacher' | 'scene' | 'light' | 'learner';
+  track: PrimitiveTrack;
   /**
    * How long the cue runs, in milliseconds. Taken from the primitive's own
    * parameter (`scene.animateParam` → `durationMs`, `learner.holdSilence` → `ms`)
@@ -26,6 +29,14 @@ export interface TimelineEntry {
    */
   approximate: boolean;
 }
+
+/**
+ * One resolved cue, positioned on the lesson's single time axis. A discriminated
+ * union over the closed nine ids: `primitive` selects the `params` shape, so
+ * copying a cue's params into an entry cannot pair one id with another's
+ * parameter object (T29).
+ */
+export type TimelineEntry = { [Id in PrimitiveId]: TimelineEntryOf<Id> }[PrimitiveId];
 
 /** The resolved lesson: ordered entries, the whole thing's length, and the approximate cues. */
 export interface Timeline {
@@ -45,7 +56,13 @@ export interface Timeline {
  * a copy keeps the input untouched, and the native sort is stable, so entries
  * sharing an instant keep their input order. No track tie-break is applied:
  * T12's ordering rules reject illegal sequences instead of inventing precedence.
+ *
+ * Generic in the entry type so a caller holding a narrower entry type (a
+ * resolved `ExactEntry`, or one primitive's branch) keeps it; the sort reads
+ * only `atMs` and does not narrow anything.
  */
-export function sortTimeline(entries: readonly TimelineEntry[]): readonly TimelineEntry[] {
+export function sortTimeline<Entry extends TimelineEntry>(
+  entries: readonly Entry[],
+): readonly Entry[] {
   return [...entries].sort((a, b) => a.atMs - b.atMs);
 }

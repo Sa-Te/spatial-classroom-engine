@@ -1,16 +1,39 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T28 complete; T29 next)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T29 in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T28 is complete and merged; T29 is next.**
+**P3 is signed (human, 2026-12-05). T29 is in flight; the params prerequisite was human-approved on 2026-12-08.**
 
 ## In flight
 
-(nothing)
+### T29 — The nine core executors
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `packages/timeline/src/executors/camera.ts`, `teacher.ts`, `scene.ts`, `light.ts`, `learner.ts`, `index.ts`, `executors.test.ts`; **amended by the architect for the params prerequisite (human-approved 2026-12-08):** `packages/timeline/src/timeline.ts`, `resolve.ts`, `executor.ts`, `executor.test.ts`, `select.test.ts`, `drift.test.ts`, `timeline.test.ts`, `index.test.ts`, `apps/server/src/modules/director/direct.test.ts`; `packages/timeline/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §9 and §10.5, `docs/TASKS.md`.
+- **Contract:** `Executor`, `ExecutorContext`, `ExecutorTable` and `WorldState` in `packages/timeline/src/{executor,world}.ts`; `Cue` and `PrimitiveParams` in `packages/contracts/src/{cue-sheet,primitives}` (read-only). No `packages/contracts` change, no dependency, no lockfile change.
+- **Amendment:** `TimelineEntry` carried no `params`, so no executor could read `framing`, `target`, `from`/`to`, `parameter`/`value`, `objectId` or `ms`. T29 adds the parsed cue params to the resolved entry as a discriminated field (`primitive` literal ↔ `params: PrimitiveParams<Id>`, the T6B pattern), copies `cue.params` in `resolve`, and updates the five timeline fixtures plus the two whole-entry director fixtures in `apps/server/src/modules/director/direct.test.ts`. The server change is test-only: the two `resolved.timeline.entries` deep-equality expectations gain the `params` the resolver now copies; no production server code changes. This is the only reason the file list is wider than the dictated five executor files; production additions are small and the task stays under the 300 non-test-line split gate.
+- **Objective:** register the nine core primitive executors behind the total table, each a pure transform of `WorldState`, and leave the player, renderer, camera transition policy and silence enforcement untouched.
+- **Done when:**
+  1. `TimelineEntry` is the T6B-style discriminated union with `params: PrimitiveParams<Id>`; `resolve` copies `cue.params`; every existing test fixture that constructs an entry supplies matching params; `resolve` keeps its existing placement, ordering and approximate behaviour.
+  2. `executorTable: ExecutorTable` in `executors/index.ts` is total: all nine ids present, so deleting one fails `pnpm typecheck`. `executorFor(primitive, table = executorTable)` keeps `EXECUTOR_MISSING`, now unreachable at runtime; a test reaches it through a disclosed `{} as ExecutorTable` cast and asserts the code and the primitive id.
+  3. Every executor is a pure function returning a new `WorldState`: a deeply frozen input world is unchanged after apply, proved per executor (`it.each` with nine cases or nine explicit tests), not one shared check.
+  4. No executor reads a clock, keeps internal state, or depends on call count. `atMs` on the returned world is `ctx.nowMs`; `scene.animateParam` computes from `ctx.nowMs - entry.atMs`.
+  5. `camera.lockOff` and `camera.cut` both set `camera.framing` and do not touch `targetAnchor` (null in P3); cut-versus-interpolate is player policy (T30/T33), recorded in §10.5. `teacher.lookAt` sets `lookTarget`; `teacher.point` sets `pointTarget` and `hand` together; `scene.setParam` sets `scene.params[parameter]`; `light.keyFromSun` sets `sunElevationDeg`; `learner.holdSilence` sets `silenceUntilMs = atMs + ms` and nothing else; `learner.enableGrab` sets `grab = { objectId, parameter }`.
+  6. `scene.animateParam` interpolates `from` → `to` linearly over `durationMs`: exactly `from` at `nowMs === atMs`, exactly `to` at `atMs + durationMs`, the midpoint between; clamped outside the window, never extrapolated. Five assertions: before, start, mid, end, after.
+  7. One golden per primitive: apply to a known world and assert the whole resulting `WorldState` by deep equality, so an executor that clobbers another field fails. The light golden starts from `sunElevationDeg: null` and proves the cue replaces it.
+  8. No renderer, DB, scene-graph lookup, ordering, silence enforcement or camera-position interpolation. A source scan reads all six executor sources and asserts no import of db, drizzle, three, @react-three, react, `@sce/scene` or the ordering module; it is non-vacuous.
+  9. The existing `purity.test.ts` covers `src/executors/**/*.ts`; no second I/O purity test. The export surface of `executors/index.ts` is exactly `['executorTable']` at runtime, asserted by `Object.keys`.
+  10. T28's low observation is fixed: the `executor.test.ts` `SceneGraph` is held as a `ReadonlyMap`, not a live `Map`.
+  11. §9 records that all nine primitives now have executors and that the deferred primitives (`pushIn`, `orbitArc`, `diveThrough`, `pullOut`, etc.) remain absent from `PrimitiveId` rather than present without one. §10.5 records the execution model, the lockOff/cut policy, the animate clamp, the holdSilence/T30 boundary, the total table and the retained refusal.
+- **Out of scope:** player tick or active-entry selector (T30); browser clock or store (T31); renderer (T32); camera transition policy (T33); physics, `shadowLengthM` or `objectHeight` (T36); semantic DOM fallback (T37); `packages/contracts`; new dependencies; `package.json`; `pnpm-lock.yaml`; a second I/O purity test; an ADR (no `packages/contracts` change and no durable-state decision).
+- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/executors/executors.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development.
+- **Estimated:** about 240 non-test lines across the executor files; the params amendment adds about 30 non-test lines and fixture-only test churn. If the non-test extraction is over 300, stop and split T29A (params plumbing + camera/teacher/light) and T29B (scene/learner), and say so before writing code.
 
 ## Ready
 
