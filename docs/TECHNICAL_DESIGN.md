@@ -668,6 +668,37 @@ cue vocabulary, not the timeline's. `packages/scene` exposes exactly two subpath
 | learner.camera | the viewer |
 | board.surface | presentational plane |
 
+**The reference scene (T32).** `apps/web/src/features/player/` turns the world into
+presentational data and then into Three.js objects, in three steps that share no
+state:
+
+- `anchors.ts` declares the ten signed names above as `ANCHOR_NAMES` (a `readonly`
+  const array whose element type is `AnchorName`) and `ANCHOR_POSITIONS_M`, a total
+  `Record<AnchorName, Vec3M>` of placeholder positions in metres. A name outside
+  the union does not compile, and no position is defaulted: the glTF asset replaces
+  the values, not the contract.
+- `scene-description.ts` maps every `CameraFraming` to a `CameraPose
+  { positionM, target: AnchorName, fovDeg }` in a total
+  `Record<CameraFraming, CameraPose>`, and `cameraPose(framing)` returns `null` when
+  `WorldState.camera.framing` is `null`. No default framing is invented: a world
+  with no camera cue leaves the camera where it is.
+- `reference-scene.ts` builds `ReferenceSceneDescription` — `anchors`, `surfaces`
+  (the board plane at `board.surface`, the Earth sphere at `earth`), one `light`,
+  and the `camera` pose or `null` — as plain data with no Three.js value, so a node
+  test asserts it without a renderer.
+
+The light is derived, not authored. `sunLight(sunElevationDeg)` returns
+`{ elevationDeg, positionM, intensity }`: `positionM` sits on a fixed rig azimuth
+at a fixed rig distance with height `sin(elevation)`, intensity is
+`max(0, sin(elevation))`, and a `null` elevation stays `null` with no position and
+`0` intensity. A light at a made-up height would light a lesson that never asked
+for one (§12.1). `scene.tsx` renders the description in `@react-three/fiber`: every
+anchor is a named empty `<object3D>`, the two surfaces are its meshes, exactly one
+`<directionalLight>` is mounted, and `useFrame` re-samples `store.getSnapshot()` to
+write the light and the camera directly — refs only, no React state, so the first
+light cue needs no remount (§5.1). The `sun` anchor stays the addressable
+placeholder node; the light's own position is the derived one.
+
 ### 11.1  Deixis mechanics
 
 - lookAt solves a look-at constraint on the head/spine chain.
@@ -900,6 +931,8 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 - Spatial audio is never the only channel; when spatialisation is off, speech stays centred and intelligible.
 
 - The no-camera and no-audio-monitoring paths are first-class, not degraded.
+
+- The 3D canvas is presentational. T37 owns the semantic DOM path — ask, raise hand, mute, read transcript, read notes, leave, report — with feature parity, and T38 owns the pixels; no essential action exists only inside the canvas.
 
 ## 20  Security posture
 
