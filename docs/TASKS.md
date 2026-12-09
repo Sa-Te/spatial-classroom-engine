@@ -42,6 +42,8 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
 - **T36 obligation (T29 reviewer/judge):** the per-executor freeze test in `packages/timeline/src/executors/executors.test.ts` clones the post-apply `expected` world as its frozen input; T36 must rewrite it to clone the pre-apply `input` so a no-op executor cannot satisfy that test on its own.
 - **T36 obligation (T29 reviewer/judge):** the module-level `base` world in `executors.test.ts` is passed unfrozen to the goldens; clone it per case or freeze it so a mutation cannot contaminate later cases.
 - **T36 obligation (T29 reviewer/judge):** `packages/timeline/src/executors/light.ts` and `scene.ts` rebuild the `light`/`scene` sub-object rather than spreading it; when T36 adds `shadowLengthM`, spread the existing sub-object instead of replacing it.
+- **T31 low observations carried, not fixed:** (a) `player.advance()` and the finish check each read the clock once per frame; (b) `play()` after `finish` does not reset the `LessonClock` origin, so a replay would start from the stale endpoint; (c) the `--passWithNoTests` proof is operational (renamed tests) rather than visible in the diff. Revisit when a replay path or a paused-world sampler needs them.
+- **T32B is the next task after T32:** teacher deixis rendering (`lookTarget`/`pointTarget` into head orientation and arm direction) with its own golden. T32 renders the room and reads world state into props; it must not fold T32B into itself.
 
 ## Done
 
