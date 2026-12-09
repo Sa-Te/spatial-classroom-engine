@@ -46,3 +46,4 @@ export {
   type ExecutorTable,
 } from './executor.js';
 export { executorTable } from './executors/index.js';
+export { createPlayer, PlayerError, type Player, type PlayerOptions } from './player.js';

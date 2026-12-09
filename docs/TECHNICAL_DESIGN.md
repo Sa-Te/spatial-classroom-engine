@@ -526,8 +526,20 @@ Out of scope here, owned elsewhere: `scene.setParam` values are not checked agai
 ### 10.5  The player
 
 ```ts
-export function createPlayer(timeline: Timeline, clock: Clock): Player;
-// player.advance() is called each frame; entries whose atMs <= clock.now() fire once
+export function createPlayer(options: PlayerOptions): Player;
+
+interface PlayerOptions {
+  readonly timeline: Timeline;
+  readonly clock: Clock; // injected; advance() reads now() exactly once per tick
+  readonly graph: SceneGraph; // built from the input; anchors is a ReadonlyMap
+  readonly initialWorld: WorldState;
+}
+
+interface Player {
+  advance(): void; // one tick at clock.now()
+  world(): WorldState; // the current world
+  firedCueIds(): readonly string[]; // due cue ids, in firing order
+}
 ```
 
 P1 asserts no player behaviour. Under frozen decision S1 (`docs/ROADMAP.md`), P1 asserts what is **due** at an instant, never world state, so the selector P1 owns — and T16 asserts against the reference cue sheet — is `entriesDueAt` in `packages/timeline/src/select.ts`:
@@ -596,6 +608,12 @@ type ExecutorTable = Record<PrimitiveId, Executor>;
 **The nine executors (T29).** `packages/timeline/src/executors/index.ts` exports the total `executorTable: ExecutorTable`, one function per id imported from `camera.ts`, `teacher.ts`, `scene.ts`, `light.ts` and `learner.ts`; the package index re-exports `executorTable` explicitly. Because the table is a `Record<PrimitiveId, Executor>`, deleting an entry is a compile error. Each executor is a pure function that copies the input world, moves `atMs` to `ctx.nowMs`, and replaces only the fields its primitive owns; no executor reads a clock, holds state, or depends on how often it was called. `TimelineEntry` is the T6B-style discriminated union — `primitive` literal ↔ `params: PrimitiveParams<Id>` — and `resolve` copies the cue's `params` into the entry, so an executor narrows `entry.params` with a literal guard on `entry.primitive` instead of casting. The guard is unreachable through the table; it is a programmer-error guard, not a refusal of authored data (the parse boundary already did that).
 
 Behaviour per track: `camera.lockOff` and `camera.cut` both set `camera.framing` and leave `targetAnchor` alone (null in P3; Q7 defers every camera target) — cut-versus-interpolate is the player's policy, T30/T33, so the executor has one behaviour and no duration. `teacher.lookAt` sets `lookTarget`; `teacher.point` sets `pointTarget` and `hand` together, never one without the other. `scene.setParam` writes `scene.params[parameter]`; `scene.animateParam` interpolates `from` → `to` linearly over `durationMs` from `ctx.nowMs - entry.atMs`, exactly `from` at the entry instant and exactly `to` at its end, clamped outside the window and never extrapolated. `light.keyFromSun` replaces `light.sunElevationDeg` — including T28's initial `null` — with the cue's number. `learner.holdSilence` sets `silenceUntilMs = entry.atMs + params.ms` and nothing else: holding the timeline is T30's job, and §10.4's "only the camera acts inside a silence" stays `checkOrdering`'s. `learner.enableGrab` sets `grab = { objectId, parameter }`. No executor renders, touches the database, looks an anchor up in the scene graph, orders cues or enforces silence; `executors.test.ts` scans all six sources for those imports and `purity.test.ts` covers `src/executors/**` for clocks, fetch and fs.
+
+**The player tick (T30).** `packages/timeline/src/player.ts` exports `createPlayer(options)`, returning `advance()`, `world()` and `firedCueIds()`, plus the typed `PlayerError`. `advance()` reads `clock.now()` exactly once and computes no time itself; `player.ts` holds no clock or timestamp, so `purity.test.ts` covers it like the rest of `src`. Each tick applies two sets, each in `timeline.entries` order. A **due** entry (`atMs <= now`, not yet fired) is applied once and its `cueId` enters `firedCueIds`; a zero-duration entry is due once and never running. A **running** entry (`atMs <= now < atMs + durationMs`, `durationMs > 0`) is **re-applied on every tick in its interval**, so `scene.animateParam` is sampled frame by frame rather than jumped to its end — the T30 regression is `from 0, to 90, durationMs 1000` yielding `0, 22.5, 45, 90` at `atMs`, `+250`, `+500`, `+1000` ms, with the midpoint asserted to be neither endpoint. A due entry that is also running may be applied twice on its due tick; that is safe because **every core executor is an absolute setter** — it writes `scene.params[parameter]`, `camera.framing`, a teacher target, `silenceUntilMs` or `grab` from the entry, never `+=` — so applying one entry twice at one instant yields a deep-equal world, asserted once per executor. A future **additive** executor (one that accumulates, e.g. a nudged velocity) would make reapplication observable: it needs its own ADR and a different player contract, and must not be added quietly. At `atMs + durationMs` the entry is applied one final time (the executor clamps to `to`) and marked closed, so it is never applied again even when a single later tick jumps past the end; the world after that closing tick is unchanged by further ticks.
+
+**Playback refusal (T30).** The player looks each entry's executor up with `executorFor(entry.primitive, executorTable)`. T29's table is total, so only a disclosed cast of an unknown primitive id reaches the refusal; when it does, the player throws `PlayerError { cueId, primitive }` and stops the tick **atomically** — the tick's candidate world and fired set are discarded, no entry before or after the offending one is committed, and every subsequent `advance()` rethrows the same refusal rather than continuing. The player never skips an entry and never falls back.
+
+Owned elsewhere, not in the player: **silence is T12's.** The player does not read `learner.silenceUntilMs` and holds no silence rule; `NON_CAMERA_IN_SILENCE` (§10.4) already rejects a non-camera cue inside a declared window at validation, and a second player-side check would be a second rule that can disagree. **Camera transition policy is T33's:** the player applies camera entries like any other; whether a `camera.cut` invalidates an in-flight interpolation is decided there, not here.
 
 ## 11  Scene graph and anchors
 
