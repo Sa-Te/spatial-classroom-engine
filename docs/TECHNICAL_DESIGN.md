@@ -158,6 +158,14 @@ Every provider refusal is one `ProviderError` carrying a closed `ProviderErrorCo
 
 **P2 ships mocks only.** `MockLlmProvider` answers from a fixture registry the constructor is given and ships no fixtures of its own (frozen decision `P2-mock-fixtures`); `MockTtsProvider` measures a duration and, in `withWordTimings`, invents evenly spaced boundaries, while `withoutWordTimings` returns `null` so the §10.3 fallback is exercised. Real adapters are P3+. `Utterance` has no audio field because nothing consumes audio before the P3 player; a nullable placeholder would be a field every later phase has to work around.
 
+### 5.1  The browser clock and world store
+
+The browser is not a second time authority. `apps/web/src/features/player/clock.ts` exports `BrowserClock`, the only monotonic-clock reader under `apps/web/src`; every other module in the app asks it for the time. `Clock` is `{ now(): number }` and stops there — `ManualClock`, re-exported from `@sce/timeline` where it keeps `advance()`, is the test and replay clock, and no production clock has an `advance`.
+
+`apps/web/src/features/player/use-player.ts` owns one `createPlayer`, one world store and one clock per hook instance, and runs one `player.advance()` per injected frame. The frame source is injected as `{ request, cancel }`, so the hook holds no global timer and tests run frames by hand. The frame callback takes no argument: the hook reads time from its clock and ignores the scheduler's timestamp.
+
+`apps/web/src/features/player/world-store.ts` is a mutable, React-free world cache with `getSnapshot()`, `setWorld(world, event?)` and `subscribe(listener)`. Per-frame writes call `setWorld(world)` and notify nobody, so a render loop can sample the world at frame rate without a render per frame. Only the four discrete events `play`, `pause`, `finish` and `error` notify, once each — the only moments the hook's React state changes.
+
 ## 6  The evidence packet
 
 The frozen, cited truth a lesson is built from. Immutable once used.
@@ -878,6 +886,8 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 - Essential actions exist in semantic DOM with feature parity: ask, raise hand, mute, read transcript, read notes, leave, report.
 
 - Captions for all speech; transcript always available.
+
+- One clock drives captions, camera moves and speech alignment alike, and the frame callback's own timestamp is ignored deliberately: on a device where frames arrive late, timing still comes from the clock rather than from how often the browser drew, so captions and speech stay aligned.
 
 - prefers-reduced-motion disables camera cuts, orbit animation, and any fast zoom.
 
