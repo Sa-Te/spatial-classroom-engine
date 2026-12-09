@@ -1,16 +1,37 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T30 complete; T31 next)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T31 in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T30 is complete and merged; T31 is next and is not started.**
+**P3 is signed (human, 2026-12-05). T30 is complete and merged; T31 is the single task in flight.**
 
 ## In flight
 
-(nothing)
+### T31 — Browser clock and world store
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `apps/web/src/features/player/clock.ts`, `apps/web/src/features/player/world-store.ts`, `apps/web/src/features/player/use-player.ts`, `apps/web/src/features/player/clock.test.ts`, `apps/web/src/features/player/world-store.test.ts`, `apps/web/src/features/player/use-player.test.ts`, `apps/web/package.json`, `pnpm-lock.yaml`, `docs/TECHNICAL_DESIGN.md` §5.1 and §19, `docs/TASKS.md`. `apps/web/vitest.config.ts` exists already (jsdom, React plugin, `vitest.setup.ts`) and is changed only if the tests genuinely need it.
+- **Contract:** `Clock` and `ManualClock` from `@sce/timeline` (`{ now(): number }`; ManualClock adds `advance()`); `createPlayer` and `PlayerError` from `@sce/timeline`; `WorldState`/`Timeline` types from `@sce/timeline`. No `packages/contracts` change, no external dependency.
+- **Objective:** put the pure T30 player behind a browser-owned clock, a mutable world store that notifies only on discrete events, and a React hook that drives one `player.advance()` per injected rAF frame, with no per-frame React state.
+- **Done when:**
+  1. `clock.ts` exports `Clock` as exactly `{ now(): number }` and nothing more, a `ManualClock` that keeps `advance()`, and a `BrowserClock` whose only method is `now()` reading `performance.now()`. The browser clock must not gain `advance`; a test asserts both the Clock key set and the absence of `advance` on `BrowserClock`.
+  2. `BrowserClock` is the only place under `apps/web/src` that reads `performance.now()`. A source scan over non-test web sources asserts exactly one `performance.now` occurrence and that it is in `features/player/clock.ts`; it also asserts no `Date.now` and no rAF-timestamp read anywhere else.
+  3. `world-store.ts` exports a mutable `WorldState` store with `getSnapshot()`, `setWorld()` and `subscribe()`. Per-frame `setWorld(world)` writes silently; only a discrete event (`play`, `pause`, `finish`, `error`) notifies subscribers. A test drives 120 silent ticks, asserts the subscriber count is 0, then one notification per discrete event, and names the count.
+  4. `use-player.ts` starts an injected rAF scheduler that calls `player.advance()` once per frame and reads time from the injected `Clock`, never from the scheduler timestamp. The loop stops on unmount, on finish, and on pause. The hook returns a stable handle; React state changes only on play, pause, finish and error, never per frame.
+  5. The scheduler is injected (`request`/`cancel` or equivalent), so tests drive frames deterministically with no real timers. A wrong-timestamp test injects a clock at 250 ms and a scheduler that passes 999,999 ms; the world must reflect 250 ms.
+  6. `use-player.ts` imports `createPlayer` from `@sce/timeline` and reads `player.world()` into the store; a source scan asserts it does not construct a `Timeline`, call `resolve`/`sortTimeline`, or call executors directly.
+  7. `apps/web/package.json` gains `@sce/timeline` in `dependencies`; `pnpm-lock.yaml` changes the `apps/web` importer only. No external package is added.
+  8. `apps/web`'s `test` script drops `--passWithNoTests` in this PR. Prove it bites: temporarily rename the three test files, run the web test script, capture the failure, restore, and paste both runs.
+  9. No renderer, three, @react-three, physics, camera transition policy or DOM fallback in the new files. A source scan asserts those imports/strings are absent.
+  10. §5.1 records the mutable store and the discrete-events rule; §19 records that the browser clock is the single time source and the rAF timestamp is ignored deliberately.
+- **Out of scope:** renderer (T32); camera transition policy (T33); physics/`shadowLengthM` (T36); semantic DOM fallback (T37); `packages/contracts`; external dependencies beyond the workspace `@sce/timeline`; a second I/O purity test.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development, plus frontend-ui-engineering for the hook lifecycle.
+- **Estimated:** about 180 changed lines. If the extraction is over 260 non-test lines, stop and report before writing code.
 
 ## Ready
 
