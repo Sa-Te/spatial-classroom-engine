@@ -39,6 +39,66 @@ export interface PlayerHandle {
   pause(): void;
 }
 
+/**
+ * Turns the injected source clock into lesson time (docs/TECHNICAL_DESIGN.md
+ * §5.1). The source clock is page uptime: `BrowserClock` returns the browser's
+ * monotonic uptime, which keeps growing while the page is open. Lesson time
+ * must start at zero on the first `play()`, stop on `pause()`, and resume
+ * without counting the paused interval. Read raw, page uptime would make a page
+ * older than the lesson finish on its first frame and fire every cue, and a
+ * pause would let the resumed loop fire every cue due in the paused gap.
+ *
+ * `now()` is the lesson instant the player and the finish check read: 0 before
+ * the first `play()`, the frozen instant while paused, and `source.now() -
+ * originMs` while running. Only `start()` and `pause()` move the origin or the
+ * freeze, so a source clock that starts at 10,000 and a pause of any length
+ * both leave lesson time unchanged.
+ */
+class LessonClock implements Clock {
+  private readonly source: Clock;
+  private started = false;
+  private originMs = 0;
+  /** The lesson instant held while paused; null while running or before start. */
+  private frozenMs: number | null = null;
+
+  constructor(source: Clock) {
+    this.source = source;
+  }
+
+  /** First `play()` anchors lesson zero to the source clock; a resume rebases it. */
+  start(): void {
+    if (!this.started) {
+      this.started = true;
+      this.originMs = this.source.now();
+      this.frozenMs = null;
+      return;
+    }
+    if (this.frozenMs !== null) {
+      // Resume: shift the origin by the frozen instant so the paused interval
+      // is not counted as lesson time.
+      this.originMs = this.source.now() - this.frozenMs;
+      this.frozenMs = null;
+    }
+  }
+
+  /** Freezes the current lesson instant; later source time is not lesson time. */
+  pause(): void {
+    if (this.started && this.frozenMs === null) {
+      this.frozenMs = this.source.now() - this.originMs;
+    }
+  }
+
+  now(): number {
+    if (!this.started) {
+      return 0;
+    }
+    if (this.frozenMs !== null) {
+      return this.frozenMs;
+    }
+    return this.source.now() - this.originMs;
+  }
+}
+
 /** How the runtime reports a discrete state change back to React. */
 interface StatusSink {
   readonly setStatus: (status: PlayerStatus) => void;
@@ -54,7 +114,7 @@ interface StatusSink {
 class PlayerRuntime {
   private readonly player: Player;
   private readonly store: WorldStore;
-  private readonly clock: Clock;
+  private readonly clock: LessonClock;
   private readonly scheduler: FrameScheduler;
   /** The lesson's whole length in milliseconds; finishing is `now >= this`. */
   private readonly durationMs: number;
@@ -62,7 +122,7 @@ class PlayerRuntime {
   private pendingFrame: number | null = null;
 
   constructor(options: UsePlayerOptions, sink: StatusSink) {
-    this.clock = options.clock ?? new BrowserClock();
+    this.clock = new LessonClock(options.clock ?? new BrowserClock());
     this.player = createPlayer({
       timeline: options.timeline,
       clock: this.clock,
@@ -80,6 +140,7 @@ class PlayerRuntime {
   }
 
   play(): void {
+    this.clock.start();
     this.sink.setError(null);
     this.sink.setStatus('playing');
     this.store.setWorld(this.player.world(), 'play');
@@ -89,6 +150,7 @@ class PlayerRuntime {
   }
 
   pause(): void {
+    this.clock.pause();
     this.cancelPending();
     this.sink.setStatus('paused');
     this.store.setWorld(this.player.world(), 'pause');

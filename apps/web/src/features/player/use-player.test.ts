@@ -135,6 +135,64 @@ describe('usePlayer: time comes from the clock, not the frame timestamp', () => 
   });
 });
 
+describe('usePlayer: lesson time is anchored at play and frozen on pause', () => {
+  it('starts lesson time at zero even after ten seconds of page uptime', () => {
+    const { clock, scheduler, result } = mountPlayer();
+
+    // The page has been open for ten seconds before the learner presses play.
+    // A raw page-uptime clock would read 10,250 here and finish on frame one.
+    clock.advance(10_000);
+    act(() => {
+      result.current.play();
+    });
+    clock.advance(250);
+    act(() => {
+      scheduler.runFrame(0);
+    });
+
+    const tilt = result.current.store.getSnapshot().scene.params.axisTiltDeg;
+    expect(tilt).toBe(22.5); // 90 * 250 / 1000, not 90/finished from 10,250 ms
+    expect(tilt).not.toBe(90);
+    expect(result.current.status).toBe('playing');
+    expect(scheduler.pendingCount).toBe(1);
+  });
+
+  it('does not count the paused interval as lesson time', () => {
+    const { clock, scheduler, result } = mountPlayer();
+
+    act(() => {
+      result.current.play();
+    });
+    clock.advance(250);
+    act(() => {
+      scheduler.runFrame(0);
+    });
+    expect(result.current.store.getSnapshot().scene.params.axisTiltDeg).toBe(22.5);
+
+    act(() => {
+      result.current.pause();
+    });
+    // Ten seconds pass while paused. None of it is lesson time.
+    clock.advance(10_000);
+    act(() => {
+      result.current.play();
+    });
+    act(() => {
+      scheduler.runFrame(0);
+    });
+    // Resume with no lesson advance: still 22.5, not jumped past the ramp.
+    expect(result.current.store.getSnapshot().scene.params.axisTiltDeg).toBe(22.5);
+    expect(result.current.status).toBe('playing');
+
+    // The next 250 ms of lesson time advances the ramp to 500 ms → 45.
+    clock.advance(250);
+    act(() => {
+      scheduler.runFrame(0);
+    });
+    expect(result.current.store.getSnapshot().scene.params.axisTiltDeg).toBe(45);
+  });
+});
+
 describe('usePlayer: subscribers wake only on discrete events', () => {
   it('publishes 120 silent frames to 0 subscribers and notifies once per event', () => {
     const { clock, scheduler, result } = mountPlayer(lessonTimeline(120_000));
