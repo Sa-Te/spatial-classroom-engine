@@ -1,39 +1,16 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T30 in flight)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T30 complete; T31 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T29 is complete and merged; T30 is the single task in flight.**
+**P3 is signed (human, 2026-12-05). T30 is complete and merged; T31 is next and is not started.**
 
 ## In flight
 
-### T30 — Player tick, active-entry reapplication, and playback refusal
-
-- **Status:** in flight
-- **Phase:** P3
-- **Files:** `packages/timeline/src/player.ts`, `packages/timeline/src/player.test.ts`, `packages/timeline/src/index.ts`, `packages/timeline/src/executor.ts` only if `ExecutorContext` needs a readonly graph view, `docs/TECHNICAL_DESIGN.md` §10.5, `docs/TASKS.md`.
-- **Contract:** `Clock` (`clock.ts`), `Timeline`/`TimelineEntry` (`timeline.ts`), `WorldState` (`world.ts`), `ExecutorContext`/`executorFor` (`executor.ts`), `SceneGraph` from `@sce/scene/graph` (type-only). No `packages/contracts` change, no dependency, no lockfile change.
-- **Objective:** a deterministic, clock-injected player that applies due entries once, re-applies every active entry on every tick, closes windows at the end, refuses a missing executor with a typed `PlayerError`, and leaves browser, renderer, camera policy, physics and silence enforcement outside.
-- **Done when:**
-  1. `createPlayer({ timeline, clock, graph, initialWorld })` returns `advance()`, `world()` and `firedCueIds()`. `advance()` calls `clock.now()` exactly once per tick and computes no time itself; `player.ts` contains no `Date.now`/`performance.now` (the existing purity scan covers `src/**/*.ts`).
-  2. Two sets, not one. A DUE entry (`atMs <= now`, not yet fired) is applied on that tick and its `cueId` enters `firedCueIds()` exactly once. An ACTIVE entry (`atMs <= now < atMs + durationMs`) is re-applied on every tick in the window, in timeline order. A zero-duration entry is never active.
-  3. Regression: `scene.animateParam` with `durationMs 1000`, `from 0`, `to 90`, sampled at `atMs`, `atMs+250`, `atMs+500`, `atMs+1000` yields `0`, `22.5`, `45`, `90`; the midpoint assertion also proves the value is neither `0` nor `90`.
-  4. Idempotence: applying the same entry twice at the same `nowMs` yields a deep-equal world, asserted once per executor for all nine. §10.5 records that every core executor is an absolute setter, that repeated reapplication is therefore safe, and that a future additive executor needs an ADR and a different player contract.
-  5. Windows close: at `atMs + durationMs` the world holds the end state (`to`), and no further reapplication occurs; a test proves the world is unchanged across later ticks once every window has closed.
-  6. Determinism: two players fed the same timeline and the same ManualClock script produce deep-equal world histories, compared as full histories, not counts.
-  7. Input immutability: the timeline and initial world are not mutated. The test deep-freezes both, observes no throw and an unchanged deep value.
-  8. Playback refusal per `P3-dod-3-4`: an entry whose primitive has no executor throws a typed `PlayerError` carrying `cueId` and `primitive`; the player stops rather than skipping, and no later entry applies. T29 made the table total, so the test reaches this through a disclosed cast of an unknown primitive id, commented as T10/T15 did.
-  9. Silence is not enforced. T12's `NON_CAMERA_IN_SILENCE` already rejects such a sheet at validation; a player-side check would be a second rule that can disagree. §10.5 records the decision.
-  10. T29's low observation is closed: the player builds `ExecutorContext.sceneGraph` from the input `graph`, whose `anchors` is a `ReadonlyMap`; the test never passes a live `Map`. No rename of `ExecutorContext.sceneGraph` (T29's keyof pin stays); `executor.ts` changes only if a readonly view actually needs a type change.
-  11. No browser, `requestAnimationFrame`, `window`, renderer, camera transition policy, physics or DOM. A source scan reads `player.ts` and asserts it imports no react, three, @react-three, db, `@sce/scene/validate`, `buildSceneGraph` or `resolveAnchor`, and uses no browser global; it is non-vacuous.
-  12. §10.5 records due-versus-active, reapplication, idempotence, the `PlayerError` contract, and that camera transition policy and cut-invalidates-interpolation belong to T33.
-- **Out of scope:** browser clock or store (T31); renderer (T32); camera transition policy (T33); physics, `shadowLengthM` or `objectHeight` (T36); semantic DOM fallback (T37); `packages/contracts`; new dependencies; `package.json`; `pnpm-lock.yaml`; a second I/O purity test.
-- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/player.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** test-driven-development.
-- **Estimated:** about 200 changed lines. If the extraction is over 280 non-test lines, stop and report before writing code.
+(nothing)
 
 ## Ready
 
@@ -302,3 +279,9 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
   - Evidence: the nine whole-world goldens are in `executors.test.ts`; the light golden starts from `sunElevationDeg: null`. The five animate values are `999→10`, `1000→10`, `2000→25`, `3000→40`, `9999→40`. Nine frozen-input cases assert `expect(frozen).toEqual(before)` and a mutator throws. A temporary `Date.now()` in `camera.ts` reported `src/executors/camera.ts:1 Date.now`, then purity 4/4 green; `purity.test.ts` untouched. `Object.keys(executors)` is exactly `['executorTable']`.
   - Deviations: the `TimelineEntry` params union was a human-approved prerequisite on 2026-12-08 after pre-flight found no executor could read its cue values; it adds `timeline.ts`, `resolve.ts` and five fixtures to the dictated list. The first coder stopped at the out-of-scope server director fixtures; `80a4765` extends the record and adds only four `params` fields to the two whole-entry expectations (test-only). The branch has two docs commits plus the feature commit. The first coder hit its step cap and a second session finished; the first judge invocation issued no verdict and a fresh text-only judge supplied PASS. Three non-blocking observations are carried to T36 under Deferred housekeeping: the freeze test clones the post-apply world, the shared `base` world is unfrozen, and `light`/`scene` rebuild their sub-objects. graphify rebuilt at 2159 nodes, 3381 edges, 135 communities, and the executors directory is indexed. GOTCHAS §7.4 stays at 133: both reviewer/judge logs show zero refusals.
   - Merge SHA: `8be9333` (PR #68), CI green on the merge commit.
+
+- T30 — Player tick, active-entry reapplication, and playback refusal — `feat(timeline): add the player tick with active-entry reapplication` (branch `feat/p3-t30-player`, `95e2a90` the record, `15c734c` the implementation, `1cce087` the review fixes; merge `acb287a`). Proving command: `pnpm --filter @sce/timeline exec vitest run src/player.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder, the architect, the full reviewer and the delta reviewer** — 24 player tests; red 2 failed / 22 passed at assertion level (`[90,90,90,90]` vs `[0,22.5,45,90]`); green 24/24, `pnpm typecheck` all packages/apps, `format:check` clean; the coder's and reviewer's `pnpm verify` exit 0 (contracts 133, scene 28, timeline 160, server 126); CI `check`/`test`/`build` green on `1cce087` (run `48392421966`) and on the merge commit `acb287a` (run `48392966400`). **Reviewer: PASS** — standalone `opencode run --agent reviewer`, executed the proving command and `pnpm verify`. **Judge: PASS** — standalone text-only on `origin/main...HEAD`; three non-blocking lows. **Delta reviewer: PASS** — standalone on `1cce087`, executed the proving command; two non-blocking lows.
+  - What shipped: `createPlayer({ timeline, clock, graph, initialWorld })` returns `advance()`, `world()` and `firedCueIds()`. `advance()` reads `clock.now()` once per productive tick; a latched refusal rethrows before that read. Due entries fire once in timeline order; active entries (`atMs <= now < atMs + durationMs`) are re-applied every tick in timeline order; at/after the end a closing apply holds `to` and then stops. `scene.animateParam` samples `0, 22.5, 45, 90` at `atMs, +250, +500, +1000`. Nine per-executor idempotence cases, two players over one ManualClock script producing deep-equal full histories, and frozen timeline/initial world unchanged. `PlayerError { cueId, primitive }` is thrown atomically for a missing executor reached through a disclosed unknown-primitive cast; later advances rethrow. Silence (T12) and camera transition policy (T33) stay out. §10.5 records the tick, refusal and ownership.
+  - Evidence: the four interpolation samples; the deliberate one-tick-only break reproducing `[90,90,90,90]`; the nine idempotence cases; the full-history determinism comparison; both closing tests (exact end and a jump past the end); the atomic refusal test (no before/after entry applied); the clock-once test; and the non-vacuous source scan are real pasted runs. A temporary `Date.now()` in `player.ts` reported `src/player.ts:8 Date.now`; removed, purity 4/4. `git diff origin/main -- pnpm-lock.yaml package.json` empty.
+  - Deviations: the task's `ExecutorContext.graph` is the existing `sceneGraph` field; the player passes the input graph as a `ReadonlyMap` view, with no rename (T29's keyof pin stays). `1cce087` closes the three full-review/judge lows (the §10.5 lookup form, the source-scan vacuity guard, and the latched-refusal clock-read exception). Two delta lows remain non-blocking: the latched-refusal test does not count clock calls, and the task's "exactly once per tick" is qualified here as per productive tick, with the zero-read latch documented in §10.5. The delta reviewer's auxiliary `rg` was auto-rejected, so GOTCHAS §7.4 moves 133 → 134 in the same close PR. No ADR: the player is internal to `packages/timeline` and no `packages/contracts` shape changed.
+  - Merge SHA: `acb287a` (PR #70), CI green on the merge commit.
