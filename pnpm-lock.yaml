@@ -240,6 +240,9 @@ importers:
       '@sce/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sce/timeline':
+        specifier: workspace:*
+        version: link:../../packages/timeline
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@20.19.43)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
