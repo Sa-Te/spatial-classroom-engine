@@ -640,6 +640,7 @@ describe('player.ts source scan', () => {
   it('reads player.ts, so the scan cannot pass vacuously', () => {
     expect(PLAYER_SOURCE.length).toBeGreaterThan(0);
     expect(PLAYER_SOURCE).toContain('export function createPlayer');
+    expect(importsOf(PLAYER_SOURCE).length).toBeGreaterThan(0);
   });
 
   it('imports no renderer, database, react or scene validator', () => {
