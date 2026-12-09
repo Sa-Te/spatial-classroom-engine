@@ -1,16 +1,39 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T29 complete; T30 next)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T30 in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T29 is complete and merged; T30 is next and is not started.**
+**P3 is signed (human, 2026-12-05). T29 is complete and merged; T30 is the single task in flight.**
 
 ## In flight
 
-(nothing)
+### T30 — Player tick, active-entry reapplication, and playback refusal
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `packages/timeline/src/player.ts`, `packages/timeline/src/player.test.ts`, `packages/timeline/src/index.ts`, `packages/timeline/src/executor.ts` only if `ExecutorContext` needs a readonly graph view, `docs/TECHNICAL_DESIGN.md` §10.5, `docs/TASKS.md`.
+- **Contract:** `Clock` (`clock.ts`), `Timeline`/`TimelineEntry` (`timeline.ts`), `WorldState` (`world.ts`), `ExecutorContext`/`executorFor` (`executor.ts`), `SceneGraph` from `@sce/scene/graph` (type-only). No `packages/contracts` change, no dependency, no lockfile change.
+- **Objective:** a deterministic, clock-injected player that applies due entries once, re-applies every active entry on every tick, closes windows at the end, refuses a missing executor with a typed `PlayerError`, and leaves browser, renderer, camera policy, physics and silence enforcement outside.
+- **Done when:**
+  1. `createPlayer({ timeline, clock, graph, initialWorld })` returns `advance()`, `world()` and `firedCueIds()`. `advance()` calls `clock.now()` exactly once per tick and computes no time itself; `player.ts` contains no `Date.now`/`performance.now` (the existing purity scan covers `src/**/*.ts`).
+  2. Two sets, not one. A DUE entry (`atMs <= now`, not yet fired) is applied on that tick and its `cueId` enters `firedCueIds()` exactly once. An ACTIVE entry (`atMs <= now < atMs + durationMs`) is re-applied on every tick in the window, in timeline order. A zero-duration entry is never active.
+  3. Regression: `scene.animateParam` with `durationMs 1000`, `from 0`, `to 90`, sampled at `atMs`, `atMs+250`, `atMs+500`, `atMs+1000` yields `0`, `22.5`, `45`, `90`; the midpoint assertion also proves the value is neither `0` nor `90`.
+  4. Idempotence: applying the same entry twice at the same `nowMs` yields a deep-equal world, asserted once per executor for all nine. §10.5 records that every core executor is an absolute setter, that repeated reapplication is therefore safe, and that a future additive executor needs an ADR and a different player contract.
+  5. Windows close: at `atMs + durationMs` the world holds the end state (`to`), and no further reapplication occurs; a test proves the world is unchanged across later ticks once every window has closed.
+  6. Determinism: two players fed the same timeline and the same ManualClock script produce deep-equal world histories, compared as full histories, not counts.
+  7. Input immutability: the timeline and initial world are not mutated. The test deep-freezes both, observes no throw and an unchanged deep value.
+  8. Playback refusal per `P3-dod-3-4`: an entry whose primitive has no executor throws a typed `PlayerError` carrying `cueId` and `primitive`; the player stops rather than skipping, and no later entry applies. T29 made the table total, so the test reaches this through a disclosed cast of an unknown primitive id, commented as T10/T15 did.
+  9. Silence is not enforced. T12's `NON_CAMERA_IN_SILENCE` already rejects such a sheet at validation; a player-side check would be a second rule that can disagree. §10.5 records the decision.
+  10. T29's low observation is closed: the player builds `ExecutorContext.sceneGraph` from the input `graph`, whose `anchors` is a `ReadonlyMap`; the test never passes a live `Map`. No rename of `ExecutorContext.sceneGraph` (T29's keyof pin stays); `executor.ts` changes only if a readonly view actually needs a type change.
+  11. No browser, `requestAnimationFrame`, `window`, renderer, camera transition policy, physics or DOM. A source scan reads `player.ts` and asserts it imports no react, three, @react-three, db, `@sce/scene/validate`, `buildSceneGraph` or `resolveAnchor`, and uses no browser global; it is non-vacuous.
+  12. §10.5 records due-versus-active, reapplication, idempotence, the `PlayerError` contract, and that camera transition policy and cut-invalidates-interpolation belong to T33.
+- **Out of scope:** browser clock or store (T31); renderer (T32); camera transition policy (T33); physics, `shadowLengthM` or `objectHeight` (T36); semantic DOM fallback (T37); `packages/contracts`; new dependencies; `package.json`; `pnpm-lock.yaml`; a second I/O purity test.
+- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/player.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development.
+- **Estimated:** about 200 changed lines. If the extraction is over 280 non-test lines, stop and report before writing code.
 
 ## Ready
 
