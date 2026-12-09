@@ -1,16 +1,37 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T31 complete; T32 next)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T32 in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T31 is complete and merged; T32 is next and is not started.**
+**P3 is signed (human, 2026-12-05). T31 is complete and merged; T32 is the single task in flight.**
 
 ## In flight
 
-(nothing)
+### T32 — Reference scene, anchor map and camera framing
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `apps/web/src/features/player/anchors.ts`, `apps/web/src/features/player/scene-description.ts`, `apps/web/src/features/player/reference-scene.ts`, `apps/web/src/features/player/anchors.test.ts`, `apps/web/src/features/player/scene-description.test.ts`, `apps/web/src/features/player/scene.tsx`, `apps/web/package.json`, `pnpm-lock.yaml`, `docs/TECHNICAL_DESIGN.md` §11 and §19, `docs/TASKS.md`. The dictated list has no `reference-scene.test.ts`; the reference-scene description test lives in `scene-description.test.ts`. T32B (teacher aim) is separate and is not started here.
+- **Contract:** `WorldState` from `@sce/timeline`; `CameraFraming` and `CameraFramingSchema` from `@sce/contracts`; the ten signed anchor names from `docs/ROADMAP.md` `OPEN-7-rig` / `docs/TECHNICAL_DESIGN.md` §11; `three` and `@react-three/fiber` are the only new direct dependencies per `P3-render-deps`. No `packages/contracts` change, no drei, no other direct package.
+- **Objective:** render the static reference room from world state through a pure anchor map and scene description, with camera framing resolved from `WorldState.camera.framing`, a light whose angle is derived from `WorldState.light.sunElevationDeg`, and no teacher aiming.
+- **Done when:**
+  1. `anchors.ts` declares the ten signed names as a const array and exports the name type: `sun`, `earth`, `earth.axis`, `earth.patch`, `teacher.root`, `teacher.hand.left`, `teacher.hand.right`, `teacher.eyes`, `learner.camera`, `board.surface`. A test asserts the exact set, and a consumed `@ts-expect-error` rejects a name outside it.
+  2. `reference-scene.ts` builds a plain-data scene description — no Three.js objects — listing all ten anchors with placeholder geometry and metre positions, one directional light whose elevation/position derive from `WorldState.light.sunElevationDeg`, and the board and earth surfaces. `null` elevation stays `null`; the description invents no numeric default. `scene.tsx` always mounts one directional light and drives its position/intensity from the world every frame, with intensity `0` while elevation is null, so no fake sun is lit and no React remount is needed when the first light cue fires. A test in `scene-description.test.ts` asserts a concrete description and that changing `sunElevationDeg` from 20 to 60 changes the light angle/position.
+  3. `scene-description.ts` maps every `CameraFraming` to a distinct `CameraPose` in metres with a target `AnchorName`. The map is total (`Record<CameraFraming, CameraPose>`); a test loops `CameraFramingSchema.options` (five) and asserts a distinct pose per value, every target in the ten, and finite metre numbers. `WorldState.camera.framing === null` yields no pose (`camera: null`); no default framing is invented.
+  4. `scene.tsx` renders the description with `@react-three/fiber`: anchors become named empty `Object3D`s, the light is a directional light, the board/earth surfaces are meshes, and the camera follows the current framing pose. It receives the store as a prop, reads `store.getSnapshot()` in `useFrame`, updates refs/camera directly, and calls no `setState` per frame. It is not rendered in jsdom.
+  5. No head aiming, arm pointing, IK or animation clips: a source scan across `scene.tsx` and the three modules asserts neither `lookTarget` nor `pointTarget` appears. Those are T32B.
+  6. No WebGL mock and no renderer test in jsdom; the three modules' tests are pure-data tests.
+  7. No drei, postprocessing, physics, drift harness or Playwright; a source scan asserts no drei import.
+  8. Direct dependencies are exactly `three` and `@react-three/fiber`; the web importer is the only importer that changes, and the lockfile's transitive entries are only those packages' own dependencies. No other direct package.
+  9. The web test count rises from 26, root `pnpm test` runs it, and `pnpm verify` is green.
+  10. §11 records the data description, the ten anchors, the derived light and the null light/framing states; §19 records that the canvas is presentational and T37 owns the essential DOM path while T38 owns pixels.
+- **Out of scope:** teacher aim/head/arm (T32B); camera transition policy (T33); physics/`shadowLengthM` (T36); semantic DOM fallback (T37); golden pixels/Playwright/drift (T38); drei/postprocessing; a WebGL mock; `packages/contracts`; any external package beyond `three` and `@react-three/fiber`.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development, then frontend-ui-engineering for the component.
+- **Estimated:** about 240 changed lines. If the non-test extraction is over 300, split the anchor map and scene description from `scene.tsx` and say so before writing code.
 
 ## Ready
 
