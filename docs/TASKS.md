@@ -14,7 +14,24 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T33 — Camera framing binding at playback
+
+- **Status:** ready
+- **Files:** `apps/web/src/features/player/camera-binding.test.ts` (new), `docs/TECHNICAL_DESIGN.md` §11 and §19, `docs/TASKS.md`.
+- **Contract:** `CameraFraming` is the closed five-value enum (ROADMAP Q4) and `PrimitiveId` stays closed at nine (`P3-camera-scope`). `WorldState.camera.framing` already exists from T28, and `@sce/timeline` already exports `createPlayer`, `resolve`, `createInitialWorld` and `ManualClock`. `CameraPose` and `CAMERA_POSES` already exist in `apps/web/src/features/player/scene-description.ts`. No schema in `packages/contracts` changes.
+- **Pre-flight finding (2026-12-12):** the binding already exists. `apps/web/src/features/player/scene.tsx:63` reads `cameraPose(world.camera.framing)` inside `useFrame`, where `world` is `store.getSnapshot()`, and lines 63–73 write the position, FOV and `lookAt` target into the renderer's camera every frame. It is not a constant and not a never-changing prop. T33 therefore does **not** extract `camera-binding.ts`: a wrapper whose body is `cameraPose(world.camera.framing)` would be a pass-through function (`AGENTS.md` §1.5, §1.6). T33 ships the proof and the record, and manufactures no work to fill the estimate.
+- **Done when:**
+  - The rendered camera pose is derived from `WorldState.camera.framing` every frame through the existing `cameraPose` map, not from a constant or a component prop that never changes. A test loops all five `CameraFramingSchema.options`, sets the world's framing, and asserts the resulting pose equals `CAMERA_POSES[framing]` for that framing — so a constant, or a pose transcribed from one framing, fails.
+  - The pose is asserted at three named instants against the T16 reference cue sheet: before the first camera cue, after `c-lock-off-open`, and after `c-cut-july`. Each instant asserts its framing explicitly (`null`, `wideSideProfile`, `closeUpFace`), and the first and last framings are asserted to differ, so the test cannot pass on a constant. The worlds come from the real `createPlayer` over the real fixture, driven by a `ManualClock`; the fixture is loaded, not re-invented.
+  - No interpolation, no easing, no duration, no transition state. The camera applies the framing it is given in that frame. A non-vacuous source scan over the camera path (`scene.tsx` and `scene-description.ts`) asserts no `lerp`, `damp`, `tween`, `spring`, `ease`, `elapsed`, `delta`, `duration`, `transition` or `interpolat` token appears.
+  - `prefers-reduced-motion` is **not** wired to the camera and no reduced-motion camera test exists. §19 records in one sentence that P3 has no camera motion to disable and names P4 (duration-bearing camera primitives) and T37 (CSS-level DOM motion) as the owners, per `P3-camera-transition`.
+  - No new `WorldState` field. If the binding appears to need one, that is a contract change: stop and report instead of adding it.
+  - No new dependency, no lockfile change, no changes to `packages/contracts` or `packages/scene`. The player's required `SceneGraph` is supplied in the test as `{ anchors }` built from `referenceSceneSpec.anchors`, because no camera executor reads it and adding `@sce/scene` to `apps/web` would change the lockfile.
+  - §11 records that framing is applied per frame from world state and that smooth camera motion requires a primitive with a duration.
+- **Out of scope:** `scene.tsx` (already correct), a new `camera-binding.ts`, any `packages/timeline/src/world.ts` field, camera primitives with a duration (cut from P3 under `P3-camera-scope`), easing, a reduced-motion hook, T36's shadow work, T37's DOM fallback, T38's screenshot harness, any `packages/contracts` or `packages/scene` change.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development, then frontend-ui-engineering.
+- **Estimated:** about 100 changed lines. If the extraction puts it over 180, stop and report: this task was deliberately shrunk, and an overrun means the binding needed rewriting, not extending.
 
 ## Deferred housekeeping
 
@@ -44,7 +61,9 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
 - **T36 obligation (T29 reviewer/judge):** `packages/timeline/src/executors/light.ts` and `scene.ts` rebuild the `light`/`scene` sub-object rather than spreading it; when T36 adds `shadowLengthM`, spread the existing sub-object instead of replacing it.
 - **T31 low observations remain unfixed and non-blocking:** (a) `player.advance()` and the finish check each read the clock once per frame; (b) `play()` after `finish` does not reset the `LessonClock` origin, so a replay would start from the stale endpoint; (c) the `--passWithNoTests` proof is operational (renamed tests) rather than visible in the diff. Revisit when a replay path or a paused-world sampler needs them.
 - **T30 delta lows remain unfixed and non-blocking:** (a) no test asserts the latched refusal reads the clock zero times, though §10.5 documents that behaviour; (b) the T30 record's "exactly once per tick" is qualified as per productive tick in §10.5 and the Done entry. Neither blocks T32B.
-- **T32B is the next task after T32:** teacher deixis rendering (`lookTarget`/`pointTarget` into head orientation and arm direction) with its own golden. T32 renders the room and reads world state into props; it must not fold T32B into itself.
+- **T32B is the next task after T32:** teacher deixis rendering (`lookTarget`/`pointTarget` into head orientation and arm direction) with its own golden. T32 renders the room and reads world state into props; it must not fold T32B into itself. **Satisfied:** T32B merged at `c6ab8a3` (PR #78) and closed at `5c605a9` (PR #79).
+- **T32B's two carried lows, recorded at the human's instruction (2026-12-12), both non-blocking:** (a) the delta reviewer's source guard, `not.toContain('ANCHOR_POSITIONS_M[')`, would also pass on the pre-fix direct-map form, so it pins the absence of the old lookup rather than the presence of the merged map; the two sources resolve identically today and the merged map was reviewed. (b) the extraction measured 291 lines against the 280-line gate and was approved for shipping rather than split after the fact; no rewrite is planned.
+- **No reduced-motion camera work exists in P3, and none is owed to it.** Under `P3-camera-transition` (added to P4's owner list by `P3-camera-scope`), P3 ships no camera primitive with a duration, so a framing change is already instantaneous and there is no camera motion for `prefers-reduced-motion` to disable. The reduced-motion camera obligation lands with P4's duration-bearing camera primitives; T37 owns CSS-level motion in the DOM layer. A test asserting `reducedMotion: true` yields the same pose is explicitly rejected: it would pass for the wrong reason.
 
 ## Done
 
