@@ -12,7 +12,7 @@ import {
   type ReferenceSceneDescription,
   type SurfaceDescription,
 } from './reference-scene.js';
-import { Teacher } from './teacher';
+import { Teacher } from './teacher.js';
 import type { WorldStore } from './world-store.js';
 
 // A directional light carries a direction, not a distance, and a world with no

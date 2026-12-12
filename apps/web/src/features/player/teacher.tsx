@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Object3D } from 'three';
 import type { WorldState } from '@sce/timeline';
@@ -104,9 +104,22 @@ export function Teacher({
   const headRef = useRef<Group | null>(null);
   const handRef = useRef<Object3D | null>(null);
 
+  // One aim map for both the rig placement and `aimFrom`: the props are the
+  // authority on the three teacher anchors, so `teacher.eyes` cannot differ
+  // between the head mesh and the point the gaze is measured from.
+  const aimAnchorPositions = useMemo(
+    () => ({
+      ...ANCHOR_POSITIONS_M,
+      'teacher.eyes': headPositionM,
+      'teacher.hand.left': leftHandPositionM,
+      'teacher.hand.right': rightHandPositionM,
+    }),
+    [headPositionM, leftHandPositionM, rightHandPositionM],
+  );
+
   useFrame(() => {
     const world = store.getSnapshot();
-    const aimProps = teacherAimProps(world, ANCHOR_POSITIONS_M);
+    const aimProps = teacherAimProps(world, aimAnchorPositions);
 
     const head = headRef.current;
     if (head !== null) {

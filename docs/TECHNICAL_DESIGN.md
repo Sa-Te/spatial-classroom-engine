@@ -745,6 +745,8 @@ type AimResult =
 
 - point solves IK for the chosen hand toward the anchor, holding for the cue’s duration.
 
+- T32B's placeholder applies `aimFrom`'s unit direction with `lookAt`; the IK solve and hold arrive with the glTF rig.
+
 - Both are **procedural constraints**, not baked clips. A baked point cannot target a runtime anchor.
 
 ## 12  Physics rules
