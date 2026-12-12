@@ -1,16 +1,35 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (agreed, T32 complete; T32B next)**
+Phase: **P3 — deterministic playback and scene runtime (agreed, T32B in flight)**
 
 Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05). T32 is complete and merged; T32B is next and is not started.**
+**P3 is signed (human, 2026-12-05). T32 is complete and merged; T32B is the single task in flight.**
 
 ## In flight
 
-(nothing)
+### T32B — Teacher aim: head and pointing arm from world state
+
+- **Status:** in flight
+- **Phase:** P3
+- **Files:** `apps/web/src/features/player/aim.ts`, `apps/web/src/features/player/aim.test.ts`, `apps/web/src/features/player/teacher.tsx`, `apps/web/src/features/player/teacher.test.tsx`, `apps/web/src/features/player/scene.tsx`, `docs/TECHNICAL_DESIGN.md` §11, `docs/TASKS.md`.
+- **Contract:** `WorldState.teacher.lookTarget`/`pointTarget`/`hand` from `@sce/timeline`; `AnchorName`, `Vec3M` and `ANCHOR_POSITIONS_M` from `anchors.ts`; the `P3-aim-data`, `P3-aim-null` and `P3-aim-missing-anchor` rows. `aimFrom`'s signature contains no Three.js type. `three` and `@react-three/fiber` are already present; the lockfile must not change.
+- **Objective:** compute the teacher's head yaw/pitch and one arm direction as pure data from the world's gaze and point targets, then have the renderer apply that data without resolving anchors or doing geometry itself.
+- **Done when:**
+  1. `aimFrom(world, anchorPositions)` is pure and returns a typed result: on success `{ ok: true, aim: { head: { yawDeg, pitchDeg } | null, arm: { direction: { x, y, z } } | null } }`; on refusal `{ ok: false, code: 'ANCHOR_NOT_FOUND' | 'ZERO_LENGTH_AIM', anchor: string }`. No Three.js type appears in the signature; an exact `expectTypeOf<AimResult>()` (the T18 style) pins the whole result.
+  2. `lookTarget === null` yields `head: null`, asserted; `pointTarget === null` yields `arm: null`, asserted separately. A world with one target null and the other set yields the other aim non-null; neither null is inferred from the other.
+  3. An anchor named in the world but absent from `anchorPositions` is a typed refusal carrying that anchor name. The test proves `Object.keys` on the refusal has no `aim`/`head`/`arm` payload and no zero vector is returned. Two coincident anchors (eye/target or hand/target) produce the `ZERO_LENGTH_AIM` refusal, never a zero-length direction.
+  4. The geometry is honest: yaw is `atan2(dx, -dz)` and pitch is `atan2(dy, sqrt(dx*dx + dz*dz))`, both converted to degrees, from `teacher.eyes` to `lookTarget` in the ADR 0007 right-handed, +Y-up, -Z-forward frame. The arm direction is the unit vector from the selected hand anchor (`teacher.hand.left`/`right` per `world.teacher.hand`, default right) to `pointTarget`. At least two distinct targets are asserted with exact `toBe` numbers (simple metre positions are acceptable), not ranges.
+  5. `teacher.tsx` applies the result to the rig: head rotation from yaw/pitch (degrees converted to radians) and one arm direction. It reads the world in `useFrame` and adds no React state. A test asserts the aim the component tree receives as props and 120 silent world writes produce 0 subscriber notifications, naming the count.
+  6. `teacher.tsx` neither resolves an anchor nor computes geometry: a source scan asserts no `Math.atan2`, no trigonometric call (`sin`/`cos`/`tan`/`asin`/`acos`), and no anchor lookup/index; both come from `aimFrom` and the anchor map it is passed.
+  7. No Three.js render in jsdom. `aim.ts`/`aim.test.ts` are pure data; `teacher.test.tsx` asserts props, not pixels. No WebGL mock.
+  8. No camera transition policy (T33), physics or shadow (T36), DOM fallback (T37), or diveThrough. A source scan asserts none of those imports appear.
+- **Out of scope:** T33 camera transition policy; T36 physics/`shadowLengthM`; T37 semantic DOM; T38 pixels/Playwright; diveThrough; a Three.js render in jsdom; `packages/contracts`; lockfile or dependency changes.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development, then frontend-ui-engineering for the component.
+- **Estimated:** about 220 changed lines. If the non-test extraction is over 280, split the pure aim calculation from the component and say so before writing code.
 
 ## Ready
 

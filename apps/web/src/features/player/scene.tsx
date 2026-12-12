@@ -12,6 +12,7 @@ import {
   type ReferenceSceneDescription,
   type SurfaceDescription,
 } from './reference-scene.js';
+import { Teacher } from './teacher.js';
 import type { WorldStore } from './world-store.js';
 
 // A directional light carries a direction, not a distance, and a world with no
@@ -80,6 +81,12 @@ function SceneContents({
       {description.surfaces.map((surface) => (
         <Surface key={surface.anchor} surface={surface} />
       ))}
+      <Teacher
+        store={store}
+        headPositionM={ANCHOR_POSITIONS_M['teacher.eyes']}
+        leftHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.left']}
+        rightHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.right']}
+      />
       <directionalLight
         ref={lightRef}
         intensity={description.light.intensity}
