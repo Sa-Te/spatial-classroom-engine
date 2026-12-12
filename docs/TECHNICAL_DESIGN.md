@@ -699,6 +699,8 @@ write the light and the camera directly — refs only, no React state, so the fi
 light cue needs no remount (§5.1). The `sun` anchor stays the addressable
 placeholder node; the light's own position is the derived one.
 
+**The camera binding (T33).** `scene.tsx` re-derives `cameraPose(world.camera.framing)` on every frame from the world store and writes it into the renderer's camera, so the pose is a function of `WorldState` rather than a component prop or a constant. A framing change is applied in the frame that carries it: smooth camera motion requires a primitive that carries a duration, and P3 ships no such primitive (`P3-camera-scope`), so no interpolation, easing or transition state exists in P3.
+
 **Teacher aim (T32B).** `aim.ts` turns `WorldState.teacher` into plain data with no
 Three.js type in its signature:
 
@@ -962,7 +964,7 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 
 - One clock drives captions, camera moves and speech alignment alike, and the frame callback's own timestamp is ignored deliberately: on a device where frames arrive late, timing still comes from the clock rather than from how often the browser drew, so captions and speech stay aligned.
 
-- prefers-reduced-motion disables camera cuts, orbit animation, and any fast zoom.
+- prefers-reduced-motion disables camera cuts, orbit animation, and any fast zoom. In P3 no camera primitive carries a duration, so a framing change is already instantaneous and there is no camera motion for the media query to disable; the reduced-motion camera obligation lands with P4's duration-bearing camera primitives, and T37 owns CSS-level motion in the DOM layer (`P3-camera-transition`).
 
 - Live regions announce teacher speech and system state without flooding.
 
