@@ -19,17 +19,14 @@ import { createWorldStore } from './world-store.js';
 // T33: the proof that the rendered camera pose is a function of
 // `WorldState.camera.framing` through the per-frame path `scene.tsx` uses —
 // `store.getSnapshot()` inside `useFrame` — and that nothing on that path
-// interpolates, eases or transitions. The binding already existed; this file is
-// the regression net, not an implementation.
-//
-// The fixture is cross-package data (T16). It is loaded, never re-invented: the
-// cue ids and word timings below are the reference sheet's own.
+// interpolates, eases or transitions. The binding already existed; this is the
+// regression net, not an implementation. The T16 fixture is loaded, never
+// re-invented: the cue ids and instants below are the reference sheet's own.
 
 const PLAYER_DIR = join(process.cwd(), 'src/features/player');
-// cwd is apps/web under `pnpm --filter @sce/web test` and `pnpm test`. The path
-// is joined rather than built with `new URL(…, import.meta.url)` because Vite
-// rewrites that literal into a dev-server URL, which node's readFileSync refuses
-// as "not a file scheme". The JSON is read as bytes, as the pipeline will.
+// cwd is apps/web under `pnpm --filter @sce/web test` and `pnpm test`. Joined,
+// not `new URL(…, import.meta.url)`: Vite rewrites that literal into a
+// dev-server URL, and readFileSync refuses any scheme but file.
 const CUE_SHEET_PATH = join(
   process.cwd(),
   '..',
@@ -56,15 +53,7 @@ function referenceTimeline() {
       `resolve refused the reference cue sheet: ${JSON.stringify(resolution.problems)}`,
     );
   }
-  return { cueSheet, timeline: resolution.timeline };
-}
-
-// No camera executor reads the graph; the player still requires one, and adding
-// @sce/scene to apps/web would change the lockfile. Anchors are names only.
-function referenceGraph() {
-  return {
-    anchors: new Map(referenceSceneSpec.anchors.map((name) => [name, { name }])),
-  };
+  return resolution.timeline;
 }
 
 describe('the rendered camera pose follows world.camera.framing (the binding, not the map)', () => {
@@ -86,10 +75,7 @@ describe('the rendered camera pose follows world.camera.framing (the binding, no
       expect(snapshot.camera.framing, `store lost framing ${framing}`).toBe(framing);
       const pose = cameraPose(snapshot.camera.framing);
       expect(pose, `framing ${framing} produced no pose`).toBe(CAMERA_POSES[framing]);
-      if (pose === null) {
-        throw new Error(`framing ${framing} produced no pose`);
-      }
-      signatures.add(signatureOf(pose));
+      if (pose !== null) signatures.add(signatureOf(pose));
     }
 
     // Five different worlds must yield five different poses. A binding that
@@ -101,17 +87,17 @@ describe('the rendered camera pose follows world.camera.framing (the binding, no
 describe('the framing at three named instants of the T16 reference cue sheet', () => {
   it('is null before the first camera cue, wideSideProfile after c-lock-off-open and closeUpFace after c-cut-july', () => {
     // The worlds come from the real player over the real fixture; the store is
-    // fed one advance at a time, as use-player's frame does.
-    const { cueSheet, timeline } = referenceTimeline();
-    expect(cueSheet.cues.map((cue) => cue.id)).toEqual(
-      expect.arrayContaining(['c-lock-off-open', 'c-cut-july']),
-    );
+    // fed one advance at a time, as use-player's frame does. No camera executor
+    // reads the graph, and adding @sce/scene to apps/web would change the
+    // lockfile, so the anchors are names only.
+    const timeline = referenceTimeline();
+    const graph = { anchors: new Map(referenceSceneSpec.anchors.map((name) => [name, { name }])) };
 
     const clock = new ManualClock();
     const player = createPlayer({
       timeline,
       clock,
-      graph: referenceGraph(),
+      graph,
       initialWorld: createInitialWorld(referenceSceneSpec),
     });
     const store = createWorldStore(createInitialWorld(referenceSceneSpec));
@@ -179,6 +165,20 @@ describe('the camera path holds no interpolation, easing or transition state', (
       // Non-vacuity: the scan must look at a file that drives the camera, so an
       // empty file or a renamed helper cannot pass by having nothing to find.
       expect(source, `${file} no longer reads cameraPose`).toContain('cameraPose');
+
+      // Why this pin exists: the five-framing and three-instant tests prove the
+      // pose *follows* the framing value; this pins *where the value comes from*
+      // — the frame loop poses from the world it read out of the store snapshot,
+      // so a camera fed from a prop or a constant fails here even while a unit
+      // test of the map alone would stay green.
+      if (file === 'scene.tsx') {
+        expect(source, 'scene.tsx no longer poses from the world snapshot').toContain(
+          'cameraPose(world.camera.framing)',
+        );
+        expect(source, 'scene.tsx no longer reads the store snapshot').toContain(
+          'store.getSnapshot()',
+        );
+      }
 
       const lowered = source.toLowerCase();
       for (const token of BANNED_CAMERA_TOKENS) {
