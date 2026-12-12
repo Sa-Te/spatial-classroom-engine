@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '@sce/timeline';
 import type { Vec3M } from './anchors.js';
-import { teacherAimProps } from './teacher.js';
+import { headRotationRad, selectedHandPositionM, teacherAimProps } from './teacher.js';
 import { createWorldStore } from './world-store.js';
 
 // Props, not pixels: no Three.js render in jsdom and no WebGL mock. The aim the
@@ -92,6 +92,39 @@ describe('teacherAimProps', () => {
   });
 });
 
+describe('headRotationRad', () => {
+  it('applies yaw about +Y with ADR 0007s opposite sign, before pitch', () => {
+    // Yaw +90deg means the target lies toward +X. A positive rotation about +Y
+    // turns -Z toward -X, so the rig needs -90deg about Y, and 'YXZ' turns yaw
+    // first. The positive yaw with the default 'XYZ' order is the T32B defect.
+    expect(headRotationRad({ yawDeg: 90, pitchDeg: 30 })).toEqual([
+      30 * (Math.PI / 180),
+      -(90 * (Math.PI / 180)),
+      0,
+      'YXZ',
+    ]);
+  });
+
+  it('leaves a head with no gaze at identity in the same order, inventing no pose', () => {
+    expect(headRotationRad(null)).toEqual([0, 0, 0, 'YXZ']);
+  });
+});
+
+describe('selectedHandPositionM', () => {
+  const LEFT_M: Vec3M = [-2, 1.25, 0.5];
+  const RIGHT_M: Vec3M = [2, 1.25, -0.1];
+
+  it('takes the left anchor when the world names the left hand', () => {
+    expect(selectedHandPositionM('left', LEFT_M, RIGHT_M)).toEqual(LEFT_M);
+  });
+
+  it('defaults a null hand and an explicit right hand to the right anchor', () => {
+    // A null hand is "no arm selected", never the left one: the default is right.
+    expect(selectedHandPositionM(null, LEFT_M, RIGHT_M)).toEqual(RIGHT_M);
+    expect(selectedHandPositionM('right', LEFT_M, RIGHT_M)).toEqual(RIGHT_M);
+  });
+});
+
 describe('teacher.tsx source boundaries', () => {
   it('carries no Three.js import in the pure aim module', () => {
     expect(sourceOf('aim.ts')).not.toMatch(/from ['"]three/);
@@ -111,6 +144,17 @@ describe('teacher.tsx source boundaries', () => {
 
   it('is mounted by the reference scene', () => {
     expect(sourceOf('scene.tsx')).toContain('<Teacher');
+  });
+
+  it('places the rig from the anchor positions the scene passes, never from the origin', () => {
+    const scene = sourceOf('scene.tsx');
+    expect(scene).toContain("headPositionM={ANCHOR_POSITIONS_M['teacher.eyes']}");
+    expect(scene).toContain("leftHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.left']}");
+    expect(scene).toContain("rightHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.right']}");
+
+    const teacher = sourceOf('teacher.tsx');
+    expect(teacher).toContain('position={[headPositionM[0], headPositionM[1], headPositionM[2]]}');
+    expect(teacher).toContain('selectedHandPositionM(');
   });
 
   it.each(['aim.ts', 'teacher.tsx'])(

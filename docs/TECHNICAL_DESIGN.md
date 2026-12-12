@@ -730,7 +730,14 @@ type AimResult =
 - `teacher.tsx` applies the result and nothing else: `teacherAimProps` is the plain
   props the component tree receives, and `useFrame` writes the head rotation from
   degrees→radians and one arm `lookAt` into refs, with no React state. It resolves
-  no anchor and computes no geometry; a refusal leaves both nodes neutral.
+  no anchor and computes no geometry; a refusal leaves both nodes neutral. The
+  scene passes the rig positions it owns — `headPositionM` from `teacher.eyes` and
+  both hand anchors — so the head group is placed there and the hand node at the
+  anchor `WorldState.teacher.hand` selects (right when `null`); a node left at the
+  origin would aim from a point that is not on the rig. The head Euler is order
+  `'YXZ'` with a negated yaw, because `atan2(dx, -dz)` is positive toward +X while
+  a positive rotation about +Y turns -Z toward -X (ADR 0007): yaw before pitch,
+  opposite sign, or the head turns away from its target.
 
 ### 11.1  Deixis mechanics
 

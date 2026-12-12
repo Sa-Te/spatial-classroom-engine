@@ -81,7 +81,12 @@ function SceneContents({
       {description.surfaces.map((surface) => (
         <Surface key={surface.anchor} surface={surface} />
       ))}
-      <Teacher store={store} />
+      <Teacher
+        store={store}
+        headPositionM={ANCHOR_POSITIONS_M['teacher.eyes']}
+        leftHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.left']}
+        rightHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.right']}
+      />
       <directionalLight
         ref={lightRef}
         intensity={description.light.intensity}
