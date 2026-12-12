@@ -699,6 +699,39 @@ write the light and the camera directly — refs only, no React state, so the fi
 light cue needs no remount (§5.1). The `sun` anchor stays the addressable
 placeholder node; the light's own position is the derived one.
 
+**Teacher aim (T32B).** `aim.ts` turns `WorldState.teacher` into plain data with no
+Three.js type in its signature:
+
+```ts
+type AimResult =
+  | {
+      ok: true;
+      aim: {
+        head: { yawDeg: number; pitchDeg: number } | null;
+        arm: { direction: { x: number; y: number; z: number } } | null;
+      };
+    }
+  | { ok: false; code: 'ANCHOR_NOT_FOUND' | 'ZERO_LENGTH_AIM'; anchor: string };
+```
+
+- `lookTarget: null` yields `head: null` and `pointTarget: null` yields `arm: null`.
+  Each is asserted separately and neither is inferred from the other: a world that
+  has not aimed must not render as though it had (`P3-aim-null`, the same rule as
+  `sunLight(null)`).
+- Head geometry is `teacher.eyes` → look target: yaw `atan2(dx, -dz)`, pitch
+  `atan2(dy, sqrt(dx² + dz²))`, both converted to degrees (ADR 0007). Arm geometry
+  is the selected hand anchor (`teacher.hand.left`/`.right` per
+  `WorldState.teacher.hand`, default right) → point target, normalised to a unit
+  direction.
+- An anchor absent from the passed map is `ANCHOR_NOT_FOUND` carrying the name; a
+  coincident eye/target or hand/target pair is `ZERO_LENGTH_AIM`. A refusal carries
+  no `aim`/`head`/`arm` payload and never a zero vector (`P3-aim-missing-anchor`,
+  GOTCHAS §5.4 applied to the teacher).
+- `teacher.tsx` applies the result and nothing else: `teacherAimProps` is the plain
+  props the component tree receives, and `useFrame` writes the head rotation from
+  degrees→radians and one arm `lookAt` into refs, with no React state. It resolves
+  no anchor and computes no geometry; a refusal leaves both nodes neutral.
+
 ### 11.1  Deixis mechanics
 
 - lookAt solves a look-at constraint on the head/spine chain.
