@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, awaiting first task)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T39 complete; T40 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T39 is the first P4 task and is not started.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T39 is complete and merged; T40 is next and is not started.**
 
 ## In flight
 
@@ -14,22 +14,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-### T39 — Persona, age-gate and consent contracts, and the P4 contract ADR
-
-- **Status:** ready
-- **Files:** `packages/contracts/src/teacher.ts` (new), `packages/contracts/src/consent.ts` (new), `packages/contracts/src/teacher.test.ts` (new), `packages/contracts/src/consent.test.ts` (new), `packages/contracts/src/index.ts`, `docs/adr/0019-p4-contract-set.md` (new; highest existing ADR is 0018, verified with `ls docs/adr`), `docs/TECHNICAL_DESIGN.md` §7 and §13, `docs/TASKS.md` (architect only; coder stages unchanged). No other file.
-- **Contract:** P4 frozen decisions `P4-contracts`, `P4-dod-5`, `P4-teacher-id`, `P4-personas` (docs/ROADMAP.md P4 "Frozen decisions (human, 2026-12-16)"). §13's `teachers` row names `display_name`, `archetype`, `voice_id`, `register_by_age`, `style`, `avatar_ref`; §7 holds `AudienceProfile` with closed `ageBand: "16+"`. No existing P1/P2/P3 shape changes.
-- **Done when:**
-  - `TeacherViewSchema` is strict: `id`, `displayName`, `archetype`, `voiceId`, `registerByAge` keyed by the closed `"16+"` band, `style`, `avatarRef`. It rejects an unknown key and a missing field, and `registerByAge` rejects a key outside the closed band.
-  - `AgeGateAcceptanceSchema` accepts exactly `{ ageGateAccepted: true }` and rejects `false`, `"true"` as a string, and a missing key. The literal matters: the gate must not be satisfiable by a truthy value.
-  - `ConsentViewSchema` is strict: `subjectId` uuid, `purpose` `'age_gate'`, `version` `'1'`, `grantedAt` ISO.
-  - `index.ts` re-exports all three, and nothing existing changes shape.
-  - The ADR records the P4 contract set decision-level: what each of the eight schemas is for (`TeacherView`, `AgeGateAcceptance`, `ConsentView`, `TutorQuestion`, `TutorAnswer`, `NoteArtifact`, `ModerationSignal`, `ModerationDecision`), which are strict, that the age gate is attestation not verification, and that the moderation decision has no remove action. Anything the sources do not support goes in an explicit Open questions section rather than invented rationale.
-  - §7 records the `TeacherView` fields and the closed register band; §13 records that `teachers` is a seeded reference table read by `GET /teachers`.
-- **Out of scope:** `TutorQuestion`/`TutorAnswer`/`NoteArtifact`/`ModerationSignal`/`ModerationDecision` schemas (T40/T41), any migration (T42), personas seed/route (T44), age-gate route enforcement (T45), any new dependency or lockfile change, any P1/P2/P3 shape change.
-- **Proving command:** `pnpm --filter @sce/contracts exec vitest run src/teacher.test.ts src/consent.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** api-and-interface-design, then documentation-and-adrs for the ADR, then test-driven-development.
-- **Estimated:** about 90 non-test changed lines plus tests. If the extraction puts it over 200, stop and report.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -362,3 +347,11 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
   - Evidence: local `pnpm --filter @sce/web exec playwright test --update-snapshots` captured the goldens, a subsequent clean run passed 4/4; state assertions `atMs` 1000/4600 and framings `wideSideProfile`/`closeUpFace` (differing, matching T33); `cmp -l ... | wc -l` = 23,598 differing bytes between the two goldens; WebGL helper fails with `WEBGL_UNAVAILABLE: <reason>`; drift output `[T38B] worstCaseDriftMs 2.400000000372529 cues 12` locally and `8.80000000000291` in CI; every cue satisfies `driftMs === appliedAtMs - intendedMs` and non-negative. GitHub branch protection required checks currently `["check","test","build"]`: **`e2e` is visible evidence, not a required check until the human adds it in GitHub settings (`P3-e2e-dep`)**. The two goldens still need the human's one-time visual sign-off (`P3-visual-proof`).
   - Deviations: `apps/web/package.json`'s `test` script gained `--exclude 'e2e/**'` because Vitest's default include loaded the Playwright spec outside its runner; `@playwright/test` adds Next's optional peer to the lockfile snapshot; the e2e job is not a required check per `P3-e2e-dep`; no `apps/web/src`, packages, scene or contracts change; no renderer-free drift measurement was needed because the 3D page measured well below 50 ms; the goldens are for human visual sign-off, not agent certification. TASKS docs delta also records T38A's merge SHA `b5a20a3` in its Done entry.
   - Merge SHA: `aac8651` (PR #89), CI green on the merge commit.
+
+### P4 — tutor, notes, audience, moderation, and the 16+ gate (in progress)
+
+- T39 — Persona, age-gate and consent contracts, and the P4 contract ADR — `feat(contracts): add persona, age-gate and consent contracts with the P4 contract ADR` (branch `feat/p4-t39-contracts-persona`, `5f35f02`; merge `02448d5`). Proving command: `pnpm --filter @sce/contracts exec vitest run src/teacher.test.ts src/consent.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder, the architect, the standalone reviewer and the judge** — 19/19 new contract tests (teacher 7, consent 12), contracts package 152/152, `pnpm typecheck` all workspaces and `pnpm format:check` green; CI `check`/`test`/`build`/`e2e` green on `5f35f02` (run `49747252303`) and on the merge commit `02448d5` (run `49747812219`). **Reviewer: PASS** — standalone `opencode run --agent reviewer` executed the proving command (19/19, typecheck, format) and `pnpm --filter @sce/contracts test` (152/152); three non-blocking notes: §22 ADR index stops at 0014 (pre-existing debt, 0015/0016/0018 also absent; not a T39 regression), `REGISTER_AGE_BAND` is an extra public export beyond the three schemas, and the two test files duplicate `issuePaths`/`unrecognizedKeys`. **Judge: PASS on all eight questions** — every schema is strict at outer and nested levels; `AgeGateAcceptanceSchema` is `z.literal(true)` and cannot be satisfied by a truthy value (`false`, `"true"`, `1`, missing and extra keys all rejected); `registerByAge` rejects bands outside the closed `"16+"` set and missing `"16+"`; ADR 0019 (verified free after 0018) is decision-level, covers all eight P4-contracts schemas, records strictness/attestation/no-remove, and puts unsupported rationale in its `## Open questions`; no P1/P2/P3 shape changed; no tutor/note/moderation schema, migration, seed or route appeared early; §7/§13 additions correct and no other TD section changed; no dependency or lockfile change. Judge did not separately run `format:check` (reviewer and CI did).
+  - What shipped: `packages/contracts/src/teacher.ts` (strict `TeacherViewSchema` with `id`, `displayName`, `archetype`, `voiceId`, `registerByAge` keyed by closed `"16+"`, `style`, `avatarRef`; `REGISTER_AGE_BAND`), `consent.ts` (strict `AgeGateAcceptanceSchema` = `{ ageGateAccepted: z.literal(true) }`; strict `ConsentViewSchema` = uuid `subjectId`, `purpose 'age_gate'`, `version '1'`, ISO `grantedAt`), `index.ts` additive exports, tests (teacher 7, consent 12), `docs/adr/0019-p4-contract-set.md` (Context/Options/Decision table for all eight schemas/Consequences/Open questions/Revisit; states T39 ships three, T40/T41 add five), §7 persona-contract paragraph and §13 persona-and-consent-tables paragraph (teachers seeded reference table read by `GET /teachers`, created T42, seeded T44, gate enforced T45).
+  - Evidence: red at assertion level against `z.any()` stubs (16 failed/3 passed of 19: unknown outer key, missing required fields, age gate `false`/`"true"`/`1`/missing/extra, consent uuid/purpose/version/ISO/unknown, `registerByAge` outside band/missing/extra); an intermediate path mismatch was corrected (`registerByAge.16+`); green 19/19. `git diff --stat main -- pnpm-lock.yaml package.json apps/web/package.json` empty; existing contract schemas/fixtures unchanged; only the five contract files plus ADR, §7/§13 and TASKS differ. graphify rebuilt at 2418 nodes, 4262 edges, 135 communities, with `TeacherViewSchema`, `AgeGateAcceptanceSchema`, `ConsentViewSchema` indexed.
+  - Deviations: `REGISTER_AGE_BAND` was exported beyond the three named schemas (reviewer/judge non-blocking note); `docs/TECHNICAL_DESIGN.md` §22 ADR index was not updated because T39 was scoped to §7/§13 only, and the index is pre-existing stale (stops at 0014; 0015/0016/0018 absent) — owed a catch-up pass, not a T39 defect; duplicated test helpers noted for a third schema test. No existing shape, dependency or lockfile changed.
+  - Merge SHA: `02448d5` (PR #93), CI green on the merge commit.
