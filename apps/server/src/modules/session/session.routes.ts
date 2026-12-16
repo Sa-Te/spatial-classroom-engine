@@ -4,8 +4,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AudienceProfileSchema } from '@sce/contracts';
 
 import * as schema from '../../db/schema.js';
-import { createSession, getSession, type CreateSessionInput } from './session.js';
+import {
+  createSession,
+  DEFAULT_TEACHER_ID,
+  getSession,
+  teacherExists,
+  type CreateSessionInput,
+} from './session.js';
 
+const AGE_GATE_REQUIRED = 'AGE_GATE_REQUIRED';
 const VALIDATION_FAILED = 'VALIDATION_FAILED';
 const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 
@@ -17,8 +24,15 @@ const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ErrorStatus = 400 | 404;
+type ErrorCode = 'AGE_GATE_REQUIRED' | 'VALIDATION_FAILED';
 
-type ParsedBody = { ok: true; input: CreateSessionInput } | { ok: false; message: string };
+type ParsedBody =
+  { ok: true; input: CreateSessionInput } | { ok: false; code: ErrorCode; message: string };
+
+export interface SessionRouteDeps {
+  /** Injected clock, so a test pins the consent's `granted_at`. */
+  readonly now?: () => Date;
+}
 
 /**
  * `@sce/server` has no zod dependency and T20 may not touch the lockfile, so the
@@ -29,14 +43,28 @@ type ParsedBody = { ok: true; input: CreateSessionInput } | { ok: false; message
 export function registerSessionRoutes(
   app: FastifyInstance,
   db: NodePgDatabase<typeof schema>,
+  deps: SessionRouteDeps = {},
 ): void {
   app.post('/api/v1/sessions', async (request, reply) => {
     const parsed = parseCreateBody(request.body);
     if (!parsed.ok) {
-      return fail(request, reply, 400, VALIDATION_FAILED, parsed.message);
+      return fail(request, reply, 400, parsed.code, parsed.message);
     }
 
-    return reply.code(201).send(await createSession(db, parsed.input));
+    // Validate the persona against the seeded table before any write so an
+    // unknown id is a typed 400 with zero rows, not a foreign-key 500.
+    const teacherId = parsed.input.teacherId ?? DEFAULT_TEACHER_ID;
+    if (!(await teacherExists(db, teacherId))) {
+      return fail(
+        request,
+        reply,
+        400,
+        VALIDATION_FAILED,
+        `\`teacherId\` must name a known teacher; no teacher has the id \`${teacherId}\`.`,
+      );
+    }
+
+    return reply.code(201).send(await createSession(db, { ...parsed.input, teacherId }, deps));
   });
 
   app.get('/api/v1/sessions/:id', async (request, reply) => {
@@ -83,31 +111,58 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseCreateBody(body: unknown): ParsedBody {
-  if (!isRecord(body)) {
-    return { ok: false, message: 'The body must be a JSON object with `topic` and `audience`.' };
+  // P4-gate-order: the literal `true` attestation is checked before any shape,
+  // topic, audience or teacherId validation, and a non-object fails here too.
+  if (!isRecord(body) || body['ageGateAccepted'] !== true) {
+    return {
+      ok: false,
+      code: AGE_GATE_REQUIRED,
+      message:
+        'This service is for learners aged 16 and over; send `ageGateAccepted: true` to confirm.',
+    };
   }
 
-  const unknownFields = Object.keys(body).filter((key) => key !== 'topic' && key !== 'audience');
+  const allowedFields = ['topic', 'audience', 'ageGateAccepted', 'teacherId'];
+  const unknownFields = Object.keys(body).filter((key) => !allowedFields.includes(key));
   if (unknownFields.length > 0) {
     return {
       ok: false,
-      message: `Unknown field(s) ${unknownFields.join(', ')}; only \`topic\` and \`audience\` are accepted.`,
+      code: VALIDATION_FAILED,
+      message: `Unknown field(s) ${unknownFields.join(', ')}; only \`topic\`, \`audience\`, \`ageGateAccepted\` and \`teacherId\` are accepted.`,
     };
   }
 
   const { topic, audience } = body;
   if (typeof topic !== 'string' || topic.length === 0) {
-    return { ok: false, message: '`topic` must be a non-empty string.' };
+    return { ok: false, code: VALIDATION_FAILED, message: '`topic` must be a non-empty string.' };
   }
 
   const parsedAudience = AudienceProfileSchema.safeParse(audience);
   if (!parsedAudience.success) {
     const [issue] = parsedAudience.error.issues;
     const where = issue === undefined ? '' : ` at \`audience.${issue.path.map(String).join('.')}\``;
-    return { ok: false, message: `\`audience\` is not a valid audience profile${where}.` };
+    return {
+      ok: false,
+      code: VALIDATION_FAILED,
+      message: `\`audience\` is not a valid audience profile${where}.`,
+    };
   }
 
-  return { ok: true, input: { topic, audience: parsedAudience.data } };
+  const teacherId = body['teacherId'];
+  if (teacherId !== undefined && (typeof teacherId !== 'string' || teacherId.length === 0)) {
+    return {
+      ok: false,
+      code: VALIDATION_FAILED,
+      message: '`teacherId` must be a non-empty string.',
+    };
+  }
+
+  const input: CreateSessionInput = {
+    topic,
+    audience: parsedAudience.data,
+    ...(teacherId === undefined ? {} : { teacherId }),
+  };
+  return { ok: true, input };
 }
 
 function parseSessionId(params: unknown): string | undefined {

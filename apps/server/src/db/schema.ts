@@ -20,6 +20,20 @@ export const appMeta = pgTable('app_meta', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Declared before `sessions` because `sessions.teacher_id` references `teachers.id`.
+// Logical id such as `teacher.maya`, not a uuid; personas are named reference
+// rows (P4-personas). Created by migration 0005, seeded by T44's 0006.
+export const teachers = pgTable('teachers', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  archetype: text('archetype').notNull(),
+  voiceId: text('voice_id').notNull(),
+  registerByAge: jsonb('register_by_age').notNull(),
+  style: text('style').notNull(),
+  avatarRef: text('avatar_ref').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const sessions = pgTable('sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
   audienceProfile: jsonb('audience_profile').notNull(),
@@ -30,6 +44,11 @@ export const sessions = pgTable('sessions', {
   // Written by P2 and read by nothing yet: the retention window is OPEN-5, P6's
   // decision. The column exists now so deleting an expired session needs no migration.
   expiresAt: timestamp('expires_at', { withTimezone: true }),
+  // Chosen persona (P4-teacher-id): migration 0007 adds the additive default.
+  teacherId: text('teacher_id')
+    .notNull()
+    .default('teacher.maya')
+    .references(() => teachers.id),
 });
 
 export const topics = pgTable('topics', {
@@ -154,22 +173,10 @@ export const buildEvents = pgTable(
   ],
 );
 
-// The five P4 tables (migration 0005, docs/TECHNICAL_DESIGN.md §13, P4-tables).
-// Every foreign key and check carries an explicit name so a failure in a test or
-// a log names the rule that fired. All foreign keys cascade from their parent.
-
-export const teachers = pgTable('teachers', {
-  // Logical id such as `teacher.maya`, not a uuid; personas are named reference
-  // rows (P4-personas). Seeding belongs to T44; T42 only creates the table.
-  id: text('id').primaryKey(),
-  displayName: text('display_name').notNull(),
-  archetype: text('archetype').notNull(),
-  voiceId: text('voice_id').notNull(),
-  registerByAge: jsonb('register_by_age').notNull(),
-  style: text('style').notNull(),
-  avatarRef: text('avatar_ref').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+// The remaining P4 tables (migration 0005, docs/TECHNICAL_DESIGN.md §13,
+// P4-tables); `teachers` is above because `sessions` references it. Every
+// foreign key and check carries an explicit name so a failure in a test or a
+// log names the rule that fired. All foreign keys cascade from their parent.
 
 export const notes = pgTable(
   'notes',

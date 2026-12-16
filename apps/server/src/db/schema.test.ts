@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -788,5 +789,66 @@ describe('P4 schema (migration 0005)', () => {
       'resume_at_ms',
       'session_id',
     ]);
+  });
+});
+
+describe('sessions.teacher_id (migration 0007)', () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it('defaults teacher_id to teacher.maya and references teachers(id)', async () => {
+    const { db, pool } = await prepareTestDatabase();
+
+    // SESSION_VALUES deliberately omits teacherId: the database default fills it.
+    const session = required(
+      await db.insert(schema.sessions).values(SESSION_VALUES).returning(),
+      'sessions',
+    );
+    const [row] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, session.id));
+    expect(row?.teacherId).toBe('teacher.maya');
+
+    const { rows } = await pool.query<{ conname: string; definition: string }>(
+      `select c.conname, pg_get_constraintdef(c.oid) as definition
+         from pg_constraint c
+         join pg_class t on t.oid = c.conrelid
+         join pg_namespace n on n.oid = t.relnamespace
+        where n.nspname = 'public'
+          and t.relname = 'sessions'
+          and c.contype = 'f'
+        order by c.conname`,
+    );
+    expect(rows).toEqual([
+      {
+        conname: 'sessions_teacher_id_teachers_id_fk',
+        definition: 'FOREIGN KEY (teacher_id) REFERENCES teachers(id)',
+      },
+    ]);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.sessions).values({
+          ...SESSION_VALUES,
+          teacherId: 'teacher.unknown',
+        }),
+      { code: '23503', constraint: 'sessions_teacher_id_teachers_id_fk' },
+    );
+  });
+
+  it('applies migrations 0000 through 0007 from scratch with the journal in public', async () => {
+    const { pool } = await prepareTestDatabase();
+
+    const journal = JSON.parse(
+      readFileSync(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+    ) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((entry) => entry.tag);
+    expect(tags).toHaveLength(8);
+    expect(tags[0]).toMatch(/^0000_/);
+    expect(tags[7]).toMatch(/^0007_/);
+
+    const { rows } = await pool.query<{ count: number }>(
+      'select count(*)::int as count from public.__drizzle_migrations',
+    );
+    expect(rows[0]?.count).toBe(tags.length);
   });
 });

@@ -1,0 +1,2 @@
+ALTER TABLE "sessions" ADD COLUMN "teacher_id" text DEFAULT 'teacher.maya' NOT NULL;--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_teacher_id_teachers_id_fk" FOREIGN KEY ("teacher_id") REFERENCES "public"."teachers"("id") ON DELETE no action ON UPDATE no action;

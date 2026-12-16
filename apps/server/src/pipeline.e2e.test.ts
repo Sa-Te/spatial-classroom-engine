@@ -255,7 +255,7 @@ async function postSession(baseUrl: string): Promise<string> {
   const response = await fetch(`${baseUrl}/api/v1/sessions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ topic: TOPIC, audience: AUDIENCE }),
+    body: JSON.stringify({ topic: TOPIC, audience: AUDIENCE, ageGateAccepted: true }),
   });
   expect(response.status).toBe(201);
   const session = SessionViewSchema.parse(await response.json());
