@@ -13,7 +13,7 @@ const initialWorld: WorldState = {
   camera: { framing: null, targetAnchor: null },
   teacher: { lookTarget: null, pointTarget: null, hand: null },
   scene: { params: { axisTiltDeg: 23.4, orbitSpeed: 0.5 } },
-  light: { sunElevationDeg: null },
+  light: { sunElevationDeg: null, shadowLengthM: null },
   learner: { grab: null, silenceUntilMs: 0 },
 };
 

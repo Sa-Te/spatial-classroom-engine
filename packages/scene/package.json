@@ -11,6 +11,10 @@
     "./validate": {
       "types": "./dist/validate.d.ts",
       "default": "./dist/validate.js"
+    },
+    "./physics": {
+      "types": "./dist/physics.d.ts",
+      "default": "./dist/physics.js"
     }
   },
   "scripts": {

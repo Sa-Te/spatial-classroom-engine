@@ -15,7 +15,10 @@ export const sceneSetParam: Executor = (entry, world, ctx) => {
   return {
     ...world,
     atMs: ctx.nowMs,
-    scene: { params: { ...world.scene.params, [entry.params.parameter]: entry.params.value } },
+    scene: {
+      ...world.scene,
+      params: { ...world.scene.params, [entry.params.parameter]: entry.params.value },
+    },
   };
 };
 
@@ -37,6 +40,6 @@ export const sceneAnimateParam: Executor = (entry, world, ctx) => {
   return {
     ...world,
     atMs: ctx.nowMs,
-    scene: { params: { ...world.scene.params, [parameter]: value } },
+    scene: { ...world.scene, params: { ...world.scene.params, [parameter]: value } },
   };
 };

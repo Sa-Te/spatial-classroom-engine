@@ -37,7 +37,7 @@ export {
 } from './result.js';
 export { entriesDueAt } from './select.js';
 export { sortTimeline, type Timeline, type TimelineEntry } from './timeline.js';
-export { createInitialWorld, type WorldState } from './world.js';
+export { applyManipulable, createInitialWorld, type WorldState } from './world.js';
 export {
   executorFor,
   type Executor,

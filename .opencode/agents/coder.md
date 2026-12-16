@@ -1,7 +1,7 @@
 ---
 description: Implements exactly one task, writes real tests, runs verification, returns a summary
 mode: subagent
-model: openrouter/deepseek/deepseek-v4.1-flash-1017
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
 steps: 40
 color: "#9ece6a"
 request:

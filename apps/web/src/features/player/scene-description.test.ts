@@ -25,7 +25,7 @@ function worldOf(sunElevationDeg: number | null, framing: CameraFraming | null):
     camera: { framing, targetAnchor: null },
     teacher: { lookTarget: null, pointTarget: null, hand: null },
     scene: { params: { axisTiltDeg: 23.4 } },
-    light: { sunElevationDeg },
+    light: { sunElevationDeg, shadowLengthM: null },
     learner: { grab: null, silenceUntilMs: 0 },
   };
 }

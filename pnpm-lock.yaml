@@ -330,10 +330,10 @@ importers:
       '@sce/contracts':
         specifier: workspace:*
         version: link:../contracts
-    devDependencies:
       '@sce/scene':
         specifier: workspace:*
         version: link:../scene
+    devDependencies:
       '@types/node':
         specifier: ^20.19.43
         version: 20.19.43
