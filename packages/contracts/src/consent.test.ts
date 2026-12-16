@@ -1,5 +1,5 @@
-import type { ZodType } from 'zod';
 import { describe, expect, it } from 'vitest';
+import { issuePaths, unrecognizedKeys } from '../test-helpers.js';
 import { AgeGateAcceptanceSchema, ConsentViewSchema } from './consent.js';
 
 const consentViewExample = {
@@ -8,20 +8,6 @@ const consentViewExample = {
   version: '1',
   grantedAt: '2026-12-16T10:00:00.000Z',
 };
-
-function issuePaths(schema: ZodType, payload: unknown): string[] {
-  const result = schema.safeParse(payload);
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
-}
-
-function unrecognizedKeys(schema: ZodType, payload: unknown): string[] {
-  const result = schema.safeParse(payload);
-  return result.success
-    ? []
-    : result.error.issues.flatMap((issue) =>
-        issue.code === 'unrecognized_keys' ? issue.keys : [],
-      );
-}
 
 describe('AgeGateAcceptanceSchema', () => {
   it('accepts exactly the explicit literal true and nothing else', () => {

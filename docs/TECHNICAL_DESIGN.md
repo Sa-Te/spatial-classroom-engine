@@ -272,6 +272,8 @@ An empty-refs claim cannot reach a scene brief, and the proof is structural rath
 
 **The persona contract (T39, [ADR 0019](adr/0019-p4-contract-set.md)).** `TeacherViewSchema` in `packages/contracts/src/teacher.ts` is the view of a `teachers` row: `id`, `displayName`, `archetype`, `voiceId`, `registerByAge` keyed by the closed `"16+"` band, `style`, `avatarRef`; it is strict at both levels, so an unknown key or a band outside `"16+"` fails parse. It is the persona contract, distinct from `AudienceProfile`: a teacher is who the lesson is performed by, the audience is who it is performed for. `voiceId` is a logical label in P4 (`P4-personas`); `registerByAge` carries only the single band §7's `AudienceProfile.ageBand` declares.
 
+**The tutor and note contracts (T40, [ADR 0019](adr/0019-p4-contract-set.md)).** `TutorQuestionSchema` in `packages/contracts/src/tutor.ts` is a learner question at a lesson offset: `TutorQuestion { text non-empty string, atMs integer >= 0 }`. `TutorAnswerSchema` is a grounded answer: `TutorAnswer { id uuid, answer non-empty string, groundedClaimIds non-empty array of non-empty strings, resume { atMs integer >= 0 } }`, where `id` is the `tutor_answers` row uuid (T42), never a lesson id. Both are strict at every level. The resume bound `[0, lessonDurationMs]` is NOT a schema check — a schema cannot know a lesson's duration — and is a runtime check owned by T46/T47 against `timeline.durationMs`. `NoteArtifactSchema` in `packages/contracts/src/note.ts` is the stored `notes.payload`: `schemaVersion` literal 1, `lessonId` uuid, `lessonVersion` integer >= 1, `evidencePacketId` uuid, `generatedAt` ISO datetime, `title` non-empty, `topic` non-empty (adopted as a non-empty string by instruction, not §6's `TopicRef`), `sections` (array min 1, each `{ heading non-empty, claimIds non-empty }`), `claims` (array min 1, each `{ claimId non-empty, text non-empty }`) and `sources` (array min 1, reusing `SourceSchema` from `evidence.ts`). It is strict at every object level and carries NO rendered Markdown or prose field the renderer trusts: the Markdown is T48's derived output in its own `notes.rendered_markdown` column, and `rendered_format` stays the format identifier. Claim ids reuse `Claim['id']` from `evidence.ts` with non-empty enforced at these boundaries, because `evidence.ts` exports no runtime claim-id schema.
+
 ### 7.1  Course splitting
 
 When scope exceeds one lesson, the planner emits a CoursePlan with named lessons and per-lesson coverage. The learner accepts the arc, picks one lesson, or starts from the beginning. Follow-up lessons inherit the same evidence packet unless explicitly re-researched.
@@ -793,7 +795,7 @@ The full model is below. P2 creates eight of these tables — sessions, topics, 
 | scenes | per-scene records | id, lesson_id, index, idea, cue_sheet jsonb (null until directing), scene_spec jsonb, schema_version |
 | utterances | narration + timings | id, scene_id, text, voice_id, utterance_key, start_ms, duration_ms, word_timings jsonb |
 | build_events | in-order build progress, replayable | id, session_id, seq, state, payload jsonb, created_at |
-| notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, created_at |
+| notes | end artefacts | id, lesson_id, payload jsonb, rendered_format, rendered_markdown, created_at |
 | teachers | persona configs | id, display_name, archetype, voice_id, register_by_age jsonb, style, avatar_ref |
 | venues | environments | id, asset_ref, lighting_rig jsonb, anchors jsonb |
 | moderation_events | incidents | id, session_id, level, signal, action, reversible, created_at |
@@ -826,6 +828,8 @@ A failed build keeps `status = 'building'` and `ready_at = null`: `ready_at` is 
 **What T26A writes.** `recordCost(db, entry)` in `apps/server/src/modules/cost/ledger.ts` appends exactly one `cost_entries` row per call and does nothing else. The builder calls it once for each artefact it has just persisted — the `evidence_packets` row, the `lessons` row, each `scenes` row at composing (`scene_spec`) and again at directing (`cue_sheet`) — so a two-scene build writes six rows and every `artefact_id` joins to a real row. `artefact_id` stays a provenance tag, not a foreign key (§13). No stage module imports the ledger; research, plan, compose and direct only return the shared provenance shape. A build that fails before persisting an artefact writes no row for it, and a ledger row is never written before its artefact's row exists.
 
 **The persona and consent tables (T39, [ADR 0019](adr/0019-p4-contract-set.md)).** `teachers` is a seeded reference table read by `GET /teachers`: it is created with the P4 migration (T42) and seeded in T44; T39 adds only the `TeacherView` contract and writes no migration. `ConsentView` is the view of a `consents` row (`subjectId` uuid, `purpose` `age_gate`, `version` `1`, `grantedAt` ISO), which the age-gate entry route writes in the same transaction as the session row (`P4-dod-5`, T45). `AgeGateAcceptance` is the request attestation `{ ageGateAccepted: true }` — a literal check, not truthiness, and an attestation rather than age verification.
+
+**The tutor and note payloads (T40, [ADR 0019](adr/0019-p4-contract-set.md)).** `notes.payload` stores the structured `NoteArtifact` jsonb only; it carries no rendered Markdown or prose field the renderer trusts. The derived Markdown is stored in its own `rendered_markdown` text column — added to §13's `notes` row above and **adopted by instruction** (T42 creates it) — while `rendered_format` stays the format identifier. `tutor_answers` (defined by `P4-tables` for migration 0005, T42; not yet created) stores the generated answer, its `resume` and its grounded claim IDs, with `id` equal to `TutorAnswer.id` and the ledger's `artefact_id`; learner question text is deliberately not persisted. The note reuses `SourceSchema`/`Source` from `evidence.ts` and `Claim['id']` for claim IDs, enforcing non-empty at the note boundary because `evidence.ts` exports no runtime claim-id schema; `NoteArtifact.topic` is adopted as a non-empty string by instruction.
 
 ### 13.1  Storage rules
 
@@ -1080,6 +1084,10 @@ Kubernetes, multi-region, and self-hosted models are **not** on the roadmap. The
 | 0012 | No video export; notes are the shareable artefact |
 | 0013 | Character policy: public domain, historical, original only |
 | 0014 | PostgreSQL as the single durable store; pgvector in V2 |
+| 0015 | SceneObject and LightSpec carry identity only in P1 |
+| 0016 | Cue params are a discriminated union keyed on the primitive id |
+| 0018 | SceneBrief carries the words the teacher says |
+| 0019 | P4 contract set |
 
 ## 23  Change control
 
