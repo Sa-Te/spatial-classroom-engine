@@ -50,6 +50,13 @@
       "when": 1797447953427,
       "tag": "0006_seed_teachers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797449440930,
+      "tag": "0007_fancy_gauntlet",
+      "breakpoints": true
     }
   ]
 }

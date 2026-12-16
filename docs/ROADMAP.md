@@ -321,6 +321,10 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 | P4-carryovers | The P3 carry-overs do not enter P4. Duration-bearing camera primitives with the reduced-motion camera obligation, and camera.diveThrough, move to a separately signed motion phase; this supersedes the P3-camera-scope sentence that sent diveThrough to P4. Hand tracking keeps its flag off and the detector defers to P6. The TTS ledger row lands where a real TTS adapter first exists. |
 | P4-prompt-injection | Learner text and packet content are data, never instructions. Injection payload fixtures are added and the answer must still cite only packet claim IDs. Model output reaches the DOM only through validated fields; no dangerouslySetInnerHTML, proved by a source scan. |
 | P4-tasks | P4 is seventeen tasks: T39 to T52, plus T53, T54 and T55. |
+| P4-teacher-persist | sessions gains teacher_id text not null default 'teacher.maya' references teachers(id) through migration 0007. Validating a teacherId and discarding it would be hollow: every later prompt-carrying task needs to know which persona was chosen. The migration is additive with a default, so it is safe on a persisted sce_dev. |
+| P4-gate-order | The age gate is checked before topic, audience and teacherId validation. An ungated request must never reach deeper parsing, and it must get the named code AGE_GATE_REQUIRED rather than a generic VALIDATION_FAILED. |
+| P4-teacher-id-error | An unknown teacherId is 400 VALIDATION_FAILED naming the field, not 404: it is a body field, not a path resource, and 404 is reserved for :id in the URL. |
+| P4-session-view-unchanged | SessionViewSchema keeps its six fields in P4. teacherId is persisted but not exposed; the task that first needs it in the UI (T53) adds it with an ADR note, because P4-contracts forbids P1, P2 and P3 shape changes. |
 
 **In scope**
 - Tutor answer and resume directive from the attached packet. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2, §14]

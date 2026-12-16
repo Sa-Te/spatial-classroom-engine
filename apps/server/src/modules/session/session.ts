@@ -16,17 +16,33 @@ const DEFAULT_SESSION_BUDGET_TOKENS = 60_000;
 /** A session exists before any pipeline stage, so it starts at §15's first state. */
 const INITIAL_SESSION_STATE = 'queued';
 
+/** P4-teacher-id: the default persona when the request omits `teacherId`. */
+export const DEFAULT_TEACHER_ID = 'teacher.maya';
+
 export interface CreateSessionInput {
   topic: string;
   audience: AudienceProfile;
+  teacherId?: string;
+}
+
+export interface CreateSessionDeps {
+  /** Injected clock, so a test pins `granted_at` to the millisecond. */
+  readonly now?: () => Date;
 }
 
 /**
- * Writes `sessions` and `topics` in one transaction: `sessions` has no topic
- * column, and a session with no topic or a topic with no session is readable
- * corruption. The four no-input columns carry documented placeholders (§13).
+ * Writes `sessions`, `topics` and the age-gate `consents` row in one
+ * transaction: a session with no topic or no consent is readable corruption,
+ * and migrations 0005/0007 keep `consents.subject_id` and `sessions.teacher_id`
+ * referential. The four no-input columns carry documented placeholders (§13).
  */
-export async function createSession(db: Database, input: CreateSessionInput): Promise<SessionView> {
+export async function createSession(
+  db: Database,
+  input: CreateSessionInput,
+  deps: CreateSessionDeps = {},
+): Promise<SessionView> {
+  const clock = deps.now ?? (() => new Date());
+
   return db.transaction(async (tx) => {
     const [sessionRow] = await tx
       .insert(schema.sessions)
@@ -38,6 +54,7 @@ export async function createSession(db: Database, input: CreateSessionInput): Pr
         budgetTokens: DEFAULT_SESSION_BUDGET_TOKENS,
         // Placeholder: P6 owns the retention window (OPEN-5); nothing reads this yet.
         expiresAt: null,
+        teacherId: input.teacherId ?? DEFAULT_TEACHER_ID,
       })
       .returning();
 
@@ -61,8 +78,34 @@ export async function createSession(db: Database, input: CreateSessionInput): Pr
       throw new Error('insert into topics returned no row');
     }
 
+    const [consentRow] = await tx
+      .insert(schema.consents)
+      .values({
+        subjectId: sessionRow.id,
+        // The DB check constrains purpose to this same literal (0005).
+        purpose: 'age_gate',
+        version: '1',
+        grantedAt: clock(),
+        withdrawnAt: null,
+      })
+      .returning();
+
+    if (consentRow === undefined) {
+      throw new Error('insert into consents returned no row');
+    }
+
     return toView(sessionRow, topicRow.rawText);
   });
+}
+
+/** True when `teacherId` names a seeded persona (P4-teacher-id). */
+export async function teacherExists(db: Database, teacherId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.teachers.id })
+    .from(schema.teachers)
+    .where(eq(schema.teachers.id, teacherId))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Null, not a throw: a miss is the caller's 404, not a server fault. */
