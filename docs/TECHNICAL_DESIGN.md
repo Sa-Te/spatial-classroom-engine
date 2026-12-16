@@ -985,6 +985,49 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 
 - The manipulable is a native semantic DOM control: a range input with the platform's keyboard support and bounds. T36 adds no dialog, overlay or keyboard-trap work; T37 owns the full semantic DOM fallback and the WCAG 2.2 AA pass; the pixel witness is T38's per `P3-visual-proof` (no WebGL mock, no Playwright, no screenshot in T36).
 
+- The DOM fallback surface (`apps/web/src/features/player/dom-fallback.tsx`) renders every essential action as a real labelled element: a play/pause/resume control whose accessible name follows the status (Play when idle or finished, Pause when playing, Resume when paused) and carries `data-status`, a separate Restart button, T36's `ManipulableControl` reused as-is (exactly one slider for the parameter, no second control), the current narration as visible text, and a polite live region. The handlers are injected; T38's page mount wires them (`P3-a11y-essential`, `P3-a11y-reuse`).
+
+- `apps/web/src/features/player/announcements.ts` is pure and announces only discrete changes: play, resume, pause, finish, error, a scene-key change and a teacher-action change. Per-frame fields (`atMs`, animated `scene.params`, `light`, `camera`) are carried on the frame snapshot and never compared. The 120-frame test (`produces zero announcements across 120 frames that change only atMs and scene.params`) counts 0 announcements, and the six cases of the parameterized test `announces $name exactly once` (`play`, `pause`, `finish`, `error`, `scene change`, `teacher action change`), together with the aggregate `counts exactly six announcements across the six single-change transitions`, count 1 each — 6 across the six (`P3-a11y-announce`).
+
+- The player UI has no CSS transition or animation and the DOM fallback adds none, so there was no CSS motion for a `prefers-reduced-motion` guard to disable; nothing was omitted silently (`P3-a11y-reduced-motion`).
+
+- Real Tab-key traversal and activation, 200% zoom, contrast and focus visibility are not claimed as proven in jsdom. The jsdom tests prove role, accessible name, focusability, DOM order, `tabIndex`, status exposure, handlers and the live region; the browser evidence is T38's run and the human's sign-off. No automated accessibility dependency is added (no axe, no jsx-a11y, no Playwright).
+
+### WCAG 2.2 AA evidence table
+
+| Criterion | Status | Evidence |
+| --- | --- | --- |
+| 1.1.1 Non-text Content | deferred to T38's browser run | The DOM fallback renders no image content; alternative text for the mounted 3D canvas is T38's page mount. |
+| 1.3.1 Info and Relationships | proven by a named test in this PR | `renders every essential control by role and accessible name`; `keeps every control natively focusable in a defined DOM order with no negative tabIndex`. |
+| 1.3.2 Meaningful Sequence | deferred to T38's browser run | DOM order is asserted in jsdom (`keeps every control natively focusable in a defined DOM order with no negative tabIndex`); rendered reading order needs the browser run. |
+| 1.4.1 Use of Color | requires human sign-off | The fallback defines no colour or styling; the human checks the styled surface. |
+| 1.4.3 Contrast (Minimum) | requires human sign-off | No stylesheet is added; contrast is measured on the rendered page by the human. |
+| 1.4.4 Resize Text | deferred to T38's browser run | Zoom behaviour is not observable in jsdom. |
+| 1.4.10 Reflow | deferred to T38's browser run | Viewport reflow is not observable in jsdom. |
+| 1.4.11 Non-text Contrast | requires human sign-off | Control boundaries and focus indicators are unstyled here; the human checks the rendered page. |
+| 1.4.12 Text Spacing | deferred to T38's browser run | Text-spacing overrides need a real layout. |
+| 2.1.1 Keyboard | deferred to T38's browser run | jsdom proves focusability and non-negative `tabIndex` (`keeps every control natively focusable in a defined DOM order with no negative tabIndex`), not real Tab traversal or activation. |
+| 2.1.2 No Keyboard Trap | deferred to T38's browser run | Native controls with no focus-preventing handlers in the DOM; real Tab traversal is the browser run's. |
+| 2.2.2 Pause, Stop, Hide | deferred to T38's browser run | A labelled Pause control exists while playing (`calls the injected handlers from the matching control`); stopping the mounted player's motion is T38's wiring. |
+| 2.4.2 Page Titled | deferred to T38's browser run | The fallback is a component; the page that mounts it is T38's. |
+| 2.4.3 Focus Order | deferred to T38's browser run | DOM order is asserted in jsdom; real tab order is the browser run's. |
+| 2.4.6 Headings and Labels | requires human sign-off | `renders every essential control by role and accessible name` asserts the controls' labels; whether the heading and label wording is adequate for this fragment is the human's judgement. |
+| 2.4.7 Focus Visible | requires human sign-off | Focus styling is not added or measurable in jsdom. |
+| 2.4.11 Focus Not Obscured (Minimum) | deferred to T38's browser run | Overlap by other content needs the rendered page. |
+| 2.5.2 Pointer Cancellation | deferred to T38's browser run | No custom pointer handlers exist; native activation is verified in the browser run. |
+| 2.5.3 Label in Name | proven by a named test in this PR | `keeps every accessible name matched to its visible label text`: button names equal their visible text and the slider's accessible name contains the visible `sunElevationDeg (deg)` label. |
+| 2.5.7 Dragging Movements | deferred to T38's browser run | The parameter is a native range input, which has keyboard and track-click alternatives to dragging; the browser run verifies the pointer alternative. |
+| 2.5.8 Target Size (Minimum) | requires human sign-off | Control size is styled outside the fallback and measured by the human. |
+| 3.1.1 Language of Page | deferred to T38's browser run | The document `lang` is the app shell's; the mounted page is T38's. |
+| 3.2.1 On Focus | deferred to T38's browser run | Native focusable controls carry no on-focus handlers; the browser run confirms focus causes no context change. |
+| 3.2.2 On Input | requires human sign-off | The slider change writes simulation state through applyManipulable and is labelled; the human confirms it does not cause an unintended change of context. |
+| 3.3.1 Error Identification | requires human sign-off | `shows the playback error text when the status is error` proves only that the playback refusal text is rendered; whether that satisfies Error Identification and any input-error caveats is the human's review. |
+| 3.3.2 Labels or Instructions | proven by a named test in this PR | `renders every essential control by role and accessible name`; `keeps every accessible name matched to its visible label text`: the slider's accessible name is its visible parameter and unit label. |
+| 4.1.2 Name, Role, Value | proven by a named test in this PR | `renders every essential control by role and accessible name`; `renders exactly one slider, the T36 ManipulableControl`. |
+| 4.1.3 Status Messages | proven by a named test in this PR | `keeps a polite live region empty until the first announcement, then shows exactly it`; announcements are discrete (`produces zero announcements across 120 frames that change only atMs and scene.params`). |
+
+Level A and AA criteria not listed above do not apply to this DOM-only UI: it has no audio or video, no images of text, no custom pointer gestures beyond the native range slider listed above, no motion-actuation gestures, no flashing content, no authentication or data entry beyond the native bounded range input, and no page-level navigation or repeated blocks. This table is evidence for the human's WCAG 2.2 AA sign-off and is not a certification by an agent (`P3-a11y-signoff`).
+
 ## 20  Security posture
 
 | **Threat** | **Control** |
