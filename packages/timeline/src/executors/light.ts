@@ -1,11 +1,12 @@
+import { REFERENCE_OBJECT_HEIGHT_M, shadowLengthM } from '@sce/scene/physics';
 import type { Executor } from '../executor.js';
 
-// The light track's P1 primitive (docs/TECHNICAL_DESIGN.md §9, §10.5).
+// The light track's P1 primitive (docs/TECHNICAL_DESIGN.md §9, §10.5, §12.1).
 //
 // The sun is the key light, so this cue is the only writer of
-// `light.sunElevationDeg`. It replaces whatever was there, including the
-// initial `null` T28 starts from: after this cue the world states a real
-// elevation, and T36 derives shadow length and object height from it.
+// `light.sunElevationDeg` other than the sun manipulable. It replaces whatever
+// was there, including T28's initial `null`, and derives `shadowLengthM` in the
+// same spread from the one pure helper — so the two fields cannot disagree.
 
 export const lightKeyFromSun: Executor = (entry, world, ctx) => {
   if (entry.primitive !== 'light.keyFromSun') {
@@ -14,6 +15,10 @@ export const lightKeyFromSun: Executor = (entry, world, ctx) => {
   return {
     ...world,
     atMs: ctx.nowMs,
-    light: { sunElevationDeg: entry.params.sunElevationDeg },
+    light: {
+      ...world.light,
+      sunElevationDeg: entry.params.sunElevationDeg,
+      shadowLengthM: shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, entry.params.sunElevationDeg),
+    },
   };
 };

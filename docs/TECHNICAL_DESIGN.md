@@ -86,12 +86,12 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 
 | **Package** | **Contains** | **Rule** |
 | --- | --- | --- |
-| @sce/timeline | cue resolution, the clock port, `Timeline`, the ordering rules, the drift report and `entriesDueAt`; the player and camera interpolation arrive in P3 | pure; clock injected; no `Date.now()` |
-| @sce/scene | scene graph, anchor resolution and scene-aware cue validation; the primitive registry lives in `packages/contracts`; physics helpers arrive in P3 | pure; deterministic |
+| @sce/timeline | cue resolution, the clock port, `Timeline`, the ordering rules, the drift report and `entriesDueAt`; the player arrived (T30/T31), while duration-bearing camera primitives wait for P4 under `P3-camera-scope`, so P3 ships no camera interpolation | pure; clock injected; no `Date.now()` |
+| @sce/scene | scene graph, anchor resolution and scene-aware cue validation, plus the physics helper `shadowLengthM`; the primitive registry lives in `packages/contracts` | pure; deterministic |
 
 **Purity is a testable property, not a style preference.** Both packages must run under plain node with no jsdom. If a test needs a DOM to exercise the resolver, the resolver has drifted.
 
-**Every workspace package is consumed as built output, not source — `@sce/contracts` included, even though it is the one package here that is not dependency-free.** Each package's `exports` map points at `dist`, so `node` and TypeScript resolve `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph` and `@sce/scene/validate` to compiled JavaScript and `.d.ts` files (T17). Because of that, a package-level `pnpm --filter … test` needs `pnpm build:packages` first, and `pnpm dev` does not rebuild packages, so a package change needs a rebuild.
+**Every workspace package is consumed as built output, not source — `@sce/contracts` included, even though it is the one package here that is not dependency-free.** Each package's `exports` map points at `dist`, so `node` and TypeScript resolve `@sce/contracts`, `@sce/timeline`, `@sce/scene/graph`, `@sce/scene/validate` and `@sce/scene/physics` to compiled JavaScript and `.d.ts` files (T17). Because of that, a package-level `pnpm --filter … test` needs `pnpm build:packages` first, and `pnpm dev` does not rebuild packages, so a package change needs a rebuild.
 
 ## 5  Ports
 
@@ -305,7 +305,7 @@ export interface LightSpec {
 
 Elevation is cue-owned: `light.keyFromSun` is the single authoring site for `sunElevationDeg`, and `LightSpec` carries identity only (T4-Q2, ADR 0015).
 
-What a learner's grab of `sunElevationDeg` does relative to the next `light.keyFromSun` cue is undecided: the cue sets the value, and whether a grab is an offset from it or a replacement is a P3 decision that the first executor must make explicit.
+A learner's grab of `sunElevationDeg` sets both `scene.params.sunElevationDeg` and the light's elevation with its derived shadow (§11); the next `light.keyFromSun` cue replaces the elevation and recomputes the shadow.
 
 **What T23 does.** `runComposer(plan, audience, deps)` in `apps/server/src/modules/composer/compose.ts` is the compose step. It issues one LLM call per `SceneBrief`, in brief order, with kind `compose` and the real `SceneSpecSchema`; the request carries the brief's `idea`, `narrationText`, `evidenceClaimIds`, `participation` and `durationTargetSec`, plus all four `AudienceProfile` values. It returns exactly one schema-parsed `SceneSpec` per brief, in brief order, and no unparsed value. A spec that fails the schema is returned as a `ComposerRefusal` with `SCENE_INVALID`, naming the brief's `index`; any other provider failure is rethrown unchanged, never laundered into that code. The module constructs no anchor and invents no brief-level anchor field: §7's `SceneBrief` declares none, so the composer is a pass-through for the model's `SceneSpec.anchors`, and anchor membership belongs to the scene graph (T14), which rejects a name that is not in the graph. It calls no TTS, builds no `CueSheet`, and touches neither the database nor the ledger. The director (T23B) is the next step and turns these specs into cue sheets.
 
@@ -590,6 +590,7 @@ interface WorldState {
   };
   readonly light: {
     readonly sunElevationDeg: number | null;
+    readonly shadowLengthM: number | null;
   };
   readonly learner: {
     readonly grab: { readonly objectId: string; readonly parameter: AxisParameter } | null;
@@ -598,7 +599,7 @@ interface WorldState {
 }
 ```
 
-It is plain, serializable data — no `Vec3`, no position, no Three.js object, no React type — so the world survives `structuredClone` and a node test with no renderer. Every field is `readonly`; an executor returns a new world and never edits its argument, so a deeply frozen input is safe. `createInitialWorld(sceneSpec)` seeds `scene.params` from each `Manipulable.parameter` → that entry's own `default` and leaves every other track empty (`camera`, `teacher` and `learner` all start null, or `silenceUntilMs: 0`). `light.sunElevationDeg` starts `null`, never a number: elevation is cue-owned (§9, §12.1), so `null` means "no light cue has run" and T36 must handle it explicitly instead of reading it as a physical elevation. `shadowLengthM` is deliberately absent until T36 adds `objectHeight / tan(sunElevationDeg × π / 180)` with its own clamp (§12.1): a derived length here would predate the formula and clamp that define it.
+It is plain, serializable data — no `Vec3`, no position, no Three.js object, no React type — so the world survives `structuredClone` and a node test with no renderer. Every field is `readonly`; an executor returns a new world and never edits its argument, so a deeply frozen input is safe. `createInitialWorld(sceneSpec)` seeds `scene.params` from each `Manipulable.parameter` → that entry's own `default` and leaves every other track empty (`camera`, `teacher` and `learner` all start null, or `silenceUntilMs: 0`). `light.sunElevationDeg` starts at the spec's `sunElevationDeg` manipulable default — with its derived shadow — when one is declared, otherwise both light fields are `null`: elevation is cue-owned (§9, §12.1), so `null` means "no light cue has run". `shadowLengthM` is derived from the elevation via `shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, elevation)` and is `null` iff the elevation is `null`; the clamp is in §12.1.
 
 **Executor contract (T28).** `packages/timeline/src/executor.ts` declares:
 
@@ -615,7 +616,7 @@ type ExecutorTable = Record<PrimitiveId, Executor>;
 
 **The nine executors (T29).** `packages/timeline/src/executors/index.ts` exports the total `executorTable: ExecutorTable`, one function per id imported from `camera.ts`, `teacher.ts`, `scene.ts`, `light.ts` and `learner.ts`; the package index re-exports `executorTable` explicitly. Because the table is a `Record<PrimitiveId, Executor>`, deleting an entry is a compile error. Each executor is a pure function that copies the input world, moves `atMs` to `ctx.nowMs`, and replaces only the fields its primitive owns; no executor reads a clock, holds state, or depends on how often it was called. `TimelineEntry` is the T6B-style discriminated union — `primitive` literal ↔ `params: PrimitiveParams<Id>` — and `resolve` copies the cue's `params` into the entry, so an executor narrows `entry.params` with a literal guard on `entry.primitive` instead of casting. The guard is unreachable through the table; it is a programmer-error guard, not a refusal of authored data (the parse boundary already did that).
 
-Behaviour per track: `camera.lockOff` and `camera.cut` both set `camera.framing` and leave `targetAnchor` alone (null in P3; Q7 defers every camera target) — cut-versus-interpolate is the player's policy, T30/T33, so the executor has one behaviour and no duration. `teacher.lookAt` sets `lookTarget`; `teacher.point` sets `pointTarget` and `hand` together, never one without the other. `scene.setParam` writes `scene.params[parameter]`; `scene.animateParam` interpolates `from` → `to` linearly over `durationMs` from `ctx.nowMs - entry.atMs`, exactly `from` at the entry instant and exactly `to` at its end, clamped outside the window and never extrapolated. `light.keyFromSun` replaces `light.sunElevationDeg` — including T28's initial `null` — with the cue's number. `learner.holdSilence` sets `silenceUntilMs = entry.atMs + params.ms` and nothing else: holding the timeline is T30's job, and §10.4's "only the camera acts inside a silence" stays `checkOrdering`'s. `learner.enableGrab` sets `grab = { objectId, parameter }`. No executor renders, touches the database, looks an anchor up in the scene graph, orders cues or enforces silence; `executors.test.ts` scans all six sources for those imports and `purity.test.ts` covers `src/executors/**` for clocks, fetch and fs.
+Behaviour per track: `camera.lockOff` and `camera.cut` both set `camera.framing` and leave `targetAnchor` alone (null in P3; Q7 defers every camera target) — cut-versus-interpolate is the player's policy, T30/T33, so the executor has one behaviour and no duration. `teacher.lookAt` sets `lookTarget`; `teacher.point` sets `pointTarget` and `hand` together, never one without the other. `scene.setParam` writes `scene.params[parameter]`; `scene.animateParam` interpolates `from` → `to` linearly over `durationMs` from `ctx.nowMs - entry.atMs`, exactly `from` at the entry instant and exactly `to` at its end, clamped outside the window and never extrapolated. `light.keyFromSun` replaces `light.sunElevationDeg` — including T28's initial `null` — with the cue's number and sets `light.shadowLengthM` from the same helper, spreading the existing `light` sub-object. `learner.holdSilence` sets `silenceUntilMs = entry.atMs + params.ms` and nothing else: holding the timeline is T30's job, and §10.4's "only the camera acts inside a silence" stays `checkOrdering`'s. `learner.enableGrab` sets `grab = { objectId, parameter }`. No executor renders, touches the database, looks an anchor up in the scene graph, orders cues or enforces silence; `executors.test.ts` scans all six sources for those imports and `purity.test.ts` covers `src/executors/**` for clocks, fetch and fs.
 
 **The player tick (T30).** `packages/timeline/src/player.ts` exports `createPlayer(options)`, returning `advance()`, `world()` and `firedCueIds()`, plus the typed `PlayerError`. `advance()` reads `clock.now()` exactly once and computes no time itself; `player.ts` holds no clock or timestamp, so `purity.test.ts` covers it like the rest of `src`. Each tick applies two sets, each in `timeline.entries` order. A **due** entry (`atMs <= now`, not yet fired) is applied once and its `cueId` enters `firedCueIds`; a zero-duration entry is due once and never running. A **running** entry (`atMs <= now < atMs + durationMs`, `durationMs > 0`) is **re-applied on every tick in its interval**, so `scene.animateParam` is sampled frame by frame rather than jumped to its end — the T30 regression is `from 0, to 90, durationMs 1000` yielding `0, 22.5, 45, 90` at `atMs`, `+250`, `+500`, `+1000` ms, with the midpoint asserted to be neither endpoint. A due entry that is also running may be applied twice on its due tick; that is safe because **every core executor is an absolute setter** — it writes `scene.params[parameter]`, `camera.framing`, a teacher target, `silenceUntilMs` or `grab` from the entry, never `+=` — so applying one entry twice at one instant yields a deep-equal world, asserted once per executor. A future **additive** executor (one that accumulates, e.g. a nudged velocity) would make reapplication observable: it needs its own ADR and a different player contract, and must not be added quietly. At `atMs + durationMs` the entry is applied one final time (the executor clamps to `to`) and marked closed, so it is never applied again even when a single later tick jumps past the end; the world after that closing tick is unchanged by further ticks.
 
@@ -652,7 +653,7 @@ The scene package restates the result shape in `graph.ts` rather than depending
 on `packages/timeline` or extracting a shared `Result` package: two consumers is
 too early to justify the dependency (`AGENTS.md` §1.6), and the shape is this
 package's to own — its refusal arm carries `SceneProblem`, which names scene and
-cue vocabulary, not the timeline's. `packages/scene` exposes exactly two subpaths, `@sce/scene/graph` and `@sce/scene/validate`, and deliberately no `.` entry: a consumer names the module it wants, and `AGENTS.md` §1.3 forbids a barrel that re-exports everything.
+cue vocabulary, not the timeline's. `packages/scene` exposes exactly three subpaths, `@sce/scene/graph`, `@sce/scene/validate` and `@sce/scene/physics`, and deliberately no `.` entry: a consumer names the module it wants, and `AGENTS.md` §1.3 forbids a barrel that re-exports everything.
 
 **Anchor naming is a contract with the art pipeline.** Renaming one is a breaking change requiring an ADR.
 
@@ -700,6 +701,8 @@ light cue needs no remount (§5.1). The `sun` anchor stays the addressable
 placeholder node; the light's own position is the derived one.
 
 **The camera binding (T33).** `scene.tsx` re-derives `cameraPose(world.camera.framing)` on every frame from the world store and writes it into the renderer's camera, so the pose is a function of `WorldState` rather than a component prop or a constant. A framing change is applied in the frame that carries it: smooth camera motion requires a primitive that carries a duration, and P3 ships no such primitive (`P3-camera-scope`), so no interpolation, easing or transition state exists in P3.
+
+**The manipulable control (T36).** `apps/web/src/features/player/manipulable.tsx` renders a labelled native `<input type="range">` whose `min`, `max` and `default` come from the `Manipulable` entry in the `SceneSpec`. On change it calls `applyManipulable(store.getSnapshot(), parameter, value)` from `@sce/timeline` and writes the result through the same `WorldStore` the scene reads (`AGENTS.md` §1.7.6). For `sunElevationDeg` that transition also sets the light elevation and the derived shadow through the one physics helper — no formula in the web layer. The scene renderer reads the world per frame; there is no per-frame React state.
 
 **Teacher aim (T32B).** `aim.ts` turns `WorldState.teacher` into plain data with no
 Three.js type in its signature:
@@ -762,6 +765,8 @@ shadowLength = objectHeight / tan(sunElevationDeg × π / 180)
 ```
 
 Clamped to avoid division blow-up near the horizon, and the clamp is documented in the code with its reason.
+
+`shadowLengthM(heightM, sunElevationDeg)` in `packages/scene/src/physics.ts` clamps the elevation to `[1, 90]` degrees: below 1 clamps to 1 (a 1 m upright at 1° casts ≈57.29 m), above 90 clamps to 90, and 90 yields **exactly** `0` rather than `1 / Math.tan(π/2)`. A `null` elevation yields a `null` shadow — no sun, no shadow — matching `sunLight(null)`. `REFERENCE_OBJECT_HEIGHT_M = 1` is a placeholder height in metres until the glTF asset supplies per-object heights; the ceiling is one reference upright, and the upgrade path is per-object height from that asset. The helper is pure, with no clock, I/O or randomness (`purity.test.ts`).
 
 ### 12.2  The consequence for content
 
@@ -977,6 +982,8 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 - The no-camera and no-audio-monitoring paths are first-class, not degraded.
 
 - The 3D canvas is presentational. T37 owns the semantic DOM path — ask, raise hand, mute, read transcript, read notes, leave, report — with feature parity, and T38 owns the pixels; no essential action exists only inside the canvas.
+
+- The manipulable is a native semantic DOM control: a range input with the platform's keyboard support and bounds. T36 adds no dialog, overlay or keyboard-trap work; T37 owns the full semantic DOM fallback and the WCAG 2.2 AA pass; the pixel witness is T38's per `P3-visual-proof` (no WebGL mock, no Playwright, no screenshot in T36).
 
 ## 20  Security posture
 

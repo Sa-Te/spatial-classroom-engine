@@ -1,7 +1,7 @@
 ---
 description: Plans one task at a time, delegates to coder, sends diffs to reviewer, updates docs/TASKS.md
 mode: primary
-model: openrouter/deepseek/deepseek-v4.1-flash-1017
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
 color: "#7aa2f7"
 request:
   body:

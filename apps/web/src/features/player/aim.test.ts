@@ -28,7 +28,7 @@ function worldOf(teacher: WorldState['teacher']): WorldState {
     camera: { framing: null, targetAnchor: null },
     teacher,
     scene: { params: {} },
-    light: { sunElevationDeg: null },
+    light: { sunElevationDeg: null, shadowLengthM: null },
     learner: { grab: null, silenceUntilMs: 0 },
   };
 }

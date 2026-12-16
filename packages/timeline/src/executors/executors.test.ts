@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PrimitiveIdSchema } from '@sce/contracts';
 import type { AnchorRef, SceneGraph } from '@sce/scene/graph';
+import { REFERENCE_OBJECT_HEIGHT_M, shadowLengthM } from '@sce/scene/physics';
 import { executorFor, type ExecutorContext, type ExecutorTable } from '../executor.js';
 import type { TimelineEntry } from '../timeline.js';
 import type { WorldState } from '../world.js';
@@ -27,7 +28,7 @@ function baseWorld(): WorldState {
     camera: { framing: 'wideSideProfile', targetAnchor: 'earth.axis' },
     teacher: { lookTarget: 'sun', pointTarget: 'earth.patch', hand: 'left' },
     scene: { params: { axisTiltDeg: 23.4, orbitSpeed: 0.5 } },
-    light: { sunElevationDeg: 12 },
+    light: { sunElevationDeg: 12, shadowLengthM: shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, 12) },
     learner: { grab: { objectId: 'earth', parameter: 'orbitSpeed' }, silenceUntilMs: 7_000 },
   };
 }
@@ -60,11 +61,15 @@ function golden(
   input: WorldState,
   patch: Partial<Omit<WorldState, 'atMs'>>,
 ): Golden {
-  return { name, entry, input, expected: { ...input, atMs: NOW_MS, ...patch } };
+  // Clone and freeze per case (T29 reviewer obligation): the module-level base
+  // world is mutable and shared, so handing it to a golden would let one case
+  // contaminate the next through a mutation the freeze test never sees.
+  const caseInput = deepFreeze(structuredClone(input));
+  return { name, entry, input: caseInput, expected: { ...caseInput, atMs: NOW_MS, ...patch } };
 }
 
 const base = baseWorld();
-const unlit: WorldState = { ...base, light: { sunElevationDeg: null } };
+const unlit: WorldState = { ...base, light: { sunElevationDeg: null, shadowLengthM: null } };
 
 const goldens: readonly Golden[] = [
   golden(
@@ -164,7 +169,12 @@ const goldens: readonly Golden[] = [
       approximate: false,
     },
     unlit,
-    { light: { sunElevationDeg: 35 } },
+    {
+      light: {
+        sunElevationDeg: 35,
+        shadowLengthM: shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, 35),
+      },
+    },
   ),
   golden(
     'learner.holdSilence sets silenceUntilMs from the entry instant and ms',
@@ -210,6 +220,60 @@ describe('the nine executors', () => {
   });
 });
 
+// T29's spread obligation, made testable: a later cue on a different track must
+// not lose the light fields. A rebuild of `light` in the pre-T36 shape
+// `{ sunElevationDeg }` fails this test with `shadowLengthM` undefined.
+describe('a later cue spreads the sub-objects instead of rebuilding them', () => {
+  const lit: TimelineEntry = {
+    cueId: 'c-light',
+    atMs: 400,
+    primitive: 'light.keyFromSun',
+    params: { sunElevationDeg: 35 },
+    track: 'light',
+    durationMs: 0,
+    approximate: false,
+  };
+  const setParam: TimelineEntry = {
+    cueId: 'c-set',
+    atMs: 900,
+    primitive: 'scene.setParam',
+    params: { parameter: 'axisTiltDeg', value: 41 },
+    track: 'scene',
+    durationMs: 0,
+    approximate: false,
+  };
+
+  it('keeps both light fields through a later scene.setParam', () => {
+    const afterLight = executorTable['light.keyFromSun'](lit, baseWorld(), ctx);
+    const afterScene = executorTable['scene.setParam'](setParam, afterLight, ctx);
+
+    expect(afterScene.scene.params.axisTiltDeg).toBe(41);
+    expect(afterScene.scene.params.orbitSpeed).toBe(0.5);
+    expect(afterScene.light.sunElevationDeg).toBe(35);
+    expect(afterScene.light.shadowLengthM).toBeCloseTo(
+      shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, 35),
+      6,
+    );
+  });
+});
+
+// The one invariant the two light fields must never break, checked after every
+// golden's executor has run: null elevation and null shadow travel together, and
+// a real elevation always carries its derived length.
+describe('the derived shadow is never inconsistent with its elevation', () => {
+  it.each(goldens)('$name leaves light consistent', ({ entry, input }) => {
+    const world = executorTable[entry.primitive](entry, input, ctx);
+    const { sunElevationDeg, shadowLengthM: derivedM } = world.light;
+
+    if (sunElevationDeg === null) {
+      expect(derivedM).toBeNull();
+      return;
+    }
+    expect(derivedM).not.toBeNull();
+    expect(derivedM).toBeCloseTo(shadowLengthM(REFERENCE_OBJECT_HEIGHT_M, sunElevationDeg), 6);
+  });
+});
+
 describe('scene.animateParam five instants', () => {
   const entry: TimelineEntry = {
     cueId: 'c-anim',
@@ -242,8 +306,11 @@ describe('scene.animateParam five instants', () => {
 describe('each executor returns a new world and leaves a frozen input intact', () => {
   // Nine cases, one per executor: a shared check would let one executor's
   // mutation hide behind another's clean run.
-  it.each(goldens)('$name', ({ entry, expected }) => {
-    const frozen = deepFreeze(structuredClone(expected));
+  it.each(goldens)('$name', ({ entry, input, expected }) => {
+    // The frozen world is the PRE-apply input, not the expected result: cloning
+    // `expected` let a no-op executor return its own argument and still pass
+    // (T29 reviewer obligation).
+    const frozen = deepFreeze(structuredClone(input));
     const before = structuredClone(frozen);
 
     const result = executorTable[entry.primitive](entry, frozen, ctx);
@@ -340,7 +407,9 @@ function isForbidden(specifier: string): boolean {
     cleaned === 'postgres' ||
     cleaned.split('/').includes('db') ||
     cleaned === '@sce/scene' ||
-    cleaned.startsWith('@sce/scene/') ||
+    // The shadow helper is pure and shared with the light executor; its siblings
+    // stay forbidden (T36's amendment to the T29 scan).
+    (cleaned.startsWith('@sce/scene/') && cleaned !== '@sce/scene/physics') ||
     cleaned === './ordering.js' ||
     cleaned === '../ordering.js'
   );
@@ -355,10 +424,17 @@ describe('the six executor sources', () => {
     }
   });
 
-  it('import no renderer, database, scene package, React or ordering module', () => {
+  it('import no renderer, database, graph/validate, React or ordering module', () => {
     for (const [name, source] of executorSources) {
       const bad = importsOf(source).filter(isForbidden);
       expect(bad, `${name} imports ${bad.join(', ')}`).toEqual([]);
+    }
+  });
+
+  it('allows exactly @sce/scene/physics and rejects every other scene specifier', () => {
+    expect(isForbidden('@sce/scene/physics')).toBe(false);
+    for (const sibling of ['@sce/scene', '@sce/scene/graph', '@sce/scene/validate']) {
+      expect(isForbidden(sibling), `${sibling} must stay forbidden`).toBe(true);
     }
   });
 });
