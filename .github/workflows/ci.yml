@@ -62,3 +62,19 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+  # T38B browser evidence (`P3-golden-source`): the golden lesson is the local
+  # reference fixture, so this job needs no Postgres or API service. It is
+  # visible evidence, not a required check until the human adds it (`P3-e2e-dep`).
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sce/web exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm --filter @sce/web exec playwright test
