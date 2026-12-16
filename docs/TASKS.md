@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P3 — deterministic playback and scene runtime (complete; P3 closed 2026-12-16)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, awaiting first task)**
 
-Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-05)". P2's exit evidence stays recorded in `docs/ROADMAP.md` P2 "Exit evidence (human, 2026-12-05)". The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). T38B is complete and merged. No P4 task may enter `docs/TASKS.md` until the human signs off P4.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T39 is the first P4 task and is not started.**
 
 ## In flight
 
@@ -54,6 +54,7 @@ Phase definition of done: `docs/ROADMAP.md` P3, with the frozen decisions record
 - **P3 sign-off item awaiting the human (not a P4 blocker):** the eight WCAG 2.2 AA rows in `docs/TECHNICAL_DESIGN.md` §19 marked "requires human sign-off" (1.4.1, 1.4.3, 1.4.11, 2.4.6, 2.4.7, 2.5.8, 3.2.2, 3.3.1) are the human's to close (`P3-a11y-signoff`).
 - **P3 sign-off item awaiting the human (not a P4 blocker):** the `e2e` CI job is confirmed green (PR head and post-merge on `aac8651`) but is not yet a required status check; the human adds it in GitHub settings if desired (`P3-e2e-dep`).
 - **None of the three P3 sign-off items blocks P4 planning.**
+- **OPEN-4 is stale in `docs/SPEC.md`:** it still reads "Deferred to: P2" although P2 is closed. Live web search stays out of V1 under invariant 5 (the tutor never searches mid-sentence); P4 does not reopen OPEN-4.
 
 ## Done
 

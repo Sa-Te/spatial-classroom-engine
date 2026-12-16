@@ -294,9 +294,33 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 
 ## P4 — Tutor, notes, audience, moderation, and age gate
 
-**Status:** not-started  
-**Agreed:** pending-human  
+**Status:** agreed  
+**Agreed:** human, 2026-12-16  
 **Objective:** complete the learner loop after playback: grounded questions, source-cited notes, audience-aware content, reversible moderation, and the 16+ gate.
+
+### Frozen decisions (human, 2026-12-16)
+
+| ID | Decision |
+| --- | --- |
+| P4-ui | P4 includes the learner-facing UI, not server-only. The phase objective is to complete the learner loop after playback, and an interface nobody can call is not a loop. T53 (age gate and entry), T54 (ask panel with transcript and notes view) and T55 (moderation controls and the detector seam) are P4 core tasks, not conditional. The DoD gains one item for them: a learner can accept the gate, ask a question, read the answer with its claim IDs, read the note, and pause or mute through reversible controls, with role and name assertions in jsdom and the section 19 evidence table updated. |
+| P4-voice-honesty | P4 ships typed text input, a mock STT port and optional browser-local speechSynthesis output. No microphone capture and no media upload. Under £0 with no media leaving the device a genuinely voice-first loop is not deliverable: browser SpeechRecognition sends audio to a vendor cloud, which invariant 10 forbids, and on-device STT needs a model and asset budget. This is written into section 19 and the phase record so no later session reads P4's voice objective as delivered. |
+| P4-vendor | No vendor and no API key in P4. A real LLM, STT or TTS adapter is a separately signed decision with its own ADR, and the criteria are fixed now: per-word timestamps (OPEN-1), cost per unit, whether audio leaves the device (invariant 10), and licence. TtsProvider carries timings and no audio, so a real TTS vendor also needs a contract change rather than a config change. |
+| P4-transport | One plain HTTPS JSON turn: POST /api/v1/sessions/:id/questions with { text, atMs }, answered from the newest ready lesson and its attached EvidencePacket, returning TutorAnswer with groundedClaimIds and resume { atMs }. No WebSocket, no WebRTC, no Redis, no OAuth. The server echoes and validates the client's paused lesson instant; no generated latency time enters lesson time. |
+| P4-contracts | One P4 contract ADR covers TeacherView, AgeGateAcceptance, ConsentView, TutorQuestion, TutorAnswer, NoteArtifact, ModerationSignal and ModerationDecision. No P1, P2 or P3 shape changes. The ADR takes the next free number after verifying it with ls docs/adr. |
+| P4-dod-1 | DoD item 1 is amended: an answer carries a non-empty groundedClaimIds list, every id resolves in the lesson's attached EvidencePacket, and the answer is a typed refusal when it cannot — asserted through the route, not a helper. The resume directive is typed { atMs } bounded to [0, lessonDurationMs]. |
+| P4-dod-2 | DoD item 2 is amended: every claim-bearing field carries claim IDs; the validator resolves them against the lesson's packet; an unresolved ID is a typed refusal naming the claimId, with no answer or note row persisted or returned; tested through the route. |
+| P4-dod-3 | DoD item 3 is amended: NoteArtifactSchema carries structured sections, claims and sources; every claimId resolves to the lesson's packet; a notes row is inserted with rendered_format; the renderer is deterministic and escapes model text; an unresolved citation writes zero note rows and zero ledger rows. |
+| P4-dod-4 | DoD item 4 is amended: every generation call (plan, compose, tutor, notes) carries all four AudienceProfile values, asserted on captured requests, and distinct audience fixtures produce distinct mock outputs. Content quality is P5's Tier 4 and is not claimed here. |
+| P4-dod-5 | DoD item 5 is amended: the gate is server-authoritative on the entry route; POST /sessions without an explicit ageGateAccepted: true returns 400 AGE_GATE_REQUIRED with zero rows; acceptance writes a consents row in the same transaction; no env var or feature flag can disable it, proved by a source test. This is an attestation gate, not age verification, and the record says so. |
+| P4-dod-6 | DoD item 6 is amended: the ladder is a pure table over state, signal and sensitivity with the closed actions none, warn, mute and pause; mute and pause change real learner state rather than returning text; every autonomous decision is reversible: true; and no autonomous path can yield removal because no remove action exists on the signal route. Permanent removal needs an authenticated human, and P4 has no auth, so it is recorded as out of scope until auth exists. |
+| P4-dod-7 | DoD item 7 is amended: the enumerated P4 artefact kinds are tutor_answer and note, and tts only if a voice vendor is separately signed. Each route writes exactly one ledger row whose artefact_id joins to a real row. |
+| P4-tables | Migration 0005 creates notes, teachers, moderation_events, consents and tutor_answers. tutor_answers stores the generated answer, its resume and its grounded claim IDs so the ledger row has something real to point at; the learner's question text is deliberately not persisted, consistent with the no-transcript rule. |
+| P4-notes | NoteArtifact is structured with claims and cited sources copied from the packet, rendered to deterministic Markdown, immutable, and regenerating inserts a new row rather than mutating. GET /api/v1/notes/:id is added so a note is shareable. |
+| P4-personas | OPEN-3 is resolved: three original personas launch — teacher.maya (warm Socratic explainer), teacher.sol (patient concrete scientist), teacher.nia (brisk practical coach). Original designs only, per ADR 0013. The register paragraphs and tone rules are drafted in T44 and need TJ's approval on that pull request; agents may draft but not finalise. voiceId stays a logical label with no real TTS voice in P4. |
+| P4-teacher-id | POST /sessions accepts an optional teacherId, defaulting to teacher.maya and validated against the teachers table. It lands with T45 in the same route change as the age gate. |
+| P4-carryovers | The P3 carry-overs do not enter P4. Duration-bearing camera primitives with the reduced-motion camera obligation, and camera.diveThrough, move to a separately signed motion phase; this supersedes the P3-camera-scope sentence that sent diveThrough to P4. Hand tracking keeps its flag off and the detector defers to P6. The TTS ledger row lands where a real TTS adapter first exists. |
+| P4-prompt-injection | Learner text and packet content are data, never instructions. Injection payload fixtures are added and the answer must still cite only packet claim IDs. Model output reaches the DOM only through validated fields; no dangerouslySetInnerHTML, proved by a source scan. |
+| P4-tasks | P4 is seventeen tasks: T39 to T52, plus T53, T54 and T55. |
 
 **In scope**
 - Tutor answer and resume directive from the attached packet. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2, §14]
