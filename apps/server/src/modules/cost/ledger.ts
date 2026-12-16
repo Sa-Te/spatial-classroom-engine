@@ -4,8 +4,12 @@ import * as schema from '../../db/schema.js';
 
 type Database = NodePgDatabase<typeof schema>;
 
-/** The four artefacts an LLM produces in P2. Utterances are TTS and carry no row. */
-export type ArtefactKind = 'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet';
+/**
+ * The six P4-relevant artefacts an LLM produces. Utterances are TTS and carry
+ * no row under `P4-vendor`; `tts` lands with the first real TTS adapter.
+ */
+export type ArtefactKind =
+  'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet' | 'tutor_answer' | 'note';
 
 /**
  * The one shape every LLM stage reports: which model, which prompt version, and

@@ -844,13 +844,13 @@ A failed build keeps `status = 'building'` and `ready_at = null`: `ready_at` is 
 
 - Evidence packets are append-only. Updating research creates a new version.
 
-- Every generated artefact records the model, prompt version, and cost that produced it. `cost_entries` is written by `modules/cost/ledger.ts` (`recordCost`) and by nothing else: one row per persisted artefact, inserted only after the artefact's own row exists, so `artefact_id` names a real row in `evidence_packets`, `lessons` or `scenes`. The builder is the only caller; the kinds are `evidence_packet`, `lesson`, `scene_spec` and `cue_sheet`, and a two-scene build writes six rows.
+- Every generated artefact records the model, prompt version, and cost that produced it. `cost_entries` is written by `modules/cost/ledger.ts` (`recordCost`) and by nothing else: one row per persisted artefact, inserted only after the artefact's own row exists, so `artefact_id` names a real row in `evidence_packets`, `lessons`, `scenes`, `tutor_answers` or `notes`. The builder is the only caller today and writes the first four kinds; the six P4-relevant kinds are `evidence_packet`, `lesson`, `scene_spec`, `cue_sheet`, `tutor_answer` and `note`, and a two-scene build writes six rows. `tutor_answer` and `note` are enumerated for the tutor and notes modules when they land (T46/T48).
 
 - `estimated_cost` is supplied by the caller as the numeric wire string (`'0.000000'` in P2) and is never computed from a price table. Pricing belongs to the adapter; a ledger that prices calls is a ledger that disagrees with the invoice. `provider` defaults to `'mock'`; a real adapter passes its own name.
 
 - Every LLM stage returns one provenance shape, `{ model, promptVersion, units }`. `units` is the provider calls that produced the artefact — research 1 per run, plan 1, compose one per scene brief, direct 1 per scene — and a per-scene ledger row carries `units: 1`, so a stage's rows sum to its provenance.
 
-- TTS is deliberately outside the ledger: an utterance carries no model or prompt version, and `OPEN-1` leaves no vendor to name. A TTS ledger row is a P3 obligation once a vendor is chosen; this amends the phase DoD's "Cost ledger entries for each generated artefact" for P2.
+- TTS is deliberately outside the ledger: an utterance carries no model or prompt version, and `OPEN-1`/`P4-vendor` leaves no vendor to name. `tts` is deliberately absent from the kinds under `P4-vendor` (no TTS vendor or API key in P4) and lands with the first real TTS adapter, not as a speculative row; this amends the phase DoD's "Cost ledger entries for each generated artefact".
 
 - Retention is explicit per table, and deletion is proved by a test, not by intention.
 
