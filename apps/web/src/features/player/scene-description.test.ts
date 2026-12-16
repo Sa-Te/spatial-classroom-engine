@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CameraFramingSchema, type CameraFraming } from '@sce/contracts';
 import type { WorldState } from '@sce/timeline';
-import { ANCHOR_NAMES, ANCHOR_POSITIONS_M } from './anchors.js';
-import { CAMERA_POSES, cameraPose } from './scene-description.js';
-import { createReferenceScene, sunLight, type SunLightDescription } from './reference-scene.js';
-import { createWorldStore } from './world-store.js';
+import { ANCHOR_NAMES, ANCHOR_POSITIONS_M } from './anchors';
+import { CAMERA_POSES, cameraPose } from './scene-description';
+import { createReferenceScene, sunLight, type SunLightDescription } from './reference-scene';
+import { createWorldStore } from './world-store';
 
 // The reference scene is presentational data (docs/TECHNICAL_DESIGN.md §11).
 // Everything here is a pure value: no renderer, no jsdom canvas, no clock.

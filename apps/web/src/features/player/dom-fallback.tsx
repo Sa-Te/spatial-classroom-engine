@@ -2,9 +2,9 @@
 
 import type { Manipulable } from '@sce/contracts';
 import type { PlayerError } from '@sce/timeline';
-import { ManipulableControl } from './manipulable.js';
-import type { PlayerStatus } from './use-player.js';
-import type { WorldStore } from './world-store.js';
+import { ManipulableControl } from './manipulable';
+import type { PlayerStatus } from './use-player';
+import type { WorldStore } from './world-store';
 
 // The semantic DOM fallback (docs/TECHNICAL_DESIGN.md §19): every essential
 // action is a real labelled element with no renderer. Presentational on purpose

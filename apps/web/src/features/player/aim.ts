@@ -1,5 +1,5 @@
 import type { WorldState } from '@sce/timeline';
-import type { Vec3M } from './anchors.js';
+import type { Vec3M } from './anchors';
 
 /**
  * Teacher deixis as pure data (docs/TECHNICAL_DESIGN.md §11). The geometry lives

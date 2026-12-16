@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { WorldState } from '@sce/timeline';
-import type { Vec3M } from './anchors.js';
-import { aimFrom, type AimResult } from './aim.js';
+import type { Vec3M } from './anchors';
+import { aimFrom, type AimResult } from './aim';
 
 // The aim is pure data (docs/TECHNICAL_DESIGN.md §11). These cases use simple
 // metre positions in the ADR 0007 frame so every angle is exact, with no

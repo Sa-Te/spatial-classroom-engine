@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '@sce/timeline';
-import type { Vec3M } from './anchors.js';
-import { headRotationRad, selectedHandPositionM, teacherAimProps } from './teacher.js';
-import { createWorldStore } from './world-store.js';
+import type { Vec3M } from './anchors';
+import { headRotationRad, selectedHandPositionM, teacherAimProps } from './teacher';
+import { createWorldStore } from './world-store';
 
 // Props, not pixels: no Three.js render in jsdom and no WebGL mock. The aim the
 // component tree receives is pure data (docs/TECHNICAL_DESIGN.md §11).

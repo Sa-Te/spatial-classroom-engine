@@ -1,6 +1,6 @@
 import type { WorldState } from '@sce/timeline';
-import { ANCHOR_NAMES, ANCHOR_POSITIONS_M, type AnchorName, type Vec3M } from './anchors.js';
-import { cameraPose, type CameraPose } from './scene-description.js';
+import { ANCHOR_NAMES, ANCHOR_POSITIONS_M, type AnchorName, type Vec3M } from './anchors';
+import { cameraPose, type CameraPose } from './scene-description';
 
 /** The placeholder the eventual asset provides; `empty` is a transform-only node. */
 export type PlaceholderGeometry = 'empty' | 'sphere' | 'plane';

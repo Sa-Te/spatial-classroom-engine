@@ -10,7 +10,7 @@ import {
   type TimelineEntry,
   type WorldState,
 } from '@sce/timeline';
-import { usePlayer, type FrameScheduler } from './use-player.js';
+import { usePlayer, type FrameScheduler } from './use-player';
 
 // The hook that puts the pure player behind the browser clock
 // (docs/TECHNICAL_DESIGN.md §5.1). Frames come from an injected scheduler and

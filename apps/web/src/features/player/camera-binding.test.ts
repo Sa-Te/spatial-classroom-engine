@@ -12,9 +12,9 @@ import {
 import {
   referenceSceneSpec,
   referenceUtterances,
-} from '../../../../../packages/timeline/fixtures/reference-scene.js';
-import { CAMERA_POSES, cameraPose, type CameraPose } from './scene-description.js';
-import { createWorldStore } from './world-store.js';
+} from '../../../../../packages/timeline/fixtures/reference-scene';
+import { CAMERA_POSES, cameraPose, type CameraPose } from './scene-description';
+import { createWorldStore } from './world-store';
 
 // T33: the proof that the rendered camera pose is a function of
 // `WorldState.camera.framing` through the per-frame path `scene.tsx` uses —

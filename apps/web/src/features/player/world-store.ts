@@ -18,6 +18,12 @@ export interface WorldStore {
   setWorld(world: WorldState, event?: WorldEvent): void;
   /** Registers a listener; returns the unsubscribe function. */
   subscribe(listener: () => void): () => void;
+  /**
+   * Registers a frame listener, called on every `setWorld` including the silent
+   * per-frame writes, with the world that was just stored (docs/TECHNICAL_DESIGN.md
+   * §5.1). Returns the unsubscribe function.
+   */
+  subscribeFrames(listener: (world: WorldState) => void): () => void;
 }
 
 /**
@@ -30,11 +36,17 @@ export interface WorldStore {
 export function createWorldStore(initialWorld: WorldState): WorldStore {
   let world = initialWorld;
   const listeners = new Set<() => void>();
+  const frameListeners = new Set<(world: WorldState) => void>();
 
   return {
     getSnapshot: () => world,
     setWorld(nextWorld, event) {
       world = nextWorld;
+      // Frame subscribers see every stored world, silent or not, after the
+      // write so a listener reading `getSnapshot()` sees the same world.
+      for (const listener of [...frameListeners]) {
+        listener(nextWorld);
+      }
       if (event === undefined) {
         return;
       }
@@ -46,6 +58,12 @@ export function createWorldStore(initialWorld: WorldState): WorldStore {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    subscribeFrames(listener) {
+      frameListeners.add(listener);
+      return () => {
+        frameListeners.delete(listener);
       };
     },
   };

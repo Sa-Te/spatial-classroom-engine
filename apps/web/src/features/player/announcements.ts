@@ -1,6 +1,6 @@
 import type { AxisParameter } from '@sce/contracts';
 import type { PlayerError, WorldState } from '@sce/timeline';
-import type { PlayerStatus } from './use-player.js';
+import type { PlayerStatus } from './use-player';
 
 /**
  * The frame snapshot the announcer receives (docs/TECHNICAL_DESIGN.md §19,
