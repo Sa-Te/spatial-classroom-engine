@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T40 complete; T41 next)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T41 complete; T42 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T40 is complete and merged; T41 is next and is not started.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T41 is complete and merged; T42 is next and is not started.**
 
 ## In flight
 
@@ -14,30 +14,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-### T41 — Moderation contracts
-
-- **Status:** ready
-- **Files:** `packages/contracts/src/moderation.ts` (new), `packages/contracts/src/moderation.test.ts` (new), `packages/contracts/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §7, §13, §20, `docs/TASKS.md` (architect only; coder stages unchanged). No other file.
-- **Contract:** P4 frozen decisions `P4-contracts`, `P4-dod-6`, `P4-prompt-injection`, `P4-tables`; ADR 0019 already records `ModerationSignal` and `ModerationDecision` at decision level (no second ADR); ADR 0011 and AGENTS §1.2 invariant 11 give the reversible ladder and human-only removal. `packages/contracts/test-helpers.ts` exists and must be used (no third copy of `issuePaths`/`unrecognizedKeys`).
-- **Pre-flight findings (2026-12-16):**
-  - T41 is not yet a task record; the phase header says T41 next.
-  - `docs/TECHNICAL_DESIGN.md` §20 names only "ladder, reversibility, sensitivity profile, human-only permanent removal" — **no signal kinds and no severity levels**. ADR 0011 names the autonomous actions warn, mute, pause (and human-only removal) but no signal kinds or severities. Therefore the Done-when's sets are **adopted by instruction**: kinds `profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`; severities `low`, `medium`, `high`; levels `clear`, `warned`, `muted`, `paused`; actions `none`, `warn`, `mute`, `pause` (no `remove`). §20 records the adopted vocabularies and must say they are adopted by instruction.
-  - §13's `moderation_events` columns are `id, session_id, level, signal, action, reversible, created_at`; T41's §13 note records that a row logs kind, severity and detectorVersion (in the strict signal) and never a transcript or media.
-- **Done when:**
-  - `ModerationSignalSchema` is strict and its field set is exactly `kind`, `severity` and `detectorVersion`. There is no field for media, audio, video, frames, image, dataUrl, base64, url, transcript, text or rawText, and a test asserts each of those keys is rejected as an unknown key.
-  - `kind` is a closed union using the design's vocabulary if one exists; otherwise `profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`, with §20 recording that the set is adopted by instruction.
-  - `severity` is a closed union `low`, `medium`, `high`, on the same rule.
-  - `detectorVersion` is a required string matching `^[A-Za-z0-9._-]{1,32}$`. A test feeds `'data:audio/wav;base64,AAAA'` and asserts rejection, so the one free-text field cannot carry media or prose.
-  - `ModerationLevelSchema` is a closed union `clear`, `warned`, `muted`, `paused`. There is no `removed` value and a test asserts `'removed'` is rejected.
-  - `ModerationActionSchema` is a closed union `none`, `warn`, `mute`, `pause`. There is no `remove` action and a test asserts `'remove'` is rejected — the ladder's "never permanently removes" is a type-level property, not a code convention.
-  - `ModerationDecisionSchema` is strict with exactly `level`, `action` and `reversible`, where `reversible` is `z.literal(true)`. A test asserts `reversible: false` fails to parse, so an autonomous irreversible decision is unrepresentable.
-  - All four schemas are exported from `index.ts`; nothing existing changes shape.
-  - §20 records the closed vocabularies, the absence of any removal action or level, and that the detector emits only these three fields; §13 records that a `moderation_events` row logs kind, severity and detectorVersion and never a transcript or media; §7 records that the decision is the ladder's output and carries no learner-facing message, because copy is derived from the action in the UI rather than stored as generated text.
-  - No ADR: 0019 already records `ModerationSignal` and `ModerationDecision` at decision level.
-- **Out of scope:** ladder logic/transition ordering (T50), signal route/persistence (T51), migration/schema (T42), any `remove`/`removed` value, any severity ordering rule, any existing agreement/contract change, dependency or lockfile change.
-- **Proving command:** `pnpm --filter @sce/contracts exec vitest run src/moderation.test.ts && pnpm typecheck && pnpm format:check`
-- **Skill:** api-and-interface-design, then security-and-hardening, then test-driven-development.
-- **Estimated:** about 110 non-test lines plus tests. If your extraction puts it over 200, stop and report.
+(nothing)
 
 ## Deferred housekeeping
 
@@ -384,3 +361,9 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
   - Evidence: red at assertion level against stubs (42 failed / 0 passed of 42: parse shapes, empty fields, unknown keys, markdown rejection); green 42/42. Rejection cases by name: question empty text / negative atMs / fractional atMs / missing text / unknown key; answer empty answer / empty groundedClaimIds / empty string inside / missing resume / fractional or negative resume atMs / unknown outer or resume key / non-uuid id; note empty sections / empty heading / empty section claimIds / empty string in claimIds / empty claimId / empty claim text / empty or missing sources / source bad url / non-uuid lessonId or evidencePacketId / lessonVersion 0 or fractional / bad generatedAt / empty title or topic / schemaVersion 2 / markdown or renderedMarkdown at top level / unknown keys in section, claim and source. `git diff --stat main -- pnpm-lock.yaml package.json apps/web/package.json` empty; `evidence.ts` unchanged; no heading removed/re-added; §22 before ended at 0014 and after adds 0015/0016/0018/0019.
   - Deviations: shared helper extracted to `packages/contracts/test-helpers.ts` (outside `src/`, verified absent from `dist`) and imported by teacher/consent/tutor/note tests, closing the T39 duplication; the `rendered_markdown` notes column is adopted by instruction (not in §13's original row; T42 creates it); `NoteArtifact.topic` adopted as non-empty string (not `TopicRef`) by instruction; no ADR (0019 already records the P4 contract set); no existing shape/dependency/lockfile change. An early getBuiltinModule fs source scan was replaced before review with the zod array-element identity assertion.
   - Merge SHA: `9bd0add` (PR #95), CI green on the merge commit.
+
+- T41 — Moderation contracts — `feat(contracts): add moderation signal and decision contracts` (branch `feat/p4-t41-moderation-contracts`, `a31cb3a`; merge `78c4bdb`). Proving command: `pnpm --filter @sce/contracts exec vitest run src/moderation.test.ts && pnpm typecheck && pnpm format:check`. **Execution: the coder, the architect, the standalone reviewer and the judge** — 58/58 new moderation contract tests, contracts package 252/252, `pnpm typecheck` all workspaces and `pnpm format:check` green; CI `check`/`test`/`build`/`e2e` green on `a31cb3a` (run `49753566319`) and on the merge commit `78c4bdb` (run `49754305136`). **Reviewer: PASS** — no blocking findings; standalone `opencode run --agent reviewer` executed the proving command (58/58, typecheck, format) and contracts 252/252, with no shell refusals so GOTCHAS §7.4 is unchanged. **Judge: PASS on Q1–Q7** — both object schemas `.strict()`, all four vocabularies closed `z.enum`; every media/text key (`media`, `audio`, `video`, `frames`, `image`, `dataUrl`, `base64`, `url`, `transcript`, `text`, `rawText`) rejected via `unrecognizedKeys`; `detectorVersion` regex `^[A-Za-z0-9._-]{1,32}$` rejects the data URL, empty, over-32, space, slash, prose and non-string; `remove`/`removed` are genuinely absent from `ModerationActionSchema`/`ModerationLevelSchema` enums, options and decision tests; `reversible: false`, `'true'` and missing are rejected by `z.literal(true)`, and `message`/`reason`/`copy` are rejected as unknown keys; no ladder logic, route, migration, new ADR, dependency/lockfile or existing shape change; docs §7/§13/§20.1 accurate with the §20.1 U+2002 heading confirmed by hexdump and no other heading changed. Three non-blocking notes: severity declaration order is not a rank rule (T50 owns ordering), the tested media-key list is not an exhaustive alias list (strictness covers all unknown keys), and `moderation_events` is a forward reference to T42.
+  - What shipped: `packages/contracts/src/moderation.ts` with `ModerationKindSchema` (`profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`), `ModerationSeveritySchema` (`low`, `medium`, `high`), strict `ModerationSignalSchema` (`kind`, `severity`, `detectorVersion` regex), `ModerationLevelSchema` (`clear`, `warned`, `muted`, `paused`), `ModerationActionSchema` (`none`, `warn`, `mute`, `pause`), strict `ModerationDecisionSchema` (`level`, `action`, `reversible: z.literal(true)`) and inferred types; additive `index.ts` exports; 58 tests using shared `packages/contracts/test-helpers.ts` (no third copy); §7 decision-is-ladder-output/no learner-facing message, §13 moderation_events logs kind/severity/detectorVersion in `signal` plus level/action/reversible and never transcript/media, §20.1 adopted vocabularies/no remove or removed/three-field detector/no severity ordering. No ADR (0019 already records both schemas).
+  - Evidence: red at assertion level against `z.any()` stubs (45 failed / 13 passed of 58: reversible false, `'true'`, missing reversible, `remove`, `removed`, data-URL detectorVersion, missing fields, forbidden keys); green 58/58. Forbidden-key test is `it.each` over every named key asserting `unrecognizedKeys` contains it; `ModerationActionSchema.options`/`ModerationLevelSchema.options` tested to exclude `remove`/`removed`. `git diff --stat main -- pnpm-lock.yaml package.json apps/web/package.json` empty; existing contracts/evidence untouched; heading diff only adds `### 20.1  Moderation contract vocabulary (T41, ADR 0019)` with U+2002 en spaces. graphify rebuilt at 2455 nodes, 4356 edges, 149 communities (5 `.sql` files skipped for missing `tree_sitter_sql`; `index.ts` yields no symbols as a barrelless re-export file).
+  - Deviations: none material; `ModerationKindSchema`/`ModerationSeveritySchema` exported in addition to the four required schemas/types (documented); the adopted kind/severity vocabularies are recorded as adopted by instruction in §20.1 and TASKS because §20 and ADR 0011 named none; no ladder, route, migration, ADR, dependency or lockfile change.
+  - Merge SHA: `78c4bdb` (PR #97), CI green on the merge commit.
