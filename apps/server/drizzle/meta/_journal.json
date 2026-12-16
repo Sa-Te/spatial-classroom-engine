@@ -43,6 +43,13 @@
       "when": 1797410509199,
       "tag": "0005_wealthy_golden_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797447953427,
+      "tag": "0006_seed_teachers",
+      "breakpoints": true
     }
   ]
 }
