@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -39,6 +41,72 @@ async function captureFailure(run: () => Promise<unknown>): Promise<unknown> {
   } catch (error) {
     return error;
   }
+}
+
+type TestDb = Awaited<ReturnType<typeof prepareTestDatabase>>['db'];
+
+/** Seeds the prerequisite session → topic → packet → lesson chain for one P4 test. */
+async function seedLesson(db: TestDb) {
+  const session = required(
+    await db.insert(schema.sessions).values(SESSION_VALUES).returning(),
+    'sessions',
+  );
+  const topic = required(
+    await db
+      .insert(schema.topics)
+      .values({
+        sessionId: session.id,
+        rawText: 'Why does the Moon have phases?',
+        normalisedIntent: 'explain lunar phases from sun-earth-moon geometry',
+        depth: 1,
+      })
+      .returning(),
+    'topics',
+  );
+  const packet = required(
+    await db
+      .insert(schema.evidencePackets)
+      .values({
+        topicId: topic.id,
+        schemaVersion: 1,
+        researchedAt: RESEARCHED_AT,
+        payload: { claims: [{ id: 'c1' }], sources: [{ id: 's1' }] },
+      })
+      .returning(),
+    'evidence_packets',
+  );
+  const lesson = required(
+    await db
+      .insert(schema.lessons)
+      .values({
+        sessionId: session.id,
+        evidencePacketId: packet.id,
+        plan: { title: 'Lunar phases', scenes: [{ index: 0 }] },
+        status: 'ready',
+        durationMs: 84_000,
+        readyAt: RESEARCHED_AT,
+        version: 1,
+      })
+      .returning(),
+    'lessons',
+  );
+  return { session, lesson };
+}
+
+/**
+ * Asserts the Postgres verdict by walking the Drizzle cause chain
+ * (`docs/GOTCHAS.md` §4.4): the SQLSTATE alone cannot name the constraint.
+ */
+async function expectConstraintFailure(
+  run: () => Promise<unknown>,
+  expected: { code: string; constraint: string },
+): Promise<void> {
+  const failure = await captureFailure(run);
+  expect(failure).not.toBeNull();
+  expect({
+    code: readErrorField(failure, 'code'),
+    constraint: readErrorField(failure, 'constraint'),
+  }).toEqual(expected);
 }
 
 describe('P2 schema', () => {
@@ -343,5 +411,382 @@ describe('P2 schema', () => {
       code: readErrorField(failure, 'code'),
       constraint: readErrorField(failure, 'constraint'),
     }).toEqual({ code: '23505', constraint: 'build_events_session_id_seq_unique' });
+  });
+});
+
+describe('P4 schema (migration 0005)', () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it('round-trips one row through all five P4 tables and cascades on session delete', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session, lesson } = await seedLesson(db);
+
+    const teacher = required(
+      await db
+        .insert(schema.teachers)
+        .values({
+          id: 'teacher.maya',
+          displayName: 'Maya',
+          archetype: 'socratic_explainer',
+          voiceId: 'logical.teacher.maya',
+          registerByAge: { '16+': 'Warm Socratic explainer.' },
+          style: 'warm',
+          avatarRef: 'avatar://teacher/maya',
+        })
+        .returning(),
+      'teachers',
+    );
+
+    const note = required(
+      await db
+        .insert(schema.notes)
+        .values({
+          lessonId: lesson.id,
+          payload: { schemaVersion: 1, title: 'Lunar phases' },
+          renderedMarkdown: '# Lunar phases',
+          renderedFormat: 'markdown.v1',
+        })
+        .returning(),
+      'notes',
+    );
+
+    const tutorAnswer = required(
+      await db
+        .insert(schema.tutorAnswers)
+        .values({
+          sessionId: session.id,
+          lessonId: lesson.id,
+          answer: 'The Moon reflects sunlight.',
+          resumeAtMs: 12_400,
+          groundedClaimIds: ['c1'],
+        })
+        .returning(),
+      'tutor_answers',
+    );
+
+    const moderationEvent = required(
+      await db
+        .insert(schema.moderationEvents)
+        .values({
+          sessionId: session.id,
+          level: 'warned',
+          signal: { kind: 'profanity', severity: 'low', detectorVersion: 'v1' },
+          action: 'warn',
+          reversible: true,
+        })
+        .returning(),
+      'moderation_events',
+    );
+
+    const consent = required(
+      await db
+        .insert(schema.consents)
+        .values({
+          subjectId: session.id,
+          purpose: 'age_gate',
+          version: '1',
+          grantedAt: RESEARCHED_AT,
+        })
+        .returning(),
+      'consents',
+    );
+
+    const [teacherRow] = await db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.id, teacher.id));
+    expect({
+      id: teacherRow?.id,
+      displayName: teacherRow?.displayName,
+      voiceId: teacherRow?.voiceId,
+      registerByAge: teacherRow?.registerByAge,
+    }).toEqual({
+      id: 'teacher.maya',
+      displayName: 'Maya',
+      voiceId: 'logical.teacher.maya',
+      registerByAge: { '16+': 'Warm Socratic explainer.' },
+    });
+
+    const [noteRow] = await db.select().from(schema.notes).where(eq(schema.notes.id, note.id));
+    expect({
+      payload: noteRow?.payload,
+      renderedMarkdown: noteRow?.renderedMarkdown,
+      renderedFormat: noteRow?.renderedFormat,
+    }).toEqual({
+      payload: { schemaVersion: 1, title: 'Lunar phases' },
+      renderedMarkdown: '# Lunar phases',
+      renderedFormat: 'markdown.v1',
+    });
+
+    const [tutorRow] = await db
+      .select()
+      .from(schema.tutorAnswers)
+      .where(eq(schema.tutorAnswers.id, tutorAnswer.id));
+    expect({
+      answer: tutorRow?.answer,
+      resumeAtMs: tutorRow?.resumeAtMs,
+      groundedClaimIds: tutorRow?.groundedClaimIds,
+    }).toEqual({
+      answer: 'The Moon reflects sunlight.',
+      resumeAtMs: 12_400,
+      groundedClaimIds: ['c1'],
+    });
+
+    const [moderationRow] = await db
+      .select()
+      .from(schema.moderationEvents)
+      .where(eq(schema.moderationEvents.id, moderationEvent.id));
+    expect({
+      level: moderationRow?.level,
+      signal: moderationRow?.signal,
+      action: moderationRow?.action,
+      reversible: moderationRow?.reversible,
+    }).toEqual({
+      level: 'warned',
+      signal: { kind: 'profanity', severity: 'low', detectorVersion: 'v1' },
+      action: 'warn',
+      reversible: true,
+    });
+
+    const [consentRow] = await db
+      .select()
+      .from(schema.consents)
+      .where(eq(schema.consents.id, consent.id));
+    expect({
+      subjectId: consentRow?.subjectId,
+      purpose: consentRow?.purpose,
+      version: consentRow?.version,
+      grantedAt: consentRow?.grantedAt.toISOString(),
+      withdrawnAt: consentRow?.withdrawnAt,
+    }).toEqual({
+      subjectId: session.id,
+      purpose: 'age_gate',
+      version: '1',
+      grantedAt: RESEARCHED_AT.toISOString(),
+      withdrawnAt: null,
+    });
+
+    // One delete removes the session-owned rows and the lessons row, which
+    // cascades to its notes: every one of the five new FKs is on delete cascade.
+    await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id));
+
+    const survivingTutorAnswers = await db
+      .select()
+      .from(schema.tutorAnswers)
+      .where(eq(schema.tutorAnswers.id, tutorAnswer.id));
+    expect(survivingTutorAnswers).toHaveLength(0);
+    const survivingModeration = await db
+      .select()
+      .from(schema.moderationEvents)
+      .where(eq(schema.moderationEvents.id, moderationEvent.id));
+    expect(survivingModeration).toHaveLength(0);
+    const survivingConsents = await db
+      .select()
+      .from(schema.consents)
+      .where(eq(schema.consents.id, consent.id));
+    expect(survivingConsents).toHaveLength(0);
+    const survivingNotes = await db.select().from(schema.notes).where(eq(schema.notes.id, note.id));
+    expect(survivingNotes).toHaveLength(0);
+    // A teacher is reference data, not session-owned; it must survive the delete.
+    const [survivingTeacher] = await db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.id, teacher.id));
+    expect(survivingTeacher?.displayName).toBe('Maya');
+  });
+
+  it('declares on delete cascade on every P4 foreign key', async () => {
+    const { pool } = await prepareTestDatabase();
+    const { rows } = await pool.query<{ conname: string; confdeltype: string }>(
+      `select c.conname, c.confdeltype
+         from pg_constraint c
+         join pg_class t on t.oid = c.conrelid
+         join pg_namespace n on n.oid = t.relnamespace
+        where n.nspname = 'public'
+          and t.relname in ('notes', 'tutor_answers', 'moderation_events', 'consents')
+          and c.contype = 'f'
+        order by c.conname`,
+    );
+
+    // 'c' is Postgres' cascade action; every FK is explicitly named as well.
+    expect(rows).toEqual([
+      { conname: 'consents_subject_id_sessions_id_fk', confdeltype: 'c' },
+      { conname: 'moderation_events_session_id_sessions_id_fk', confdeltype: 'c' },
+      { conname: 'notes_lesson_id_lessons_id_fk', confdeltype: 'c' },
+      { conname: 'tutor_answers_lesson_id_lessons_id_fk', confdeltype: 'c' },
+      { conname: 'tutor_answers_session_id_sessions_id_fk', confdeltype: 'c' },
+    ]);
+  });
+
+  it('refuses a tutor_answers row with resume_at_ms below zero', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session, lesson } = await seedLesson(db);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.tutorAnswers).values({
+          sessionId: session.id,
+          lessonId: lesson.id,
+          answer: 'Negative resume.',
+          resumeAtMs: -1,
+          groundedClaimIds: ['c1'],
+        }),
+      { code: '23514', constraint: 'tutor_answers_resume_at_ms_check' },
+    );
+  });
+
+  it('refuses a moderation_events level of removed', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session } = await seedLesson(db);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.moderationEvents).values({
+          sessionId: session.id,
+          level: 'removed',
+          signal: { kind: 'harassment', severity: 'high', detectorVersion: 'v1' },
+          action: 'pause',
+          reversible: true,
+        }),
+      { code: '23514', constraint: 'moderation_events_level_check' },
+    );
+  });
+
+  it('refuses a moderation_events action of remove', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session } = await seedLesson(db);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.moderationEvents).values({
+          sessionId: session.id,
+          level: 'paused',
+          signal: { kind: 'harassment', severity: 'high', detectorVersion: 'v1' },
+          action: 'remove',
+          reversible: true,
+        }),
+      { code: '23514', constraint: 'moderation_events_action_check' },
+    );
+  });
+
+  it('refuses a moderation_events row with reversible false', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session } = await seedLesson(db);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.moderationEvents).values({
+          sessionId: session.id,
+          level: 'warned',
+          signal: { kind: 'off_topic', severity: 'low', detectorVersion: 'v1' },
+          action: 'warn',
+          reversible: false,
+        }),
+      { code: '23514', constraint: 'moderation_events_reversible_check' },
+    );
+  });
+
+  it('refuses a consents row with purpose marketing', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session } = await seedLesson(db);
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.consents).values({
+          subjectId: session.id,
+          purpose: 'marketing',
+          version: '1',
+          grantedAt: RESEARCHED_AT,
+        }),
+      { code: '23514', constraint: 'consents_purpose_check' },
+    );
+  });
+
+  it('refuses orphan P4 child rows and names each foreign-key constraint', async () => {
+    const { db } = await prepareTestDatabase();
+    const { session, lesson } = await seedLesson(db);
+    const missingId = randomUUID();
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.notes).values({
+          lessonId: missingId,
+          payload: { schemaVersion: 1 },
+          renderedMarkdown: '# Orphan',
+          renderedFormat: 'markdown.v1',
+        }),
+      { code: '23503', constraint: 'notes_lesson_id_lessons_id_fk' },
+    );
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.tutorAnswers).values({
+          sessionId: missingId,
+          lessonId: lesson.id,
+          answer: 'Orphan session.',
+          resumeAtMs: 0,
+          groundedClaimIds: ['c1'],
+        }),
+      { code: '23503', constraint: 'tutor_answers_session_id_sessions_id_fk' },
+    );
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.tutorAnswers).values({
+          sessionId: session.id,
+          lessonId: missingId,
+          answer: 'Orphan lesson.',
+          resumeAtMs: 0,
+          groundedClaimIds: ['c1'],
+        }),
+      { code: '23503', constraint: 'tutor_answers_lesson_id_lessons_id_fk' },
+    );
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.moderationEvents).values({
+          sessionId: missingId,
+          level: 'clear',
+          signal: { kind: 'off_topic', severity: 'low', detectorVersion: 'v1' },
+          action: 'none',
+          reversible: true,
+        }),
+      { code: '23503', constraint: 'moderation_events_session_id_sessions_id_fk' },
+    );
+
+    await expectConstraintFailure(
+      () =>
+        db.insert(schema.consents).values({
+          subjectId: missingId,
+          purpose: 'age_gate',
+          version: '1',
+          grantedAt: RESEARCHED_AT,
+        }),
+      { code: '23503', constraint: 'consents_subject_id_sessions_id_fk' },
+    );
+  });
+
+  it('stores no learner question text column on tutor_answers', async () => {
+    const { pool } = await prepareTestDatabase();
+    const { rows } = await pool.query<{ column_name: string }>(
+      `select column_name
+         from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'tutor_answers'
+        order by column_name`,
+    );
+
+    // The learner's question text is deliberately not persisted (P4-tables).
+    expect(rows.map((row) => row.column_name)).toEqual([
+      'answer',
+      'created_at',
+      'grounded_claim_ids',
+      'id',
+      'lesson_id',
+      'resume_at_ms',
+      'session_id',
+    ]);
   });
 });
