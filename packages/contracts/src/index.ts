@@ -64,6 +64,13 @@ export {
   type TeacherLookAt,
   type TeacherPoint,
 } from './primitives/index.js';
+export { REGISTER_AGE_BAND, TeacherViewSchema, type TeacherView } from './teacher.js';
+export {
+  AgeGateAcceptanceSchema,
+  ConsentViewSchema,
+  type AgeGateAcceptance,
+  type ConsentView,
+} from './consent.js';
 export {
   AxisParameterSchema,
   LearnerEnableGrabSchema,

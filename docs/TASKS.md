@@ -14,7 +14,22 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T39 — Persona, age-gate and consent contracts, and the P4 contract ADR
+
+- **Status:** ready
+- **Files:** `packages/contracts/src/teacher.ts` (new), `packages/contracts/src/consent.ts` (new), `packages/contracts/src/teacher.test.ts` (new), `packages/contracts/src/consent.test.ts` (new), `packages/contracts/src/index.ts`, `docs/adr/0019-p4-contract-set.md` (new; highest existing ADR is 0018, verified with `ls docs/adr`), `docs/TECHNICAL_DESIGN.md` §7 and §13, `docs/TASKS.md` (architect only; coder stages unchanged). No other file.
+- **Contract:** P4 frozen decisions `P4-contracts`, `P4-dod-5`, `P4-teacher-id`, `P4-personas` (docs/ROADMAP.md P4 "Frozen decisions (human, 2026-12-16)"). §13's `teachers` row names `display_name`, `archetype`, `voice_id`, `register_by_age`, `style`, `avatar_ref`; §7 holds `AudienceProfile` with closed `ageBand: "16+"`. No existing P1/P2/P3 shape changes.
+- **Done when:**
+  - `TeacherViewSchema` is strict: `id`, `displayName`, `archetype`, `voiceId`, `registerByAge` keyed by the closed `"16+"` band, `style`, `avatarRef`. It rejects an unknown key and a missing field, and `registerByAge` rejects a key outside the closed band.
+  - `AgeGateAcceptanceSchema` accepts exactly `{ ageGateAccepted: true }` and rejects `false`, `"true"` as a string, and a missing key. The literal matters: the gate must not be satisfiable by a truthy value.
+  - `ConsentViewSchema` is strict: `subjectId` uuid, `purpose` `'age_gate'`, `version` `'1'`, `grantedAt` ISO.
+  - `index.ts` re-exports all three, and nothing existing changes shape.
+  - The ADR records the P4 contract set decision-level: what each of the eight schemas is for (`TeacherView`, `AgeGateAcceptance`, `ConsentView`, `TutorQuestion`, `TutorAnswer`, `NoteArtifact`, `ModerationSignal`, `ModerationDecision`), which are strict, that the age gate is attestation not verification, and that the moderation decision has no remove action. Anything the sources do not support goes in an explicit Open questions section rather than invented rationale.
+  - §7 records the `TeacherView` fields and the closed register band; §13 records that `teachers` is a seeded reference table read by `GET /teachers`.
+- **Out of scope:** `TutorQuestion`/`TutorAnswer`/`NoteArtifact`/`ModerationSignal`/`ModerationDecision` schemas (T40/T41), any migration (T42), personas seed/route (T44), age-gate route enforcement (T45), any new dependency or lockfile change, any P1/P2/P3 shape change.
+- **Proving command:** `pnpm --filter @sce/contracts exec vitest run src/teacher.test.ts src/consent.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** api-and-interface-design, then documentation-and-adrs for the ADR, then test-driven-development.
+- **Estimated:** about 90 non-test changed lines plus tests. If the extraction puts it over 200, stop and report.
 
 ## Deferred housekeeping
 
