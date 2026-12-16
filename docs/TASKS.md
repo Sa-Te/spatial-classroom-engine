@@ -14,7 +14,25 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T44 — Persona seed and GET /api/v1/teachers — `feat(teachers): seed the three personas and serve GET /api/v1/teachers` (branch `feat/p4-t44-teachers`).
+  - **Objective:** migration `0006` seeds exactly three teachers (`teacher.maya`, `teacher.sol`, `teacher.nia`), each satisfying `TeacherViewSchema`, with model-facing voice-and-register paragraphs and one-line style rules; add read-only `GET /api/v1/teachers` ordered by id returning the three views; document §7, §13 and §14.
+  - **Files:** `apps/server/drizzle/0006_seed_teachers.sql` (+ generated meta), `apps/server/src/modules/teachers/teachers.ts`, `apps/server/src/modules/teachers/teachers.routes.ts`, `apps/server/src/modules/teachers/teachers.test.ts`, `apps/server/src/app.ts`, `apps/server/src/db/schema.test.ts` only if the seed collides with an existing fixture, `docs/TECHNICAL_DESIGN.md` §7, §13, §14, `docs/TASKS.md` (architect only; the coder does not edit it).
+  - **Contract:** `packages/contracts/src/teacher.ts` (`TeacherViewSchema`, closed `"16+"` register band — read-only, do not change), `docs/TECHNICAL_DESIGN.md` §7 persona contract, §13 `teachers` row and table paragraph, §14 route list, `docs/ROADMAP.md` `P4-personas`/`P4-teacher-id`/`P4-dod-5`, `docs/adr/0019-p4-contract-set.md`, `docs/adr/0013-character-policy.md`. Field names come from §7/§13; the Done-when list is the authority for validators.
+  - **Done when:**
+    - Migration `0006` inserts exactly three teachers rows: `teacher.maya`, `teacher.sol`, `teacher.nia`. It is idempotent (`ON CONFLICT (id) DO NOTHING`) so a from-scratch `sce_test` and the persisted `sce_dev` both end at three rows, and re-running applies cleanly.
+    - Every seeded row satisfies `TeacherViewSchema`: id matching `^teacher\.[a-z]+$`, `display_name`, `archetype`, `voice_id`, `style` and `avatar_ref` non-empty, and `register_by_age` holding exactly the `"16+"` key.
+    - `voice_id` and `avatar_ref` are logical labels only (`voice.maya` style and `procedural.teacher.a` style): no vendor voice, no asset file, and no dependency on either.
+    - `register_by_age["16+"]` is the model-facing voice-and-register paragraph and `style` is a one-line tone rule. §7 records that both are prompt-facing text, that they were drafted in this task and approved by the human, and that audience calibration still wins over persona tone where they conflict (`P4-personas`). **Human gate:** do not merge T44 until the human approves the drafted register paragraphs on the PR.
+    - No brand, franchise or real-person names: a test asserts the reservation-word list is absent from every text column of all three rows, and that the three ids are exactly the signed set.
+    - `GET /api/v1/teachers` returns 200 with an array of three `TeacherView`s, parsed by `TeacherViewSchema` inside the test, ordered by id ascending. The route is read-only, calls no LLM, needs no auth, and has no pagination or filter.
+    - The route does not exist for any other verb and not for `/api/v1/teachers/:id`.
+    - Existing schema tests still pass; if the T42 round-trip used a teacher id that now collides, use a distinct fixture id rather than weakening the seed.
+    - `teacherId` on `POST /api/v1/sessions` is NOT added here — that is T45 under `P4-teacher-id`.
+    - §13 records the seed migration and the text logical id; §14 documents `GET /api/v1/teachers`.
+  - **Out of scope:** `teacherId` on `POST /api/v1/sessions` (T45), any other verb or `/api/v1/teachers/:id`, auth, pagination, filtering, any LLM call, any real TTS voice or asset or dependency, brand/franchise/real-person names, changing `packages/contracts`, any migration other than the data-only `0006` seed, any other task.
+  - **Proving command:** `pnpm db:up && pnpm db:migrate && pnpm --filter @sce/server exec vitest run src/modules/teachers src/db/schema.test.ts && pnpm typecheck && pnpm format:check`
+  - **Skill:** api-and-interface-design, then test-driven-development.
+  - **Estimated:** about 110 non-test lines plus tests and the migration. If the extraction puts it over 200, stop and report.
 
 ## Deferred housekeeping
 
