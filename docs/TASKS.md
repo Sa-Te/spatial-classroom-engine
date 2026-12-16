@@ -14,7 +14,22 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T43 — Cost ledger P4 artefact kinds — `feat(cost): add the tutor answer and note artefact kinds to the ledger` (branch `feat/p4-t43-ledger-kinds`).
+  - **Objective:** widen `ArtefactKind` in `apps/server/src/modules/cost/ledger.ts` from the four P2 kinds to include `tutor_answer` and `note`, keep `tts` absent under `P4-vendor`, prove the new kinds write one ledger row each and join to real `tutor_answers` and `notes` rows, and update `docs/TECHNICAL_DESIGN.md` §13.1.
+  - **Files:** `apps/server/src/modules/cost/ledger.ts`, `apps/server/src/modules/cost/ledger.test.ts`, `docs/TECHNICAL_DESIGN.md` §13.1, `docs/TASKS.md` (architect only; the coder does not edit it).
+  - **Contract:** `docs/TECHNICAL_DESIGN.md` §13.1 (ledger rules and enumerations), `docs/ROADMAP.md` P4 frozen decisions `P4-dod-7`/`P4-vendor`/`P4-tables`, the read-only P4 contract schemas `TutorAnswer`/`NoteArtifact` in `packages/contracts`, and `apps/server/src/db/schema.ts` `cost_entries` (`artefact_kind` is plain text with no CHECK — no schema or migration change).
+  - **Done when:**
+    - `ArtefactKind` is widened to include `'tutor_answer'` and `'note'` alongside the four existing kinds. `'tts'` is NOT added: `P4-vendor` froze no TTS vendor, so there is no model to name and no row to bill. §13.1 records that absence and that it lands with the first real TTS adapter.
+    - No migration is added. `cost_entries.artefact_kind` is plain text with no CHECK by T19's deliberate design — one ledger serves several artefact tables and the pair is a provenance tag — so widening the union is a code change only. Confirm that by quoting the `schema.ts` `cost_entries` definition in the report.
+    - The union stays in `ledger.ts` and is not promoted to `@sce/contracts`: it has one consumer and no route reads it.
+    - Each new kind writes exactly one row through `recordCost`, preserving `provider`, `model`, `promptVersion`, `units` and the caller-supplied `estimatedCost` verbatim. The ledger still never computes a price.
+    - The join is proved now rather than assumed: the test inserts a real `tutor_answers` row and a real `notes` row (both tables exist since T42) with session/lesson foreign keys satisfied, writes one ledger row per artefact of those kinds, and asserts each `artefact_id` resolves to its row. A ledger row pointing at nothing is worse than no row.
+    - The existing six kinds and the existing ledger tests are unchanged; the total test count for the cost module rises by the new cases only.
+    - §13.1 enumerates the six P4-relevant kinds and states the no-pricing rule and the `tts` absence.
+  - **Out of scope:** the tutor module (T46), the notes module (T48), any route (T47, T49), any price table, any budget ceiling, a `tts` kind, any migration, any enforcement, promotion to `packages/contracts`, changes to existing kinds or existing tests.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/cost && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 60 non-test lines plus tests. If the extraction puts it over 150, stop and report.
 
 ## Deferred housekeeping
 

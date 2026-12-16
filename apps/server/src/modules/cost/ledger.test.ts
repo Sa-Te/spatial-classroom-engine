@@ -9,7 +9,7 @@ import type { DirectorProvenance } from '../director/direct.js';
 import type { PlanProvenance } from '../planner/plan.js';
 import type { ResearchProvenance } from '../research/research.js';
 import { createSession } from '../session/session.js';
-import { recordCost, type Provenance } from './ledger.js';
+import { recordCost, type ArtefactKind, type Provenance } from './ledger.js';
 
 // Destructive user of `sce_test`, like schema/session/research/builder. One
 // `recordCost` call is one row, and `builder.test.ts` counts those rows, so the
@@ -20,6 +20,7 @@ import { recordCost, type Provenance } from './ledger.js';
 const MODEL = 'mock-llm-v1';
 const PROMPT_VERSION = 'build-v1';
 const ZERO_COST = '0.000000';
+const NON_ZERO_COST = '0.250000';
 const AUDIENCE = {
   ageBand: '16+',
   readingLevel: 'intro',
@@ -48,6 +49,42 @@ async function aSession(): Promise<string> {
 
 async function rowsFor(sessionId: string) {
   return db.select().from(schema.costEntries).where(eq(schema.costEntries.sessionId, sessionId));
+}
+
+/** A real session → topic → evidence_packets → lessons chain for the P4 artefact rows. */
+async function seedLessonChain(sessionId: string): Promise<{ lessonId: string }> {
+  const [topic] = await db
+    .select({ id: schema.topics.id })
+    .from(schema.topics)
+    .where(eq(schema.topics.sessionId, sessionId));
+  if (topic === undefined) throw new Error('insert into topics returned no row');
+
+  const [packet] = await db
+    .insert(schema.evidencePackets)
+    .values({
+      topicId: topic.id,
+      schemaVersion: 1,
+      researchedAt: new Date('2024-01-01T00:00:00.000Z'),
+      payload: { claims: [{ id: 'c1' }], sources: [{ id: 's1' }] },
+    })
+    .returning();
+  if (packet === undefined) throw new Error('insert into evidence_packets returned no row');
+
+  const [lesson] = await db
+    .insert(schema.lessons)
+    .values({
+      sessionId,
+      evidencePacketId: packet.id,
+      plan: { title: 'Why does Earth have seasons?', scenes: [{ index: 0 }] },
+      status: 'ready',
+      durationMs: 84_000,
+      readyAt: new Date('2024-01-01T00:00:00.000Z'),
+      version: 1,
+    })
+    .returning();
+  if (lesson === undefined) throw new Error('insert into lessons returned no row');
+
+  return { lessonId: lesson.id };
 }
 
 /** Returns the thrown value, or null when the operation succeeded. */
@@ -141,5 +178,106 @@ describe('recordCost', () => {
     expectTypeOf<PlanProvenance>().toEqualTypeOf<Provenance>();
     expectTypeOf<ComposerProvenance>().toEqualTypeOf<Provenance>();
     expectTypeOf<DirectorProvenance>().toEqualTypeOf<Provenance>();
+  });
+
+  it('enumerates exactly the six P4 kinds and keeps tts absent under P4-vendor', () => {
+    expectTypeOf<ArtefactKind>().toEqualTypeOf<
+      'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet' | 'tutor_answer' | 'note'
+    >();
+    // @ts-expect-error P4-vendor freezes no TTS vendor, so no tts kind exists yet.
+    const rejectedTts: ArtefactKind = 'tts';
+    void rejectedTts;
+  });
+
+  it('records one tutor_answer row that joins to a real tutor_answers row', async () => {
+    const sessionId = await aSession();
+    const { lessonId } = await seedLessonChain(sessionId);
+    const [answer] = await db
+      .insert(schema.tutorAnswers)
+      .values({
+        sessionId,
+        lessonId,
+        answer: 'Earth reflects sunlight evenly across its tilted surface.',
+        resumeAtMs: 12_400,
+        groundedClaimIds: ['c1'],
+      })
+      .returning();
+    if (answer === undefined) throw new Error('insert into tutor_answers returned no row');
+
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'tutor_answer',
+      artefactId: answer.id,
+      provider: 'acme-llm',
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: 2,
+      estimatedCost: NON_ZERO_COST,
+    });
+
+    const rows = (await rowsFor(sessionId)).filter((row) => row.artefactKind === 'tutor_answer');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      provider: 'acme-llm',
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: 2,
+      // Stored verbatim: the ledger never prices the tutor call.
+      estimatedCost: NON_ZERO_COST,
+      artefactId: answer.id,
+    });
+    expect(rows[0]?.estimatedCost).toBe('0.250000');
+
+    const joined = await db
+      .select({ id: schema.tutorAnswers.id })
+      .from(schema.costEntries)
+      .innerJoin(schema.tutorAnswers, eq(schema.costEntries.artefactId, schema.tutorAnswers.id))
+      .where(eq(schema.costEntries.artefactKind, 'tutor_answer'));
+    expect(joined).toEqual([{ id: answer.id }]);
+  });
+
+  it('records one note row that joins to a real notes row', async () => {
+    const sessionId = await aSession();
+    const { lessonId } = await seedLessonChain(sessionId);
+    const [note] = await db
+      .insert(schema.notes)
+      .values({
+        lessonId,
+        payload: { schemaVersion: 1, title: 'Why Earth has seasons' },
+        renderedMarkdown: '# Why Earth has seasons',
+        renderedFormat: 'markdown.v1',
+      })
+      .returning();
+    if (note === undefined) throw new Error('insert into notes returned no row');
+
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'note',
+      artefactId: note.id,
+      provider: 'acme-notes-llm',
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: 1,
+      estimatedCost: NON_ZERO_COST,
+    });
+
+    const rows = (await rowsFor(sessionId)).filter((row) => row.artefactKind === 'note');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      provider: 'acme-notes-llm',
+      model: MODEL,
+      promptVersion: PROMPT_VERSION,
+      units: 1,
+      estimatedCost: NON_ZERO_COST,
+      artefactId: note.id,
+    });
+    expect(rows[0]?.estimatedCost).toBe('0.250000');
+
+    const joined = await db
+      .select({ id: schema.notes.id })
+      .from(schema.costEntries)
+      .innerJoin(schema.notes, eq(schema.costEntries.artefactId, schema.notes.id))
+      .where(eq(schema.costEntries.artefactKind, 'note'));
+    expect(joined).toEqual([{ id: note.id }]);
   });
 });
