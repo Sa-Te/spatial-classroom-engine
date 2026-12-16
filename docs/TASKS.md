@@ -14,7 +14,30 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T41 — Moderation contracts
+
+- **Status:** ready
+- **Files:** `packages/contracts/src/moderation.ts` (new), `packages/contracts/src/moderation.test.ts` (new), `packages/contracts/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §7, §13, §20, `docs/TASKS.md` (architect only; coder stages unchanged). No other file.
+- **Contract:** P4 frozen decisions `P4-contracts`, `P4-dod-6`, `P4-prompt-injection`, `P4-tables`; ADR 0019 already records `ModerationSignal` and `ModerationDecision` at decision level (no second ADR); ADR 0011 and AGENTS §1.2 invariant 11 give the reversible ladder and human-only removal. `packages/contracts/test-helpers.ts` exists and must be used (no third copy of `issuePaths`/`unrecognizedKeys`).
+- **Pre-flight findings (2026-12-16):**
+  - T41 is not yet a task record; the phase header says T41 next.
+  - `docs/TECHNICAL_DESIGN.md` §20 names only "ladder, reversibility, sensitivity profile, human-only permanent removal" — **no signal kinds and no severity levels**. ADR 0011 names the autonomous actions warn, mute, pause (and human-only removal) but no signal kinds or severities. Therefore the Done-when's sets are **adopted by instruction**: kinds `profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`; severities `low`, `medium`, `high`; levels `clear`, `warned`, `muted`, `paused`; actions `none`, `warn`, `mute`, `pause` (no `remove`). §20 records the adopted vocabularies and must say they are adopted by instruction.
+  - §13's `moderation_events` columns are `id, session_id, level, signal, action, reversible, created_at`; T41's §13 note records that a row logs kind, severity and detectorVersion (in the strict signal) and never a transcript or media.
+- **Done when:**
+  - `ModerationSignalSchema` is strict and its field set is exactly `kind`, `severity` and `detectorVersion`. There is no field for media, audio, video, frames, image, dataUrl, base64, url, transcript, text or rawText, and a test asserts each of those keys is rejected as an unknown key.
+  - `kind` is a closed union using the design's vocabulary if one exists; otherwise `profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`, with §20 recording that the set is adopted by instruction.
+  - `severity` is a closed union `low`, `medium`, `high`, on the same rule.
+  - `detectorVersion` is a required string matching `^[A-Za-z0-9._-]{1,32}$`. A test feeds `'data:audio/wav;base64,AAAA'` and asserts rejection, so the one free-text field cannot carry media or prose.
+  - `ModerationLevelSchema` is a closed union `clear`, `warned`, `muted`, `paused`. There is no `removed` value and a test asserts `'removed'` is rejected.
+  - `ModerationActionSchema` is a closed union `none`, `warn`, `mute`, `pause`. There is no `remove` action and a test asserts `'remove'` is rejected — the ladder's "never permanently removes" is a type-level property, not a code convention.
+  - `ModerationDecisionSchema` is strict with exactly `level`, `action` and `reversible`, where `reversible` is `z.literal(true)`. A test asserts `reversible: false` fails to parse, so an autonomous irreversible decision is unrepresentable.
+  - All four schemas are exported from `index.ts`; nothing existing changes shape.
+  - §20 records the closed vocabularies, the absence of any removal action or level, and that the detector emits only these three fields; §13 records that a `moderation_events` row logs kind, severity and detectorVersion and never a transcript or media; §7 records that the decision is the ladder's output and carries no learner-facing message, because copy is derived from the action in the UI rather than stored as generated text.
+  - No ADR: 0019 already records `ModerationSignal` and `ModerationDecision` at decision level.
+- **Out of scope:** ladder logic/transition ordering (T50), signal route/persistence (T51), migration/schema (T42), any `remove`/`removed` value, any severity ordering rule, any existing agreement/contract change, dependency or lockfile change.
+- **Proving command:** `pnpm --filter @sce/contracts exec vitest run src/moderation.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** api-and-interface-design, then security-and-hardening, then test-driven-development.
+- **Estimated:** about 110 non-test lines plus tests. If your extraction puts it over 200, stop and report.
 
 ## Deferred housekeeping
 
