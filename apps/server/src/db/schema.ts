@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
+  foreignKey,
   integer,
   jsonb,
   numeric,
@@ -149,5 +151,126 @@ export const buildEvents = pgTable(
       'build_events_state_check',
       sql`${table.state} in ('queued', 'researching', 'planning', 'composing', 'directing', 'validating', 'ready', 'failed')`,
     ),
+  ],
+);
+
+// The five P4 tables (migration 0005, docs/TECHNICAL_DESIGN.md §13, P4-tables).
+// Every foreign key and check carries an explicit name so a failure in a test or
+// a log names the rule that fired. All foreign keys cascade from their parent.
+
+export const teachers = pgTable('teachers', {
+  // Logical id such as `teacher.maya`, not a uuid; personas are named reference
+  // rows (P4-personas). Seeding belongs to T44; T42 only creates the table.
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  archetype: text('archetype').notNull(),
+  voiceId: text('voice_id').notNull(),
+  registerByAge: jsonb('register_by_age').notNull(),
+  style: text('style').notNull(),
+  avatarRef: text('avatar_ref').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notes = pgTable(
+  'notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    lessonId: uuid('lesson_id').notNull(),
+    // Structured NoteArtifact only; the derived Markdown lives in its own column
+    // and is never trusted back from the payload (T40).
+    payload: jsonb('payload').notNull(),
+    renderedMarkdown: text('rendered_markdown').notNull(),
+    renderedFormat: text('rendered_format').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'notes_lesson_id_lessons_id_fk',
+      columns: [table.lessonId],
+      foreignColumns: [lessons.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const tutorAnswers = pgTable(
+  'tutor_answers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    lessonId: uuid('lesson_id').notNull(),
+    answer: text('answer').notNull(),
+    // Milliseconds from lesson start; the resume directive must never be negative.
+    resumeAtMs: integer('resume_at_ms').notNull(),
+    groundedClaimIds: jsonb('grounded_claim_ids').notNull(),
+    // Deliberately no question or learner-input column: question text is not
+    // persisted (P4-tables, AGENTS.md §1.2 invariant 10).
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'tutor_answers_session_id_sessions_id_fk',
+      columns: [table.sessionId],
+      foreignColumns: [sessions.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'tutor_answers_lesson_id_lessons_id_fk',
+      columns: [table.lessonId],
+      foreignColumns: [lessons.id],
+    }).onDelete('cascade'),
+    check('tutor_answers_resume_at_ms_check', sql`${table.resumeAtMs} >= 0`),
+  ],
+);
+
+export const moderationEvents = pgTable(
+  'moderation_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    level: text('level').notNull(),
+    signal: jsonb('signal').notNull(),
+    action: text('action').notNull(),
+    reversible: boolean('reversible').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'moderation_events_session_id_sessions_id_fk',
+      columns: [table.sessionId],
+      foreignColumns: [sessions.id],
+    }).onDelete('cascade'),
+    // The closed vocabularies are enforced in the database, not only in the
+    // contracts: `remove` and `removed` cannot be stored even if the ladder is
+    // wrong (P4-dod-6, AGENTS.md §1.2 invariant 11).
+    check(
+      'moderation_events_level_check',
+      sql`${table.level} in ('clear', 'warned', 'muted', 'paused')`,
+    ),
+    check(
+      'moderation_events_action_check',
+      sql`${table.action} in ('none', 'warn', 'mute', 'pause')`,
+    ),
+    check('moderation_events_reversible_check', sql`${table.reversible} = true`),
+  ],
+);
+
+export const consents = pgTable(
+  'consents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectId: uuid('subject_id').notNull(),
+    purpose: text('purpose').notNull(),
+    version: text('version').notNull(),
+    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull(),
+    // Withdrawal and retention are OPEN-5/P6; the column exists so a future
+    // flow needs no migration (mirrors sessions.expires_at).
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: 'consents_subject_id_sessions_id_fk',
+      columns: [table.subjectId],
+      foreignColumns: [sessions.id],
+    }).onDelete('cascade'),
+    check('consents_purpose_check', sql`${table.purpose} = 'age_gate'`),
   ],
 );
