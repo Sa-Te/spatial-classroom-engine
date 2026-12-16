@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Manipulable, SceneSpec } from '@sce/contracts';
 import { createInitialWorld } from '@sce/timeline';
-import { ManipulableControl } from './manipulable.js';
-import { createWorldStore } from './world-store.js';
+import { ManipulableControl } from './manipulable';
+import { createWorldStore } from './world-store';
 
 // The control, not the renderer: jsdom asserts the semantic DOM element and the
 // world transition it writes (docs/TECHNICAL_DESIGN.md §11, §19). No WebGL mock,

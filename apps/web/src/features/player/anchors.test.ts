@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANCHOR_NAMES, ANCHOR_POSITIONS_M, type AnchorName } from './anchors.js';
+import { ANCHOR_NAMES, ANCHOR_POSITIONS_M, type AnchorName } from './anchors';
 
 // The ten signed anchor names are a contract with the art pipeline
 // (docs/TECHNICAL_DESIGN.md §11): renaming one is a breaking change, and a cue

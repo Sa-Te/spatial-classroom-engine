@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '@sce/timeline';
-import { createWorldStore, type WorldEvent } from './world-store.js';
+import { createWorldStore, type WorldEvent } from './world-store';
 
 // The mutable world cache (docs/TECHNICAL_DESIGN.md §5.1). The point of the
 // store is that a frame-rate write is cheap and invisible to React: only a
@@ -78,6 +78,59 @@ describe('createWorldStore', () => {
     store.setWorld(worldAt(3), 'finish');
     expect(notifications).toBe(1);
     expect(store.getSnapshot().atMs).toBe(3);
+  });
+
+  it('notifies frame subscribers on every silent write with the stored snapshot, and discrete subscribers 0 times', () => {
+    const store = createWorldStore(initialWorld);
+    const frames: Array<{ written: number; stored: number }> = [];
+    let events = 0;
+    store.subscribe(() => {
+      events += 1;
+    });
+    store.subscribeFrames((world) => {
+      frames.push({ written: world.atMs, stored: store.getSnapshot().atMs });
+    });
+
+    const silentFrameCount = 120;
+    for (let frame = 1; frame <= silentFrameCount; frame += 1) {
+      store.setWorld(worldAt(frame));
+    }
+
+    expect(frames).toHaveLength(silentFrameCount);
+    expect(frames[0]).toEqual({ written: 1, stored: 1 });
+    expect(frames[silentFrameCount - 1]).toEqual({
+      written: silentFrameCount,
+      stored: silentFrameCount,
+    });
+    expect(events, `${silentFrameCount} silent writes notify 0 discrete subscribers`).toBe(0);
+  });
+
+  it('notifies frame subscribers on a discrete write too, after the world is stored', () => {
+    const store = createWorldStore(initialWorld);
+    const frames: number[] = [];
+    store.subscribeFrames(() => {
+      frames.push(store.getSnapshot().atMs);
+    });
+
+    store.setWorld(worldAt(7), 'play');
+
+    expect(frames).toEqual([7]);
+  });
+
+  it('stops notifying frame subscribers after unsubscribe', () => {
+    const store = createWorldStore(initialWorld);
+    const frames: number[] = [];
+    const unsubscribe = store.subscribeFrames((world) => {
+      frames.push(world.atMs);
+    });
+
+    store.setWorld(worldAt(1));
+    expect(frames).toEqual([1]);
+
+    unsubscribe();
+    store.setWorld(worldAt(2));
+    store.setWorld(worldAt(3), 'pause');
+    expect(frames).toEqual([1]);
   });
 
   it('imports no React: the store is mutable state outside the component tree', () => {

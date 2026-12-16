@@ -4,16 +4,16 @@ import { useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from 'three';
 import type { DirectionalLight } from 'three';
-import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors.js';
-import { cameraPose } from './scene-description.js';
+import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors';
+import { cameraPose } from './scene-description';
 import {
   createReferenceScene,
   sunLight,
   type ReferenceSceneDescription,
   type SurfaceDescription,
-} from './reference-scene.js';
-import { Teacher } from './teacher.js';
-import type { WorldStore } from './world-store.js';
+} from './reference-scene';
+import { Teacher } from './teacher';
+import type { WorldStore } from './world-store';
 
 // A directional light carries a direction, not a distance, and a world with no
 // light cue is mounted at intensity 0. This position is therefore never lit; the

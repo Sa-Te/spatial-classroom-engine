@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlayerError } from '@sce/timeline';
-import { announce, type AnnouncementInput } from './announcements.js';
+import { announce, type AnnouncementInput } from './announcements';
 
 // The pure announcement diff (docs/TECHNICAL_DESIGN.md §19, `P3-a11y-announce`).
 // No React, no DOM: the live region's flood control is asserted in numbers.

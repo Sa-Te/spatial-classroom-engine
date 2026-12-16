@@ -3,7 +3,7 @@
 import type { Manipulable } from '@sce/contracts';
 import { applyManipulable } from '@sce/timeline';
 import type { ChangeEvent } from 'react';
-import type { WorldStore } from './world-store.js';
+import type { WorldStore } from './world-store';
 
 // The manipulable is simulation state, not a canned animation: the learner sets
 // a named parameter and the render follows (AGENTS.md §1.7.6, §11, §19). It is a

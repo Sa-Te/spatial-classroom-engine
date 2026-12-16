@@ -4,8 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Manipulable, SceneSpec } from '@sce/contracts';
 import { createInitialWorld, PlayerError } from '@sce/timeline';
-import { DomFallback, type DomFallbackProps } from './dom-fallback.js';
-import { createWorldStore } from './world-store.js';
+import { DomFallback, type DomFallbackProps } from './dom-fallback';
+import { createWorldStore } from './world-store';
 
 // The semantic DOM fallback (docs/TECHNICAL_DESIGN.md §19). jsdom asserts roles,
 // accessible names, the live region and the injected handlers. Real Tab-key
@@ -186,7 +186,8 @@ describe('dom-fallback.tsx source', () => {
   it('imports the reused T36 control and no renderer, physics or network module', () => {
     const source = sourceOf('dom-fallback.tsx');
 
-    expect(source).toMatch(/from ['"]\.\/manipulable\.js['"]/);
+    expect(source).toMatch(/from ['"]\.\/manipulable['"]/);
+    expect(source).not.toMatch(/from ['"]\.\/manipulable\.js['"]/);
     expect(source).not.toMatch(/from ['"]three/);
     expect(source).not.toMatch(/@react-three/);
     expect(source).not.toMatch(/@sce\/scene\/physics/);

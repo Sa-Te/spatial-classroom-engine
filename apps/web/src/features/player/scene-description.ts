@@ -1,5 +1,5 @@
 import type { CameraFraming } from '@sce/contracts';
-import type { AnchorName, Vec3M } from './anchors.js';
+import type { AnchorName, Vec3M } from './anchors';
 
 export interface CameraPose {
   readonly positionM: Vec3M;

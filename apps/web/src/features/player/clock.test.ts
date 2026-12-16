@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ManualClock, type Clock } from '@sce/timeline';
-import { BrowserClock } from './clock.js';
+import { BrowserClock } from './clock';
 
 // The clock contract (AGENTS.md §1.2 invariant 4, docs/TECHNICAL_DESIGN.md
 // §5.1): one method, `now()`. Only the manual clock may move time by hand.

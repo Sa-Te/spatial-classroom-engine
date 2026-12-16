@@ -4,9 +4,9 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Object3D } from 'three';
 import type { WorldState } from '@sce/timeline';
-import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors.js';
-import { aimFrom, type AimRefusalCode, type ArmAim, type HeadAim } from './aim.js';
-import type { WorldStore } from './world-store.js';
+import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors';
+import { aimFrom, type AimRefusalCode, type ArmAim, type HeadAim } from './aim';
+import type { WorldStore } from './world-store';
 
 /**
  * The aim the rig receives for one world, resolved once per frame from the pure

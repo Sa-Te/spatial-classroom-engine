@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPlayer, PlayerError } from '@sce/timeline';
 import type { Player, Timeline, WorldState } from '@sce/timeline';
-import { BrowserClock, type Clock } from './clock.js';
-import { createWorldStore, type WorldStore } from './world-store.js';
+import { BrowserClock, type Clock } from './clock';
+import { createWorldStore, type WorldStore } from './world-store';
 
 export type PlayerStatus = 'idle' | 'playing' | 'paused' | 'finished' | 'error';
 
