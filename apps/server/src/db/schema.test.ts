@@ -427,7 +427,7 @@ describe('P4 schema (migration 0005)', () => {
       await db
         .insert(schema.teachers)
         .values({
-          id: 'teacher.maya',
+          id: 'teacher.sample',
           displayName: 'Maya',
           archetype: 'socratic_explainer',
           voiceId: 'logical.teacher.maya',
@@ -503,7 +503,7 @@ describe('P4 schema (migration 0005)', () => {
       voiceId: teacherRow?.voiceId,
       registerByAge: teacherRow?.registerByAge,
     }).toEqual({
-      id: 'teacher.maya',
+      id: 'teacher.sample',
       displayName: 'Maya',
       voiceId: 'logical.teacher.maya',
       registerByAge: { '16+': 'Warm Socratic explainer.' },
