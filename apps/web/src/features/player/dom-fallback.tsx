@@ -1,0 +1,66 @@
+'use client';
+
+import type { Manipulable } from '@sce/contracts';
+import type { PlayerError } from '@sce/timeline';
+import { ManipulableControl } from './manipulable.js';
+import type { PlayerStatus } from './use-player.js';
+import type { WorldStore } from './world-store.js';
+
+// The semantic DOM fallback (docs/TECHNICAL_DESIGN.md §19): every essential
+// action is a real labelled element with no renderer. Presentational on purpose
+// — the handlers are injected, so T38 mounts it with the real player handle and
+// the restart wiring. It adopts T36's ManipulableControl as-is (no second
+// control) and carries no CSS motion and no inline styles.
+
+export interface DomFallbackProps {
+  readonly status: PlayerStatus;
+  readonly error: PlayerError | null;
+  readonly narrationText: string;
+  readonly manipulable: Manipulable;
+  readonly store: WorldStore;
+  readonly announcement: string | null;
+  readonly onPlay: () => void;
+  readonly onPause: () => void;
+  readonly onRestart: () => void;
+}
+
+function playLabel(status: PlayerStatus): string {
+  if (status === 'playing') {
+    return 'Pause';
+  }
+  if (status === 'paused') {
+    return 'Resume';
+  }
+  return 'Play';
+}
+
+export function DomFallback({
+  status,
+  error,
+  narrationText,
+  manipulable,
+  store,
+  announcement,
+  onPlay,
+  onPause,
+  onRestart,
+}: DomFallbackProps) {
+  const playing = status === 'playing';
+
+  return (
+    <section aria-label="Lesson player">
+      <button type="button" data-status={status} onClick={playing ? onPause : onPlay}>
+        {playLabel(status)}
+      </button>
+      <button type="button" onClick={onRestart}>
+        Restart
+      </button>
+      <ManipulableControl manipulable={manipulable} store={store} />
+      <p>{narrationText}</p>
+      {error !== null ? <p>Playback error: {error.message}</p> : null}
+      <div role="status" aria-live="polite">
+        {announcement ?? ''}
+      </div>
+    </section>
+  );
+}
