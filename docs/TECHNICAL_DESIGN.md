@@ -274,6 +274,8 @@ An empty-refs claim cannot reach a scene brief, and the proof is structural rath
 
 **The tutor and note contracts (T40, [ADR 0019](adr/0019-p4-contract-set.md)).** `TutorQuestionSchema` in `packages/contracts/src/tutor.ts` is a learner question at a lesson offset: `TutorQuestion { text non-empty string, atMs integer >= 0 }`. `TutorAnswerSchema` is a grounded answer: `TutorAnswer { id uuid, answer non-empty string, groundedClaimIds non-empty array of non-empty strings, resume { atMs integer >= 0 } }`, where `id` is the `tutor_answers` row uuid (T42), never a lesson id. Both are strict at every level. The resume bound `[0, lessonDurationMs]` is NOT a schema check — a schema cannot know a lesson's duration — and is a runtime check owned by T46/T47 against `timeline.durationMs`. `NoteArtifactSchema` in `packages/contracts/src/note.ts` is the stored `notes.payload`: `schemaVersion` literal 1, `lessonId` uuid, `lessonVersion` integer >= 1, `evidencePacketId` uuid, `generatedAt` ISO datetime, `title` non-empty, `topic` non-empty (adopted as a non-empty string by instruction, not §6's `TopicRef`), `sections` (array min 1, each `{ heading non-empty, claimIds non-empty }`), `claims` (array min 1, each `{ claimId non-empty, text non-empty }`) and `sources` (array min 1, reusing `SourceSchema` from `evidence.ts`). It is strict at every object level and carries NO rendered Markdown or prose field the renderer trusts: the Markdown is T48's derived output in its own `notes.rendered_markdown` column, and `rendered_format` stays the format identifier. Claim ids reuse `Claim['id']` from `evidence.ts` with non-empty enforced at these boundaries, because `evidence.ts` exports no runtime claim-id schema.
 
+**The moderation decision contract (T41, [ADR 0019](adr/0019-p4-contract-set.md)).** `ModerationSignal` is exactly `{ kind, severity, detectorVersion }` (closed kind/severity, detectorVersion pattern `^[A-Za-z0-9._-]{1,32}$`, no media/text/url field); `ModerationDecision` is exactly `{ level, action, reversible: true }` (levels clear/warned/muted/paused, actions none/warn/mute/pause; no removed/remove); the decision is the ladder's output (T50 owns transitions and any severity ordering) and carries no learner-facing message — UI copy is derived from the action rather than stored as generated text; severity ordering is not in the contract.
+
 ### 7.1  Course splitting
 
 When scope exceeds one lesson, the planner emits a CoursePlan with named lessons and per-lesson coverage. The learner accepts the arc, picks one lesson, or starts from the beginning. Follow-up lessons inherit the same evidence packet unless explicitly re-researched.
@@ -831,6 +833,8 @@ A failed build keeps `status = 'building'` and `ready_at = null`: `ready_at` is 
 
 **The tutor and note payloads (T40, [ADR 0019](adr/0019-p4-contract-set.md)).** `notes.payload` stores the structured `NoteArtifact` jsonb only; it carries no rendered Markdown or prose field the renderer trusts. The derived Markdown is stored in its own `rendered_markdown` text column — added to §13's `notes` row above and **adopted by instruction** (T42 creates it) — while `rendered_format` stays the format identifier. `tutor_answers` (defined by `P4-tables` for migration 0005, T42; not yet created) stores the generated answer, its `resume` and its grounded claim IDs, with `id` equal to `TutorAnswer.id` and the ledger's `artefact_id`; learner question text is deliberately not persisted. The note reuses `SourceSchema`/`Source` from `evidence.ts` and `Claim['id']` for claim IDs, enforcing non-empty at the note boundary because `evidence.ts` exports no runtime claim-id schema; `NoteArtifact.topic` is adopted as a non-empty string by instruction.
 
+**The moderation event payload (T41, [ADR 0019](adr/0019-p4-contract-set.md)).** A `moderation_events` row (columns id, session_id, level, signal, action, reversible, created_at; T42 creates it) logs the strict signal's `kind`, `severity` and `detectorVersion` in `signal`, plus `level`, `action` and `reversible`; it never logs a transcript, raw text, audio, video or media; the action cannot be `remove` and the level cannot be `removed`; the learner's question/transcript is not persisted.
+
 ### 13.1  Storage rules
 
 - Never persist per-frame pose history.
@@ -1054,6 +1058,10 @@ Level A and AA criteria not listed above do not apply to this DOM-only UI: it ha
 | Cross-session access | unguessable ids; ownership check on every read and write |
 | Moderation false positives | ladder, reversibility, sensitivity profile, human-only permanent removal |
 | Supply chain | pinned deps, lockfile, advisory checks, dependency budget |
+
+### 20.1  Moderation contract vocabulary (T41, ADR 0019)
+
+The closed kind set `profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic` and severity set `low`, `medium`, `high` are **adopted by instruction**: §20 and ADR 0011 named no signal kinds or severity levels. Levels are `clear`, `warned`, `muted`, `paused`; actions are `none`, `warn`, `mute`, `pause` — no `remove` action and no `removed` level, because permanent removal remains human-only and unavailable in the contract (AGENTS.md §1.2 invariant 11, ADR 0011). The detector emits only `kind`, `severity` and `detectorVersion` in a strict object: no media, audio, video, frames, image, dataUrl, base64, url, transcript, text or rawText field exists, and `detectorVersion` matches `^[A-Za-z0-9._-]{1,32}$` so it cannot carry a data URL or prose. `reversible` is the literal `true`, so an autonomous irreversible decision is unrepresentable. No severity ordering lives in the contract; the ladder (T50) owns transitions and any ordering rule.
 
 ## 21  Deployment evolution
 

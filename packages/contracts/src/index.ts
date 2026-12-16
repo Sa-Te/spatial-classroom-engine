@@ -79,6 +79,20 @@ export {
 } from './tutor.js';
 export { NoteArtifactSchema, type NoteArtifact } from './note.js';
 export {
+  ModerationActionSchema,
+  ModerationDecisionSchema,
+  ModerationKindSchema,
+  ModerationLevelSchema,
+  ModerationSeveritySchema,
+  ModerationSignalSchema,
+  type ModerationAction,
+  type ModerationDecision,
+  type ModerationKind,
+  type ModerationLevel,
+  type ModerationSeverity,
+  type ModerationSignal,
+} from './moderation.js';
+export {
   AxisParameterSchema,
   LearnerEnableGrabSchema,
   LearnerHoldSilenceSchema,
