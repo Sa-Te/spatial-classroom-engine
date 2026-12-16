@@ -1,5 +1,5 @@
-import type { ZodType } from 'zod';
 import { describe, expect, it } from 'vitest';
+import { issuePaths, unrecognizedKeys } from '../test-helpers.js';
 import { REGISTER_AGE_BAND, TeacherViewSchema } from './teacher.js';
 
 // A view in the shape of docs/TECHNICAL_DESIGN.md §13's `teachers` row, with
@@ -14,20 +14,6 @@ const teacherViewExample = {
   style: 'Socratic, concrete questions',
   avatarRef: 'avatars/teacher-maya.glb',
 };
-
-function issuePaths(schema: ZodType, payload: unknown): string[] {
-  const result = schema.safeParse(payload);
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
-}
-
-function unrecognizedKeys(schema: ZodType, payload: unknown): string[] {
-  const result = schema.safeParse(payload);
-  return result.success
-    ? []
-    : result.error.issues.flatMap((issue) =>
-        issue.code === 'unrecognized_keys' ? issue.keys : [],
-      );
-}
 
 describe('TeacherViewSchema', () => {
   it('parses a §13 teacher view for the closed 16+ band unchanged', () => {

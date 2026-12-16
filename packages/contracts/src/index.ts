@@ -72,6 +72,13 @@ export {
   type ConsentView,
 } from './consent.js';
 export {
+  TutorAnswerSchema,
+  TutorQuestionSchema,
+  type TutorAnswer,
+  type TutorQuestion,
+} from './tutor.js';
+export { NoteArtifactSchema, type NoteArtifact } from './note.js';
+export {
   AxisParameterSchema,
   LearnerEnableGrabSchema,
   LearnerHoldSilenceSchema,

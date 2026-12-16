@@ -14,7 +14,29 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T40 — Tutor and note contracts
+
+- **Status:** ready
+- **Files:** `packages/contracts/src/tutor.ts` (new), `packages/contracts/src/note.ts` (new), `packages/contracts/src/tutor.test.ts` (new), `packages/contracts/src/note.test.ts` (new), `packages/contracts/src/index.ts`, `packages/contracts/test-helpers.ts` (new, if the shared-helper extraction is safe — see pre-flight), `packages/contracts/src/teacher.test.ts` and `packages/contracts/src/consent.test.ts` (use the shared helper if extracted), `docs/TECHNICAL_DESIGN.md` §7, §13 and §22, `docs/TASKS.md` (architect only; coder stages unchanged). No other file.
+- **Contract:** P4 frozen decisions `P4-contracts`, `P4-transport`, `P4-dod-1`, `P4-dod-2`, `P4-dod-3`, `P4-notes`, `P4-tables`; ADR 0019 already records `TutorQuestion`, `TutorAnswer` and `NoteArtifact` at decision level (no second ADR). Existing contracts in `evidence.ts`: `SourceSchema`/`Source` are exported (fields `id`, `url`, `title`, `publisher`, `retrievedAt`, `excerpt`, optional `licence`) and MUST be reused for the note's `sources`, never restated. `ClaimSchema`/`Claim` are exported; `Claim.id` is a plain `string` with no exported claim-id schema — reuse the `Claim['id']` type and enforce non-empty at this boundary, and say so in §13/report rather than changing `evidence.ts`.
+- **Pre-flight findings (2026-12-16):**
+  - T40 has no task record yet; the phase header says T40 next.
+  - `packages/contracts/tsconfig.build.json` includes `src/**/*.ts` and excludes `node_modules`, `dist`, `src/**/*.test.ts`, so a helper at `packages/contracts/test-helpers.ts` (outside `src/`) is importable by tests and excluded from the build. Prefer extracting `issuePaths`/`unrecognizedKeys` there once and using it in all four test files (teacher, consent, tutor, note); verify `pnpm build:packages` emits no helper into `dist`. If the extraction proves unsafe, keep the copies and record the exact reason in the report/§13 instead of duplicating silently.
+  - §22's ADR index stops at 0014; add the missing rows for 0015, 0016, 0018 and 0019 in the existing table format (authorised catch-up).
+  - §13's `notes` row is `id, lesson_id, payload jsonb, rendered_format, created_at`; `tutor_answers` is defined by `P4-tables` for migration 0005 (T42) and is not yet listed in §13's table — the T40 §13 paragraph records what the tutor answer row carries per `P4-tables` without claiming the table exists yet.
+  - Where the design names no field, adopt one and mark it in §13 as adopted by instruction (for example `NoteArtifact.topic` is a non-empty string per this run's Done-when; do not silently restate `TopicRef`).
+- **Done when:**
+  - `TutorQuestionSchema` is strict: `text` non-empty, `atMs` an integer >= 0. It rejects an empty text, a negative or non-integer `atMs`, and any unknown key.
+  - `TutorAnswerSchema` is strict: `id` uuid, `answer` non-empty, `groundedClaimIds` an array of non-empty strings with at least one entry, `resume` an object exactly `{ atMs: integer >= 0 }`. It rejects an empty `groundedClaimIds` array, an empty string inside it, a missing `resume`, and any unknown key. `id` is the `tutor_answers` row uuid created at T42; it is not a lesson id.
+  - The resume bound `[0, lessonDurationMs]` is NOT a schema check (a schema cannot know a lesson's duration). §7 records that T46/T47 own the bound as a runtime check against `timeline.durationMs`.
+  - `NoteArtifactSchema` is strict: `schemaVersion` literal 1, `lessonId` uuid, `lessonVersion` integer >= 1, `evidencePacketId` uuid, `generatedAt` ISO datetime, `title` non-empty, `topic` non-empty, `sections` (array min 1, each with a non-empty `heading` and a non-empty `claimIds` array), `claims` (array min 1, each with a non-empty `claimId` and non-empty `text`) and `sources` (array min 1). It rejects an empty `sections` array, a claim with an empty `claimId`, a shape with no sources, and any unknown key.
+  - The note reuses the existing `SourceSchema`/`Source` contract and the existing claim-id type (`Claim['id']`; non-empty enforced here) from `evidence.ts`. It does not restate `Source`; if a projection were genuinely required, §13 and the report would name the reason rather than quietly defining a second source shape.
+  - The note payload carries NO rendered Markdown and no prose field the renderer must trust: the Markdown is T48's derived output stored in its own `notes.rendered_markdown` column (`rendered_format` stays the format identifier; adopted by instruction, T42 creates it). §13 says so.
+  - Both schemas (plus inferred types) are exported from `index.ts`; no existing P1, P2 or P3 shape changes. No ADR: 0019 already records the P4 contract set.
+- **Out of scope:** moderation contracts (T41), migration/schema (T42), ledger kinds (T43), personas/routes (T44+), any change to `evidence.ts` or existing schemas, any new ADR, any dependency or lockfile change.
+- **Proving command:** `pnpm --filter @sce/contracts exec vitest run src/tutor.test.ts src/note.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** api-and-interface-design, then test-driven-development.
+- **Estimated:** about 160 non-test lines plus tests. If your extraction puts it over 250, stop and report before writing code.
 
 ## Deferred housekeeping
 
