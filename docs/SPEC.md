@@ -168,7 +168,7 @@ OPEN-1, OPEN-2, OPEN-7 and OPEN-8 are resolved. Every other item carries the pha
 |---|---|---|
 | OPEN-1 | **Resolved** — no free TTS returns per-word boundaries, so the proportional fallback is the permanent path for free engines; a paid provider that returns timestamps may be added behind `TtsProvider` later. P2 ships the port and the mock only. | [DERIVED: docs/ROADMAP.md P2 "Frozen decisions (human, 2026-12-01)"] |
 | OPEN-2 | **Resolved** — the playback drift ceiling is 50 ms worst case, measured in the browser; see docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)" (P3-drift, OPEN-2). | [DERIVED: docs/ROADMAP.md P3 "Frozen decisions (human, 2026-12-05)"] |
-| OPEN-3 | [OPEN] Which three teacher personas launch, and who writes their voice and register? — **Deferred to:** P4. | [DERIVED: AGENTS.md §1.19] |
+| OPEN-3 | **Resolved** — three original personas launch: teacher.maya (warm Socratic explainer), teacher.sol (patient concrete scientist), teacher.nia (brisk practical coach); register paragraphs need TJ's approval on T44's PR; voiceId stays a logical label with no real TTS voice in P4. See docs/ROADMAP.md P4 "Frozen decisions (human, 2026-12-16)" (P4-personas). | [DERIVED: docs/ROADMAP.md P4 "Frozen decisions (human, 2026-12-16)"] |
 | OPEN-4 | [OPEN] Does V1 include live web search or only curated knowledge? — **Deferred to:** P2. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-5 | [OPEN] What is the retention window for anonymous sessions and generated lessons? — **Deferred to:** P6. | [DERIVED: AGENTS.md §1.19] |
 | OPEN-6 | [OPEN] What is the product name and domain? — **Deferred to:** P7. | [DERIVED: AGENTS.md §1.19] |
