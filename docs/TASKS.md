@@ -14,7 +14,26 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T45 — The 16+ gate, consent, and teacher selection — `feat(session): require the 16+ gate, record consent and persist the chosen teacher` (branch `feat/p4-t45-age-gate`).
+  - **Objective:** enforce the server-authoritative 16+ gate on `POST /api/v1/sessions` before any other validation, record the `consents` row in the same transaction as session and topic, validate optional `teacherId` against `teachers` and persist it in `sessions.teacher_id` via additive migration `0007`, without changing `SessionViewSchema`.
+  - **Files:** `apps/server/src/modules/session/session.ts`, `apps/server/src/modules/session/session.routes.ts`, `apps/server/src/modules/session/session.test.ts`, `apps/server/src/db/schema.ts`, `apps/server/drizzle/0007_*.sql` (+ generated meta), `apps/server/src/db/schema.test.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14, `docs/TASKS.md` (architect only; the coder does not edit it). Decisions also update `docs/ROADMAP.md` P4 frozen table in the same PR docs delta.
+  - **Contract:** `docs/ROADMAP.md` P4 frozen decisions `P4-dod-5`/`P4-teacher-id` plus new `P4-teacher-persist`/`P4-gate-order`/`P4-teacher-id-error`/`P4-session-view-unchanged`, `packages/contracts/src/consent.ts` (`AgeGateAcceptanceSchema`, `ConsentViewSchema`) and `ApiErrorSchema`/`SessionViewSchema` (read-only — no contract change), `docs/TECHNICAL_DESIGN.md` §13/§14, `docs/adr/0010-age-gate-and-audience-profile.md`, `docs/adr/0019-p4-contract-set.md`. Existing `teacher.maya`/`teacher.sol`/`teacher.nia` rows from T44 migration 0006.
+  - **Done when:**
+    - `POST /api/v1/sessions` refuses any request whose body does not carry `ageGateAccepted: true` with 400 and error code `AGE_GATE_REQUIRED`, parsed by `ApiErrorSchema`, and writes zero rows: `sessions`, `topics` and `consents` all unchanged. Tested by counting all three before and after.
+    - The gate is checked before `topic`, `audience` and `teacherId` validation (`P4-gate-order`). A test sends an ungated body whose `topic` is also invalid and asserts `AGE_GATE_REQUIRED`, not `VALIDATION_FAILED`.
+    - On acceptance, session, topic and the `consents` row are written in ONE transaction: purpose `age_gate`, version `1`, `subject_id` the new session id, `granted_at` from the injected clock, `withdrawn_at` null. A test asserts all three rows exist and the consent’s `subject_id` equals the session id.
+    - The consent row satisfies `ConsentViewSchema` when read back through the view shape.
+    - The gate is an attestation, not verification: §14 says so in one sentence, and no birthdate, date of birth or age field is accepted or stored.
+    - `teacherId` is optional in the body, defaults to `teacher.maya`, and is validated against the `teachers` table. An unknown id is 400 `VALIDATION_FAILED` naming `teacherId` and zero rows are written. A valid non-default id (`teacher.sol`) is persisted in `sessions.teacher_id`.
+    - Migration `0007` adds `sessions.teacher_id text not null default 'teacher.maya' references teachers(id)`. It is additive with a default, applied successfully to the persisted `sce_dev`, and fresh `sce_test` applies 0000 to 0007.
+    - No env var or feature flag can bypass the gate: a source scan asserts the session module reads no `process.env`, and that no gate-related flag token exists anywhere under `apps/server/src` (`age_gate`, `AGE_GATE_DISABLED`, `skipAgeGate`, `disableAgeGate`), with a positive control that the scanner detects present tokens.
+    - The two existing session tests are UPDATED to send `ageGateAccepted: true`, not deleted, and the report names each change. Any other existing validation test updated for the gate-first order is named in the report too.
+    - §13 records the new column and the consents semantics; §14 documents the gate, the validation order, the three error codes (`AGE_GATE_REQUIRED`, `VALIDATION_FAILED`, `SESSION_NOT_FOUND`) and the attestation sentence.
+    - No change to `SessionViewSchema`, no contract change, no new dependency.
+  - **Out of scope:** the T46 tutor module, notes module, moderation, any route that reads consents, the `SessionView` `teacherId` field, auth, birthdate or age verification, changing `packages/contracts`, any migration other than `0007`, any other task.
+  - **Proving command:** `pnpm db:up && pnpm db:migrate && pnpm --filter @sce/server exec vitest run src/modules/session src/db/schema.test.ts && pnpm typecheck && pnpm format:check`
+  - **Skill:** security-and-hardening, then test-driven-development.
+  - **Estimated:** about 190 non-test lines plus tests and the migration. If the extraction puts it over 260, split the migration from the gate and say so before writing code.
 
 ## Deferred housekeeping
 
@@ -56,6 +75,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **None of the three P3 sign-off items blocks P4 planning.**
 - **OPEN-4 is stale in `docs/SPEC.md`:** it still reads "Deferred to: P2" although P2 is closed. Live web search stays out of V1 under invariant 5 (the tutor never searches mid-sentence); P4 does not reopen OPEN-4.
 - **No `tts` artefact kind:** the absence of a `tts` cost-ledger kind is deliberate under `P4-vendor` (no TTS vendor or API key in P4), and it lands with the first real TTS adapter — not with T43, and not as a speculative row.
+- **Persisted but unread P4 state:** `sessions.teacher_id` exists but no route returns it; T53 is the likely first consumer under `P4-session-view-unchanged`. `consents` rows are written by the age-gate entry route but no route reads them in P4.
 
 ## Done
 
