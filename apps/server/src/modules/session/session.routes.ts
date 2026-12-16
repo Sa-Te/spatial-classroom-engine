@@ -1,7 +1,7 @@
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { AudienceProfileSchema } from '@sce/contracts';
+import { AgeGateAcceptanceSchema, AudienceProfileSchema } from '@sce/contracts';
 
 import * as schema from '../../db/schema.js';
 import {
@@ -12,8 +12,8 @@ import {
   type CreateSessionInput,
 } from './session.js';
 
-const AGE_GATE_REQUIRED = 'AGE_GATE_REQUIRED';
-const VALIDATION_FAILED = 'VALIDATION_FAILED';
+const AGE_GATE_REQUIRED = 'AGE_GATE_REQUIRED' as const;
+const VALIDATION_FAILED = 'VALIDATION_FAILED' as const;
 const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 
 /**
@@ -24,7 +24,7 @@ const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ErrorStatus = 400 | 404;
-type ErrorCode = 'AGE_GATE_REQUIRED' | 'VALIDATION_FAILED';
+type ErrorCode = typeof AGE_GATE_REQUIRED | typeof VALIDATION_FAILED;
 
 type ParsedBody =
   { ok: true; input: CreateSessionInput } | { ok: false; code: ErrorCode; message: string };
@@ -37,7 +37,8 @@ export interface SessionRouteDeps {
 /**
  * `@sce/server` has no zod dependency and T20 may not touch the lockfile, so the
  * request shape is checked by hand with the same rules the contract states:
- * strict object, non-empty `topic`, and `audience` validated by the real
+ * strict object, non-empty `topic`, the `ageGateAccepted` attestation parsed by
+ * the real `AgeGateAcceptanceSchema`, and `audience` validated by the real
  * `AudienceProfileSchema` — the closed enums are the part that must not drift.
  */
 export function registerSessionRoutes(
@@ -110,16 +111,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function gateRequired(): ParsedBody {
+  return {
+    ok: false,
+    code: AGE_GATE_REQUIRED,
+    message:
+      'This service is for learners aged 16 and over; send `ageGateAccepted: true` to confirm.',
+  };
+}
+
 function parseCreateBody(body: unknown): ParsedBody {
   // P4-gate-order: the literal `true` attestation is checked before any shape,
   // topic, audience or teacherId validation, and a non-object fails here too.
-  if (!isRecord(body) || body['ageGateAccepted'] !== true) {
-    return {
-      ok: false,
-      code: AGE_GATE_REQUIRED,
-      message:
-        'This service is for learners aged 16 and over; send `ageGateAccepted: true` to confirm.',
-    };
+  if (!isRecord(body)) {
+    return gateRequired();
+  }
+  if (!AgeGateAcceptanceSchema.safeParse({ ageGateAccepted: body['ageGateAccepted'] }).success) {
+    return gateRequired();
   }
 
   const allowedFields = ['topic', 'audience', 'ageGateAccepted', 'teacherId'];

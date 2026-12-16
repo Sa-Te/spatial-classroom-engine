@@ -461,6 +461,19 @@ const GATE_FLAG_TOKENS = [
   SKIP_GATE_FLAG_TOKEN,
   DISABLE_GATE_FLAG_TOKEN,
 ] as const;
+const ALLOWED_PURPOSE_LINE = `purpose: '${GATE_PURPOSE_TOKEN}',`;
+const ALLOWED_PURPOSE_CHECK_LINE = `check('consents_purpose_check', sql\`\${table.purpose} = '${GATE_PURPOSE_TOKEN}'\`),`;
+
+interface AllowedConsentPurposeLine {
+  readonly path: string;
+  readonly line: string;
+}
+
+const ALLOWED_CONSENT_PURPOSE_LINES: readonly AllowedConsentPurposeLine[] = [
+  { path: join('modules', 'session', 'session.ts'), line: ALLOWED_PURPOSE_LINE },
+  { path: join('db', 'schema.ts'), line: ALLOWED_PURPOSE_CHECK_LINE },
+  { path: join('db', 'schema.test.ts'), line: ALLOWED_PURPOSE_LINE },
+];
 
 interface ScannedFile {
   readonly path: string;
@@ -478,15 +491,22 @@ function collectTypeScriptFiles(directory: string): ScannedFile[] {
 }
 
 /**
- * `age_gate` is also the consent purpose literal required by the database
- * check, so a line naming `purpose` is the one legitimate occurrence. Any
- * other occurrence is a bypass-flag candidate.
+ * The consent purpose literal is required by the database check, so only the
+ * exact consent-purpose lines in the named files are legitimate occurrences.
+ * Any other occurrence, even one naming `purpose`, is a bypass-flag candidate.
  */
-function gateFlagHits(source: string): string[] {
+function isAllowedConsentPurposeLine(path: string, line: string): boolean {
+  const trimmed = line.trim();
+  return ALLOWED_CONSENT_PURPOSE_LINES.some(
+    (allowed) => allowed.path === path && allowed.line === trimmed,
+  );
+}
+
+function gateFlagHits(source: string, path = ''): string[] {
   return source.split('\n').flatMap((line, index) =>
     GATE_FLAG_TOKENS.filter((token) => {
       if (!line.includes(token)) return false;
-      return !(token === GATE_PURPOSE_TOKEN && line.includes('purpose'));
+      return !(token === GATE_PURPOSE_TOKEN && isAllowedConsentPurposeLine(path, line));
     }).map((token) => `line ${index + 1}: ${token}`),
   );
 }
@@ -501,9 +521,13 @@ const SOURCE_FILES = collectTypeScriptFiles(SRC_DIR);
 
 describe('the 16+ gate cannot be bypassed by an env var or flag', () => {
   it('positive control: the scanner detects a probe carrying the generated tokens and process.env', () => {
+    const purposeOnlyBypass = `if (input.purpose === '${GATE_PURPOSE_TOKEN}') return;`;
     const probe = [
       `if (${PROCESS_ENV}.${GATE_DISABLED_FLAG_TOKEN} === '1') return;`,
+      `if (${PROCESS_ENV}.${GATE_DISABLED_FLAG_TOKEN} === '1' && purpose === 'create') return;`,
       `const ${SKIP_GATE_FLAG_TOKEN} = true;`,
+      `const ${SKIP_GATE_FLAG_TOKEN} = input.purpose === '${GATE_PURPOSE_TOKEN}';`,
+      purposeOnlyBypass,
       `const ${DISABLE_GATE_FLAG_TOKEN} = true;`,
       `const ${GATE_PURPOSE_TOKEN}Flag = true;`,
     ].join('\n');
@@ -515,9 +539,16 @@ describe('the 16+ gate cannot be bypassed by an env var or flag', () => {
         token,
       ).toBe(true);
     }
+    expect(hits).toContain(`line 5: ${GATE_PURPOSE_TOKEN}`);
     expect(probe).toContain(PROCESS_ENV);
-    expect(processEnvHits(probe)).toHaveLength(1);
+    expect(processEnvHits(probe)).toHaveLength(2);
     expect(gateFlagHits('const topic = "seasons";')).toEqual([]);
+    expect(gateFlagHits(ALLOWED_PURPOSE_LINE, join('modules', 'session', 'session.ts'))).toEqual(
+      [],
+    );
+    expect(
+      gateFlagHits(ALLOWED_PURPOSE_LINE, join('modules', 'session', 'session.routes.ts')),
+    ).toEqual([`line 1: ${GATE_PURPOSE_TOKEN}`]);
   });
 
   it('reads no process.env in the session module', () => {
@@ -539,7 +570,7 @@ describe('the 16+ gate cannot be bypassed by an env var or flag', () => {
     );
 
     const hits = SOURCE_FILES.flatMap((file) =>
-      gateFlagHits(file.source).map((hit) => `${file.path}: ${hit}`),
+      gateFlagHits(file.source, file.path).map((hit) => `${file.path}: ${hit}`),
     );
     expect(hits).toEqual([]);
   });
