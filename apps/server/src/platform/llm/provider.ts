@@ -8,7 +8,7 @@
  */
 import type { ZodType } from '@sce/contracts';
 
-export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct' | 'tutor';
+export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct' | 'tutor' | 'notes';
 
 export interface LlmRequest {
   readonly kind: LlmTaskKind;
