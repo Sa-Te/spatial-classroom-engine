@@ -78,6 +78,7 @@ export {
   type TutorQuestion,
 } from './tutor.js';
 export { NoteArtifactSchema, type NoteArtifact } from './note.js';
+export { NoteViewSchema, type NoteView } from './note-view.js';
 export {
   ModerationActionSchema,
   ModerationDecisionSchema,

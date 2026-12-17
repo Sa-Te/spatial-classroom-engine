@@ -14,7 +14,26 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T49 — Notes route, note row and share read — `feat(notes): add the notes route, the note row and the share read` (branch `feat/p4-t49-notes-route`).
+  - **Objective:** add `POST /api/v1/sessions/:id/notes` returning a persisted `NoteView` (one `notes` row plus one paired `cost_entries` row through `recordCost` in one transaction), and `GET /api/v1/notes/:id` returning the stored note as a shareable capability, while keeping grounding, citation and Markdown logic in T48's `runNotes`/`renderNoteMarkdown` and recording the share read's bearer-capability limitation in §14.
+  - **Files:** `apps/server/src/modules/notes/notes.service.ts`, `apps/server/src/modules/notes/notes.routes.ts`, `apps/server/src/modules/notes/notes.routes.test.ts`, `apps/server/src/app.ts`, `packages/contracts/src/note-view.ts`, `packages/contracts/src/index.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14, `docs/TASKS.md` (architect only; the coder does not edit it). The four `P4-notes-*` decisions (`P4-notes-view`, `P4-notes-route-codes`, `P4-notes-capability`, `P4-notes-ledger-tx`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/note-view.ts` (new strict `NoteViewSchema` reusing `NoteArtifactSchema` by identity; export from `index.ts`), `packages/contracts/src/note.ts` `NoteArtifactSchema` (read-only; unchanged), `packages/contracts/src/errors.ts` `ApiErrorSchema`, `apps/server/src/modules/notes/notes.ts` `runNotes` and `note-markdown.ts` `renderNoteMarkdown` (T48), `apps/server/src/modules/cost/ledger.ts` `recordCost`, `apps/server/src/modules/lesson/lesson.ts` `getLessonView` (reuse the newest-ready-lesson reader; do not refactor `lesson.ts` exports), `apps/server/src/modules/session/session.ts` `getSession`, `apps/server/src/modules/tutor/tutor.service.ts` (reference for context loading; do not change its exports), `docs/TECHNICAL_DESIGN.md` §13 and §14, `docs/ROADMAP.md` four `P4-notes-*` decisions.
+  - **Done when:**
+    - `POST /api/v1/sessions/:id/notes` takes no body and returns 201 with a body parsed by `NoteViewSchema` in the test. A non-empty body carrying an unknown key is 400 `VALIDATION_FAILED`.
+    - Validation order, each asserted: non-uuid path 400 `VALIDATION_FAILED`; unknown session 404 `SESSION_NOT_FOUND`; session with no ready lesson 404 `LESSON_NOT_READY`.
+    - `NoteViewSchema` is exported from `@sce/contracts` and reuses `NoteArtifactSchema` by identity (zod element identity assertion, as T40 did for `Source`).
+    - On success the route inserts exactly one `notes` row — `lesson_id`, `payload`, `rendered_markdown`, `rendered_format 'markdown'` — and exactly one `cost_entries` row in one transaction through `recordCost`, with `artefact_kind 'note'`, `artefact_id` the inserted `notes` row uuid, `provider 'mock'`, the `runNotes` provenance model and promptVersion, its units, and `estimated_cost '0.000000'`. A join test asserts the ledger `artefact_id` resolves to the inserted row.
+    - A forced ledger failure leaves zero `notes` rows and zero `cost_entries` rows.
+    - Refusals: a `runNotes` `NOTE_INVALID` maps to 502 and a `NOTE_CITATION_UNRESOLVED` maps to 422, both parsed by `ApiErrorSchema`. For every refusal class a test counts `notes` and `cost_entries` before and after and asserts both unchanged.
+    - `GET /api/v1/notes/:id` returns 200 with a `NoteView` parsed by `NoteViewSchema`, including the stored `renderedMarkdown`; a non-uuid is 400 `VALIDATION_FAILED` and an unknown uuid is 404 `NOTE_NOT_FOUND`. The route reads only; it never regenerates a note.
+    - The route calls `runNotes` and `renderNoteMarkdown` from T48. No grounding, citation, renderer or Markdown logic is duplicated in the service or the route.
+    - No builder, runner, executor, moderation or lesson-write import. A source scan asserts it.
+    - Registered in `app.ts`; the existing envelope reused; no auth, CORS, rate limit or OpenAPI.
+    - §13 records the one-transaction write and the ledger pairing; §14 documents both routes with their status codes, the bearer-capability limitation, and that a note is immutable.
+  - **Out of scope:** the moderation ladder (T50), the signals route (T51), the audience evidence (T52), a note update or delete path, a second renderer, a migration, any other task. No lockfile change.
+  - **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/modules/notes && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 200 non-test lines plus tests. If the extraction puts it over 280, stop and report before writing code.
 
 ## Deferred housekeeping
 
@@ -62,6 +81,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **Conversation history is explicitly out of scope for P4:** one HTTPS turn per question, no prior answer read. A TTS ledger kind still lands with the first real TTS adapter.
 - **T47 carried reviewer lows:** duplicate `VALIDATION_FAILED` literal scopes; the rollback trigger test needs a comment on its 500. Non-blocking; not fixed in T48.
 - **The notes route and share read are T49:** T48 ships only the pure notes module and the deterministic Markdown renderer; the route that persists a note row and the share read are T49's and are not folded into T48.
+- **T49 context-loader duplication:** `notes.service.ts` mirrors `tutor.service.ts`'s private `loadAttachedPacket` and `loadSessionVoice` queries (the stored `lessons.evidence_packet_id` packet join and the `sessions.audience_profile`/`sessions.teacher_id` voice join) because tutor exports are out of T49 scope. T52 should extract one shared ready-lesson/packet/session-voice context loader for the tutor and notes services. `getLessonView` was reused as the newest-ready-lesson reader, so that query is not duplicated.
 - **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
 - **Delegation mechanism corrected at the human's direction (2026-12-17):** the coder is delegated through the native subagent delegation tool, never spawned with `opencode run --agent coder` in a shell; the reviewer, delta review, retro review and judge remain standalone `opencode run --agent reviewer|judge ...` processes because the nested reviewer shell denial is the documented workaround (`docs/GOTCHAS.md` §7.4), not a preference of the coder; if native delegation fails or is unavailable, stop and report rather than falling back silently (`docs/GOTCHAS.md` §7.7).
 

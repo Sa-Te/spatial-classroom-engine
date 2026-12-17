@@ -6,6 +6,7 @@ import * as schema from './db/schema.js';
 import { registerBuildRoutes } from './modules/build/build.routes.js';
 import type { BuildDeps } from './modules/builder/builder.js';
 import { registerLessonRoutes } from './modules/lesson/lesson.routes.js';
+import { registerNotesRoutes } from './modules/notes/notes.routes.js';
 import { registerSessionRoutes } from './modules/session/session.routes.js';
 import { registerTeachersRoutes } from './modules/teachers/teachers.routes.js';
 import { registerTutorRoutes } from './modules/tutor/tutor.routes.js';
@@ -79,6 +80,14 @@ export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyIn
       llm: buildDeps.llm,
       model: buildDeps.model,
       promptVersion: buildDeps.promptVersion,
+    });
+    // Notes routes (generation and the share read) are registered together
+    // under db + buildDeps, like the tutor route; the clock stays injected.
+    registerNotesRoutes(app, db, {
+      llm: buildDeps.llm,
+      model: buildDeps.model,
+      promptVersion: buildDeps.promptVersion,
+      now: buildDeps.now,
     });
   }
 
