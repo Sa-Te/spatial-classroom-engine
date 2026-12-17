@@ -38,7 +38,7 @@ describe('LlmProvider port', () => {
   it('is implemented by the mock, with the documented signature', () => {
     expectTypeOf<MockLlmProvider>().toMatchTypeOf<LlmProvider>();
     expectTypeOf<LlmTaskKind>().toEqualTypeOf<
-      'research' | 'plan' | 'compose' | 'direct' | 'tutor'
+      'research' | 'plan' | 'compose' | 'direct' | 'tutor' | 'notes'
     >();
     expectTypeOf<ProviderErrorCode>().toEqualTypeOf<
       'PROVIDER_NO_FIXTURE' | 'PROVIDER_SCHEMA_MISMATCH' | 'PROVIDER_ABORTED'

@@ -14,7 +14,26 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T48 — Notes pure module and Markdown renderer — `feat(notes): add the notes module and the deterministic Markdown renderer` (branch `feat/p4-t48-notes`).
+  - **Objective:** add the pure `runNotes(input, deps)` module and the deterministic, escaping Markdown renderer `renderNoteMarkdown(note)` for the T40 `NoteArtifact`, including the citation gate over both claims and sections, source resolution, the T46-shaped system/user request split, and the closed `LlmTaskKind` gaining only `'notes'`, so the notes artefact is structured, citation-enforced and safely rendered before T49 wires the route and share read.
+  - **Files:** `apps/server/src/modules/notes/notes.ts`, `apps/server/src/modules/notes/note-markdown.ts`, `apps/server/src/modules/notes/notes.test.ts`, `apps/server/src/platform/llm/provider.ts`, `apps/server/src/platform/llm/mock.test.ts`, `docs/TECHNICAL_DESIGN.md` §6, §7 and §13, `docs/TASKS.md` (architect only; the coder does not edit it). The seven `P4-notes-*` decisions (`P4-notes-kind`, `P4-notes-codes`, `P4-notes-resolution`, `P4-notes-time`, `P4-notes-prompt`, `P4-notes-render`, `P4-notes-truth`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/note.ts` (`NoteArtifactSchema`, `NoteSectionSchema`, `NoteClaimSchema`, `NoteArtifact` — already exist; never change), `packages/contracts/src/evidence.ts` (`EvidencePacketSchema`, `Claim`, `SourceSchema` — reuse, never a second claim-id or source shape; define a runtime claim-id schema at the boundary if needed as T40 did), `packages/contracts/src/teacher.ts` `TeacherViewSchema` (`registerByAge['16+']`, `style`), `packages/contracts/src/lesson.ts` `LessonPlanSchema`, `AudienceProfileSchema` (all four values), `apps/server/src/platform/llm/provider.ts` `LlmTaskKind` (add only `'notes'`), `apps/server/src/modules/cost/ledger.ts` `Provenance`, `apps/server/src/modules/planner/plan.ts` `PlanProvenance`, `apps/server/src/modules/composer/compose.ts` `ComposerProvenance`, `apps/server/src/modules/tutor/tutor.ts` `TutorProvenance` (match the shared deps/provenance shape), `docs/TECHNICAL_DESIGN.md` §6, §7 and §13 (extract the note fields and the payload/column split before writing code). `docs/ROADMAP.md` P4 frozen decisions.
+  - **Done when:**
+    - `LlmTaskKind` gains `'notes'` and its closed-set assertion in `mock.test.ts` becomes the exact six-kind union (`'research' | 'plan' | 'compose' | 'direct' | 'tutor' | 'notes'`), never a length check.
+    - `runNotes(input, deps)` is pure: no database, no drizzle, no clock, no fetch, no ledger, no `@sce/scene`. A source scan asserts it imports only `@sce/contracts` and token-scans for `db`, `drizzle`, `ledger`, `@sce/scene`, `Date` and `performance`.
+    - Input carries `lessonId`, `lessonVersion`, `evidencePacketId`, the lesson plan, the attached `EvidencePacket`, the audience, the teacher (a `TeacherView`), the topic and `generatedAt` as an ISO string. It does not read a clock and does not accept a `now()` function.
+    - The LLM port is called once with kind `'notes'` and the real `NoteArtifactSchema`. The returned value is schema-parsed; a schema failure or `PROVIDER_SCHEMA_MISMATCH` is `NOTE_INVALID`. Any other provider failure is rethrown unchanged and is not a `NotesRefusal`.
+    - Citation gate: every `claims[].claimId` and every `sections[].claimIds` entry must exist in `packet.claims`, and every note source must match a packet source by id. An unresolved claim id or source is `NOTE_CITATION_UNRESOLVED` naming the offending id, and no artefact is returned.
+    - The request builder matches T46's split: `system` carries the persona register paragraph (`teacher.registerByAge['16+']`) and `style`; `user` carries the packet claims and sources, the plan, all four `AudienceProfile` values, the topic and lesson identity. A test asserts every one of those appears in the captured request.
+    - An injection fixture: lesson narration or packet text containing instruction-like content still yields a note whose claim ids all resolve in the packet, or a typed refusal.
+    - `renderNoteMarkdown(note)` is pure and deterministic: the same payload renders byte-identical output twice; HTML-significant characters in model text are escaped; no raw HTML from the model survives; a `javascript:` or `data:` link target is neutralised rather than emitted as a link. Markdown is derived, never stored in the payload (T40's decision).
+    - The result carries provenance `{ model, promptVersion, units }` with a `toEqualTypeOf<Provenance>()` assertion, matching planner, composer, director and tutor.
+    - Runtime export surface is exactly the refusal type and the two entry points: `notes.ts` exports exactly `NotesRefusal` and `runNotes`, and `note-markdown.ts` exports exactly `renderNoteMarkdown`, each asserted by `Object.keys`.
+    - The test file states the mock-only limitation in one comment: with the mock provider this proves citation enforcement, structure and renderer behaviour, not prose quality.
+  - **Out of scope:** the notes route and share read (T49), a `notes` ledger row, a migration, any contract change, a renderer dependency (Markdown is hand-written, not a markdown package), a real provider adapter, any other task. No lockfile change: `@sce/contracts` is already present and the renderer is hand-written.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/notes src/platform/llm && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development, then security-and-hardening for the renderer.
+  - **Estimated:** about 220 non-test lines plus tests. If the extraction puts it over 280, stop and report before writing code.
 
 ## Deferred housekeeping
 
@@ -60,6 +79,9 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **Prompt-carrying pattern now spans planner, composer, director and tutor:** T48 must match the same deps/provenance shape rather than add a fifth one. The hand-rolled request-validation note from T20 still stands for the tutor route (T47) because `@sce/server` has no zod dependency.
 - **T46 carried reviewer lows:** with the real port schema, empty `groundedClaimIds` and negative `resume.atMs` are rejected as `PROVIDER_SCHEMA_MISMATCH` before the runtime gates (the gates are proven via the structural stub); bare global `fetch(` is not in the token list; the historical T18 Done record still names the old four-kind set.
 - **Conversation history is explicitly out of scope for P4:** one HTTPS turn per question, no prior answer read. A TTS ledger kind still lands with the first real TTS adapter.
+- **T47 carried reviewer lows:** duplicate `VALIDATION_FAILED` literal scopes; the rollback trigger test needs a comment on its 500. Non-blocking; not fixed in T48.
+- **The notes route and share read are T49:** T48 ships only the pure notes module and the deterministic Markdown renderer; the route that persists a note row and the share read are T49's and are not folded into T48.
+- **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
 
 ## Done
 
