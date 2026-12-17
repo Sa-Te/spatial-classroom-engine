@@ -98,7 +98,7 @@ Two pure packages carry all the hard logic. They import nothing from React, the 
 Domain and application code never import an SDK. The target is one real adapter and one deterministic mock per port; the LLM and TTS adapters are P3+, so P2 ships their mocks only.
 
 ```ts
-export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct' | 'tutor'; // closed; 'notes' lands at T48
+export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct' | 'tutor' | 'notes'; // closed; each kind arrives with its consumer
 
 export interface LlmRequest {
   kind: LlmTaskKind;
@@ -158,7 +158,7 @@ Every provider refusal is one `ProviderError` carrying a closed `ProviderErrorCo
 
 **P2 ships mocks only.** `MockLlmProvider` answers from a fixture registry the constructor is given and ships no fixtures of its own (frozen decision `P2-mock-fixtures`); `MockTtsProvider` measures a duration and, in `withWordTimings`, invents evenly spaced boundaries, while `withoutWordTimings` returns `null` so the §10.3 fallback is exercised. Real adapters are P3+. `Utterance` has no audio field because nothing consumes audio before the P3 player; a nullable placeholder would be a field every later phase has to work around.
 
-**What T46 adds to the port.** `LlmTaskKind` gains `'tutor'` — the fifth kind — and remains closed exactly as the code block above shows; `'notes'` is deliberately absent until T48 adds it with its consumer (`P4-tutor-kind`), because a kind with no consumer is a speculative union member, the same rule that kept the `tts` artefact kind out of T43 (`P4-vendor`). `MockLlmProvider` needs no registry change: its registry is keyed by the closed union and ships no fixture for any kind (`P2-mock-fixtures`). The tutor module's `system`/`user` split is described in §7.
+**What T46 and T48 add to the port.** `LlmTaskKind` gained `'tutor'` — the fifth kind — at T46 with the tutor module, and `'notes'` — the sixth kind — at T48 with the notes module (`P4-tutor-kind`, `P4-notes-kind`), and remains closed exactly as the code block above shows; a kind arrives only with its consumer, because a kind with no consumer is a speculative union member, the same rule that kept the `tts` artefact kind out of T43 (`P4-vendor`). `MockLlmProvider` needs no registry change: its registry is keyed by the closed union and ships no fixture for any kind (`P2-mock-fixtures`). The tutor module's `system`/`user` split is described in §7.
 
 ### 5.1  The browser clock and world store
 
