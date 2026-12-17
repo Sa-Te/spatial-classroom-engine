@@ -37,7 +37,9 @@ async function codeOfRefusal(promise: Promise<unknown>): Promise<string | undefi
 describe('LlmProvider port', () => {
   it('is implemented by the mock, with the documented signature', () => {
     expectTypeOf<MockLlmProvider>().toMatchTypeOf<LlmProvider>();
-    expectTypeOf<LlmTaskKind>().toEqualTypeOf<'research' | 'plan' | 'compose' | 'direct'>();
+    expectTypeOf<LlmTaskKind>().toEqualTypeOf<
+      'research' | 'plan' | 'compose' | 'direct' | 'tutor'
+    >();
     expectTypeOf<ProviderErrorCode>().toEqualTypeOf<
       'PROVIDER_NO_FIXTURE' | 'PROVIDER_SCHEMA_MISMATCH' | 'PROVIDER_ABORTED'
     >();
