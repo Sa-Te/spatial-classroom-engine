@@ -14,7 +14,26 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T47 — Tutor route, answer persistence and ledger row — `feat(tutor): add the questions route, answer persistence and the ledger row` (branch `feat/p4-t47-tutor-route`).
+  - **Objective:** add `POST /api/v1/sessions/:id/questions` returning a `TutorAnswer` persisted to `tutor_answers` and paired with one `cost_entries` row through `recordCost` in one transaction, deriving `lessonDurationMs` from the maximum resolved scene timeline while keeping all validation/status mapping, duration and persistence outside the pure `runTutor`.
+  - **Files:** `apps/server/src/modules/tutor/tutor.service.ts`, `apps/server/src/modules/tutor/tutor.routes.ts`, `apps/server/src/modules/tutor/tutor.routes.test.ts`, `apps/server/src/app.ts`, `docs/TECHNICAL_DESIGN.md` §13 and §14, `docs/TASKS.md` (architect only; the coder does not edit it). Decisions also update `docs/ROADMAP.md` P4 frozen table in the same PR docs delta. If a type-only widening of `BuildDeps.llm` in `apps/server/src/modules/builder/builder.ts` is needed so `app.ts` can pass the existing LLM port to the tutor route, that minimal change is authorised and must be reported as a deviation.
+  - **Contract:** `packages/contracts/src/tutor.ts` (`TutorQuestionSchema` imported at runtime for body validation, `TutorAnswerSchema` for the response), `ApiErrorSchema`, `LessonViewSchema`, `EvidencePacketSchema`, `TeacherViewSchema`, `AudienceProfileSchema` (all read-only; no contract change), `@sce/timeline` `resolve`, `apps/server/src/modules/tutor/tutor.ts` `runTutor` (T46), `apps/server/src/modules/cost/ledger.ts` `recordCost`, `apps/server/src/modules/lesson/lesson.ts` `getLessonView` (reuse its newest-ready-lesson query), `docs/ROADMAP.md` six `P4-tutor-*` decisions (`P4-tutor-persist`, `P4-tutor-duration`, `P4-tutor-codes-http`, `P4-tutor-ledger-tx`, `P4-tutor-question-bound`, `P4-tutor-body-validation`), `docs/TECHNICAL_DESIGN.md` §13/§14. Extract §13 and §14 for `tutor_answers`/`cost_entries` columns before writing.
+  - **Done when:**
+    - `POST /api/v1/sessions/:id/questions` returns 200 with a body parsed by `TutorAnswerSchema` in the test: `{ id, answer, groundedClaimIds, resume { atMs } }`, where `id` is the inserted `tutor_answers` row uuid.
+    - Validation order, each outcome asserted: non-uuid path → 400 `VALIDATION_FAILED`; body failing `TutorQuestionSchema` (missing text, empty text, negative or fractional atMs, unknown key) → 400 `VALIDATION_FAILED`; unknown session uuid → 404 `SESSION_NOT_FOUND`; a session with no ready lesson → 404 `LESSON_NOT_READY`; question `atMs` greater than `lessonDurationMs` → 400 `VALIDATION_FAILED` naming `atMs` and the bound; a `TUTOR_*` refusal → 502 for `TUTOR_ANSWER_INVALID` and 422 for `TUTOR_CITATION_UNRESOLVED` or `TUTOR_RESUME_OUT_OF_RANGE`. Every error envelope parses with `ApiErrorSchema`, no case is a 500.
+    - `lessonDurationMs` is derived at request time by resolving each of the lesson’s stored scene cue sheets against that scene’s stored utterances and taking the maximum `timeline.durationMs`. The route never reads `LessonPlan.durationTargetSec`.
+    - The service calls `runTutor` from T46 with deps carrying the mock LLM provider, `model` and `promptVersion`. No grounding, citation or resume logic is duplicated outside `runTutor`.
+    - On success the route inserts exactly one `tutor_answers` row and exactly one `cost_entries` row through `recordCost`, in one transaction, with `artefact_kind 'tutor_answer'`, `artefact_id` the inserted row’s uuid, provider `'mock'`, the provenance’s model and promptVersion, its units, and `estimated_cost '0.000000'`. A join test asserts the ledger `artefact_id` resolves to the inserted row.
+    - Zero rows on refusal: for every refusal class a test counts `tutor_answers` and `cost_entries` before and after and asserts both unchanged.
+    - The learner’s question text is never persisted or logged: a test asserts no `tutor_answers` column holds it, and a source scan asserts the text is passed only into `runTutor` and no logger carries it.
+    - One turn per question: the route reads no prior `tutor_answers` row to build context. §14 says so.
+    - The route writes nothing else: no notes, no moderation_events, no build_events, no session mutation. A source scan asserts no notes/moderation/builder import.
+    - Registered in `app.ts`; existing envelope and error shape reused; no auth, CORS, rate limit or OpenAPI.
+    - §13 records the one-transaction write and the ledger pairing; §14 documents the route, its outcomes with status codes, the duration derivation and the no-history rule.
+  - **Out of scope:** the notes module (T48), moderation, a conversation store, a rate limit, auth, a real provider adapter, a second insert path, price computation, any contract change, any migration, any other task.
+  - **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/modules/tutor && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 190 non-test lines plus tests. If the extraction puts it over 280, stop and report before writing code.
 
 ## Deferred housekeeping
 
@@ -58,6 +77,8 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **No `tts` artefact kind:** the absence of a `tts` cost-ledger kind is deliberate under `P4-vendor` (no TTS vendor or API key in P4), and it lands with the first real TTS adapter — not with T43, and not as a speculative row.
 - **Persisted but unread P4 state:** `sessions.teacher_id` exists but no route returns it; T53 is the likely first consumer under `P4-session-view-unchanged`. `consents` rows are written by the age-gate entry route but no route reads them in P4.
 - **Prompt-carrying pattern now spans planner, composer, director and tutor:** T48 must match the same deps/provenance shape rather than add a fifth one. The hand-rolled request-validation note from T20 still stands for the tutor route (T47) because `@sce/server` has no zod dependency.
+- **T46 carried reviewer lows:** with the real port schema, empty `groundedClaimIds` and negative `resume.atMs` are rejected as `PROVIDER_SCHEMA_MISMATCH` before the runtime gates (the gates are proven via the structural stub); bare global `fetch(` is not in the token list; the historical T18 Done record still names the old four-kind set.
+- **Conversation history is explicitly out of scope for P4:** one HTTPS turn per question, no prior answer read. A TTS ledger kind still lands with the first real TTS adapter.
 
 ## Done
 
