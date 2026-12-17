@@ -156,8 +156,8 @@ On 2026-11-29, at TJ's instruction, the architect's and reviewer's `shell "*"` r
 
 The four blocks below are copies; the files under `.opencode/agents/` are the source of truth, and this section must be regenerated — not hand-edited — whenever they change.
 
-Writers go through the native subagent delegation tool; the coder is never spawned with `opencode run --agent coder` in a shell.
-Read-only reviewers (reviewer, delta review, retro review, judge) are standalone processes (`opencode run --agent reviewer|judge ...`), the documented workaround for the nested reviewer shell denial (`docs/GOTCHAS.md` §7.4).
+Every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool; never spawn any of them with `opencode run` in a shell.
+The standalone process (`opencode run --agent reviewer|judge ...`) is the recorded fallback for a shell denial, per `docs/GOTCHAS.md` §7.4 — record the denial, make one fallback attempt for that review only, and report both attempts.
 
 ### 5.1  .opencode/agents/architect.md
 
@@ -217,15 +217,15 @@ Use `graphify` for code discovery: `graphify update .` after structural changes;
    reference, "done when", explicit out-of-scope list, and the test that must
    exist at the end.
 3. Delegate to `@coder` with ONLY those file paths. Never hand over the repo.
-4. When the coder returns, delegate the review as its own standalone process:
-   `opencode run --agent reviewer ...`. Never a nested subagent call chained onto
-   a turn that has already returned.
+4. When the coder returns, delegate the review to the reviewer through the native
+   subagent delegation tool.
 5. If any commit landed after the reviewer's verdict — including the coder
    applying the reviewer's own suggestions — delegate a delta review of that
-   commit as its own standalone process before the task is reported complete. A task is not
-   reported as reviewed until the delta review has happened. If it is refused
-   or skipped, the task is not complete: report it to the human as
-   unreviewed.
+   commit through the native subagent delegation tool before the task is reported
+   complete. A task is not reported as reviewed until the delta review has
+   happened. If it is refused or skipped, the task is not complete: report it to
+   the human as unreviewed. The only exception is the one-time recorded standalone
+   fallback for a shell denial (`docs/GOTCHAS.md` §7.4).
 6. On FAIL, return the reviewer's line-level findings to `@coder`. On PASS,
    update `docs/TASKS.md` and stop.
 7. Ask the human before starting a second task.
@@ -237,25 +237,26 @@ invocation. If the second attempt also lacks shell access, stop and report to th
 human — a read-only opinion is not verification, and accepting it is how a task
 ships with one execution instead of two.
 
-Delegate each review, delta review and retro review as its own standalone process
-(`opencode run --agent reviewer ...`), never as a nested subagent call chained onto a
-turn that has already returned. Evidence: fifteen denials, all on nested calls;
-standalone execution succeeded on the same configuration (`docs/GOTCHAS.md` §7.4).
-The delegation must not carry shell restrictions.
+Each review, delta review and retro review is delegated through the native subagent
+delegation tool. If a native invocation returns shell denials instead of executing its
+commands, record the denial, make ONE fallback attempt for that review only as a
+standalone process (`opencode run --agent reviewer|judge ...`), and report both
+attempts (`docs/GOTCHAS.md` §7.4). If the fallback also lacks shell access, or denials
+repeat, stop and report to the human. The fallback is never the default and never
+silent.
 
 ## Delegation
 
-The coder is delegated through the native subagent delegation tool. Never spawn it
-with `opencode run --agent coder` in a shell.
+Every agent is delegated through the native subagent delegation tool. Never spawn the
+coder, reviewer, delta review, retro review or judge with `opencode run` in a shell.
 
-The reviewer, delta review, retro review and judge remain standalone processes
-(`opencode run --agent reviewer|judge ...`). That is the documented workaround for
-the nested reviewer shell denial (`docs/GOTCHAS.md` §7.4) and is not affected by
-this rule. The coder never had that fault, so it has no exemption.
+If a native reviewer or judge invocation returns shell denials (`Permission denied: shell`)
+instead of executing its commands, record the denial, make ONE fallback attempt for that
+review only as a standalone process (`opencode run --agent reviewer|judge ...`), and report
+both attempts. The fallback is an escape hatch, not a default, and it must never be silent.
 
-If the native delegation fails or the tool is unavailable, stop and report it to the
-human. Do not fall back to a shell-spawned coder silently; a quiet fallback is how
-this drifted.
+If native delegation fails or the tool is unavailable, stop and report it to the human.
+Do not silently fall back to a shell-spawned agent; a quiet fallback is how this drifted.
 
 ## When a command prompts or is denied
 

@@ -409,6 +409,8 @@ A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a
 
 **FIX** Treat it as a process failure, not a code finding. Delegate each review as its own standalone invocation, never chained onto a session that has already returned, and never widen the permissions — three probes showed the rules were already correct. If a denial appears, re-invoke once; if it repeats, stop and report to the human. CI still gives an independent execution of the suite, and the judge gives an independent opinion of the diff, but neither is a review. `.opencode/agents/*.md` has been edited by agents three times; agent config is now protected from agent edits, and a permissions edit is the first thing to suspect when a specific agent suddenly loses shell. **Bypassed rather than fixed (2026-11-29).** The architect's and reviewer's `shell "*"` rules became `ask`: an interactive session turns a denial into a prompt, but a standalone `opencode run` cannot ask, so it auto-rejects with `This non-interactive run cannot ask the user for permission` and the command still does not run. The allowlisted proving commands execute and the fault persists under a different message; the cause is still not established, and this entry stands as history.
 
+**Updated 2026-12-17 (human direction).** Since 2026-12-17 every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool. The standalone process (`opencode run --agent reviewer|judge ...`) is retained only as the recorded fallback for a shell denial: record the denial, make one fallback attempt for that review only, and report both attempts; the fallback is never the default and never silent. If denials appear under native delegation, the standalone rule reverts for read-only agents.
+
 **NEVER** Widen the reviewer's permissions to "fix" it. Three probes showed the rules were already correct, and a wider allowlist would hide the real fault.
 
 ### 7.5  The .opencode/** guard covers the edit tool only
@@ -427,15 +429,15 @@ A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a
 
 **FIX** Any agent-applied change to `AGENTS.md` must be human-authorised and disclosed in the pull-request body with the before and after. This has now happened twice.
 
-### 7.7  The coder was spawned with opencode run from a shell
+### 7.7  Every agent was spawned with opencode run from a shell
 
-**SYMPTOM** The coder was spawned with `opencode run --agent coder` in a shell instead of the native subagent delegation tool.
+**SYMPTOM** Any agent — coder, reviewer, delta review, retro review or judge — was spawned with `opencode run --agent ...` in a shell instead of the native subagent delegation tool.
 
 **COST** No inherited context; every delegation re-reads the repository and task record; the delegation is invisible in the session, so the who-executed-what record loses its audit trail.
 
-**FIX** Delegate writers through the native subagent delegation tool. Read-only reviewers remain standalone processes (`opencode run --agent reviewer|judge ...`), which is the §7.4 workaround and is unaffected.
+**FIX** Delegate every agent — coder, reviewer, delta review, retro review and judge — through the native subagent delegation tool. The standalone process (`opencode run --agent reviewer|judge ...`) is retained only as the recorded single fallback for a shell denial: record the denial, make one fallback attempt for that review only, and report both attempts.
 
-**NEVER** Never fall back to shell delegation silently; if native delegation fails or is unavailable, stop and report to the human.
+**NEVER** Never fall back silently or make the fallback the default; if native delegation fails or is unavailable, stop and report to the human.
 
 ## 8  Process
 
