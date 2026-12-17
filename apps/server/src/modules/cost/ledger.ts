@@ -3,6 +3,8 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../db/schema.js';
 
 type Database = NodePgDatabase<typeof schema>;
+/** A transaction has the same insert surface, so the tutor route can pair its writes. */
+type LedgerWriter = Pick<Database, 'insert'>;
 
 /**
  * The six P4-relevant artefacts an LLM produces. Utterances are TTS and carry
@@ -33,7 +35,7 @@ export interface CostEntry extends Provenance {
 }
 
 /** Appends one provenance row. The caller owns the price; the ledger only stores it. */
-export async function recordCost(db: Database, entry: CostEntry): Promise<void> {
+export async function recordCost(db: LedgerWriter, entry: CostEntry): Promise<void> {
   await db.insert(schema.costEntries).values({
     sessionId: entry.sessionId,
     provider: entry.provider ?? 'mock',

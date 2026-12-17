@@ -15,14 +15,15 @@ import {
 } from '../director/direct.js';
 import { runPlanner, type PlannerLlm } from '../planner/plan.js';
 import { runResearch, type ResearchLlm } from '../research/research.js';
+import type { TutorLlm } from '../tutor/tutor.js';
 import { validateScene } from '../validator/validate.js';
 
 type Database = NodePgDatabase<typeof schema>;
 
 export interface BuildDeps {
   readonly db: Database;
-  /** The four authoring stages' shared seam; the intersection invents no new type. */
-  readonly llm: ResearchLlm & PlannerLlm & ComposerLlm & DirectorLlm;
+  /** The four authoring stages' shared seam plus the tutor route's, passed from app.ts. */
+  readonly llm: ResearchLlm & PlannerLlm & ComposerLlm & DirectorLlm & TutorLlm;
   readonly tts: DirectorTts;
   readonly model: string;
   readonly promptVersion: string;

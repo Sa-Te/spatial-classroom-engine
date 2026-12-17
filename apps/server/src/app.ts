@@ -8,6 +8,7 @@ import type { BuildDeps } from './modules/builder/builder.js';
 import { registerLessonRoutes } from './modules/lesson/lesson.routes.js';
 import { registerSessionRoutes } from './modules/session/session.routes.js';
 import { registerTeachersRoutes } from './modules/teachers/teachers.routes.js';
+import { registerTutorRoutes } from './modules/tutor/tutor.routes.js';
 
 export interface BuildAppOptions {
   isReady: () => Promise<boolean>;
@@ -69,6 +70,16 @@ export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyIn
 
   if (buildDeps !== undefined) {
     registerBuildRoutes(app, buildDeps);
+  }
+
+  if (db !== undefined && buildDeps !== undefined) {
+    // The tutor needs a stored ready lesson and the mock LLM port; the provider
+    // is wired at this composition root, never inside the module.
+    registerTutorRoutes(app, db, {
+      llm: buildDeps.llm,
+      model: buildDeps.model,
+      promptVersion: buildDeps.promptVersion,
+    });
   }
 
   return app;
