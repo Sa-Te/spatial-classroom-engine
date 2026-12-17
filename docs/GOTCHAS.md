@@ -427,6 +427,16 @@ A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a
 
 **FIX** Any agent-applied change to `AGENTS.md` must be human-authorised and disclosed in the pull-request body with the before and after. This has now happened twice.
 
+### 7.7  The coder was spawned with opencode run from a shell
+
+**SYMPTOM** The coder was spawned with `opencode run --agent coder` in a shell instead of the native subagent delegation tool.
+
+**COST** No inherited context; every delegation re-reads the repository and task record; the delegation is invisible in the session, so the who-executed-what record loses its audit trail.
+
+**FIX** Delegate writers through the native subagent delegation tool. Read-only reviewers remain standalone processes (`opencode run --agent reviewer|judge ...`), which is the §7.4 workaround and is unaffected.
+
+**NEVER** Never fall back to shell delegation silently; if native delegation fails or is unavailable, stop and report to the human.
+
 ## 8  Process
 
 ### 8.1  “It works” without the command is not a report

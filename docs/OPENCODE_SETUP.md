@@ -156,13 +156,16 @@ On 2026-11-29, at TJ's instruction, the architect's and reviewer's `shell "*"` r
 
 The four blocks below are copies; the files under `.opencode/agents/` are the source of truth, and this section must be regenerated — not hand-edited — whenever they change.
 
+Writers go through the native subagent delegation tool; the coder is never spawned with `opencode run --agent coder` in a shell.
+Read-only reviewers (reviewer, delta review, retro review, judge) are standalone processes (`opencode run --agent reviewer|judge ...`), the documented workaround for the nested reviewer shell denial (`docs/GOTCHAS.md` §7.4).
+
 ### 5.1  .opencode/agents/architect.md
 
 ```markdown
 ---
 description: Plans one task at a time, delegates to coder, sends diffs to reviewer, updates docs/TASKS.md
 mode: primary
-model: openrouter/deepseek/deepseek-v4.1-flash-1017
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
 color: "#7aa2f7"
 request:
   body:
@@ -240,9 +243,25 @@ turn that has already returned. Evidence: fifteen denials, all on nested calls;
 standalone execution succeeded on the same configuration (`docs/GOTCHAS.md` §7.4).
 The delegation must not carry shell restrictions.
 
+## Delegation
+
+The coder is delegated through the native subagent delegation tool. Never spawn it
+with `opencode run --agent coder` in a shell.
+
+The reviewer, delta review, retro review and judge remain standalone processes
+(`opencode run --agent reviewer|judge ...`). That is the documented workaround for
+the nested reviewer shell denial (`docs/GOTCHAS.md` §7.4) and is not affected by
+this rule. The coder never had that fault, so it has no exemption.
+
+If the native delegation fails or the tool is unavailable, stop and report it to the
+human. Do not fall back to a shell-spawned coder silently; a quiet fallback is how
+this drifted.
+
 ## When a command prompts or is denied
 
 If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
+
+One writer at a time: the coder is the only writing agent; exactly one task is in flight. Read-only agents (reviewer, judge, investigation subagents) may run concurrently; the one safe overlap is the judge reviewing a merged commit while the coder starts the next task on a fresh branch.
 
 ## Hard limits
 - One task in flight.

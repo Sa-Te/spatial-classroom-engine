@@ -79,6 +79,20 @@ turn that has already returned. Evidence: fifteen denials, all on nested calls;
 standalone execution succeeded on the same configuration (`docs/GOTCHAS.md` §7.4).
 The delegation must not carry shell restrictions.
 
+## Delegation
+
+The coder is delegated through the native subagent delegation tool. Never spawn it
+with `opencode run --agent coder` in a shell.
+
+The reviewer, delta review, retro review and judge remain standalone processes
+(`opencode run --agent reviewer|judge ...`). That is the documented workaround for
+the nested reviewer shell denial (`docs/GOTCHAS.md` §7.4) and is not affected by
+this rule. The coder never had that fault, so it has no exemption.
+
+If the native delegation fails or the tool is unavailable, stop and report it to the
+human. Do not fall back to a shell-spawned coder silently; a quiet fallback is how
+this drifted.
+
 ## When a command prompts or is denied
 
 If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
