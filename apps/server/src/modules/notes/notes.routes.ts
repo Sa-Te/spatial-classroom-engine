@@ -90,12 +90,9 @@ function missingIdMessage(): string {
   return '`id` must be a UUID, such as `6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70`.';
 }
 
-/** POST takes no body; only an absent or empty object body is accepted. */
+/** POST takes no body; only an absent or empty object body is accepted. JSON `null` is refused. */
 function isEmptyBody(body: unknown): boolean {
-  if (body === undefined || body === null) {
-    return true;
-  }
-  return isRecord(body) && Object.keys(body).length === 0;
+  return body === undefined || (isRecord(body) && Object.keys(body).length === 0);
 }
 
 function unexpectedBodyMessage(body: unknown): string {

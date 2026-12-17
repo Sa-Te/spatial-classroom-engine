@@ -322,6 +322,7 @@ describe('NoteViewSchema contract', () => {
     expect(sample.payload.title).toBe('Why Earth has seasons');
     expect(sample.renderedFormat).toBe('markdown');
     expect(NoteViewSchema.safeParse({ ...sample, renderedFormat: 'html' }).success).toBe(false);
+    expect(NoteViewSchema.safeParse({ ...sample, extra: true }).success).toBe(false);
   });
 });
 
@@ -456,6 +457,17 @@ describe('POST /api/v1/sessions/:id/notes', () => {
         400,
         'VALIDATION_FAILED',
       );
+      expect(llm.callCount).toBe(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a JSON null body with 400 VALIDATION_FAILED and zero rows', async () => {
+    const { sessionId, lessonId, packetId } = await seedReadyLesson();
+    const { app, llm } = appFor(noteFixture({ lessonId, evidencePacketId: packetId }));
+    try {
+      await expectRefusal(() => postNote(app, sessionId, 'null'), 400, 'VALIDATION_FAILED');
       expect(llm.callCount).toBe(0);
     } finally {
       await app.close();
