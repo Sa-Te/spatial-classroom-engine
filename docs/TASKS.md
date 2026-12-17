@@ -63,6 +63,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **T47 carried reviewer lows:** duplicate `VALIDATION_FAILED` literal scopes; the rollback trigger test needs a comment on its 500. Non-blocking; not fixed in T48.
 - **The notes route and share read are T49:** T48 ships only the pure notes module and the deterministic Markdown renderer; the route that persists a note row and the share read are T49's and are not folded into T48.
 - **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
+- **Delegation mechanism corrected at the human's direction (2026-12-17):** the coder is delegated through the native subagent delegation tool, never spawned with `opencode run --agent coder` in a shell; the reviewer, delta review, retro review and judge remain standalone `opencode run --agent reviewer|judge ...` processes because the nested reviewer shell denial is the documented workaround (`docs/GOTCHAS.md` §7.4), not a preference of the coder; if native delegation fails or is unavailable, stop and report rather than falling back silently (`docs/GOTCHAS.md` §7.7).
 
 ## Done
 
