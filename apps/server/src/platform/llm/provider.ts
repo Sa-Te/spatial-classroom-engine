@@ -4,11 +4,11 @@
  * concern, the mock is what every test and every mock-provider run uses.
  *
  * `LlmTaskKind` is closed on purpose. A model call's kind selects its prompt
- * version and its fixture; a fifth kind is a schema change, not a string.
+ * version and its fixture; a new kind is a schema change, not a string.
  */
 import type { ZodType } from '@sce/contracts';
 
-export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct';
+export type LlmTaskKind = 'research' | 'plan' | 'compose' | 'direct' | 'tutor';
 
 export interface LlmRequest {
   readonly kind: LlmTaskKind;
