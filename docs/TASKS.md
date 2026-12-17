@@ -14,7 +14,26 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T46 — Tutor pure module — `feat(tutor): add the pure tutor module and its citation gate` (branch `feat/p4-t46-tutor`).
+  - **Objective:** add the pure `runTutor(input, deps)` module and a `'tutor'` LLM task kind, carrying the persona register/style in `system`, packet/plan/audience/question/atMs/lessonDurationMs in `user` with the learner question delimited as untrusted data, enforcing `TutorAnswerSchema`, the packet citation gate and the `[0, lessonDurationMs]` resume bound, and returning the shared provenance shape without database, clock, fetch, scene graph or ledger access.
+  - **Files:** `apps/server/src/modules/tutor/tutor.ts`, `apps/server/src/modules/tutor/tutor.test.ts`, `apps/server/src/platform/llm/provider.ts`, `apps/server/src/platform/llm/mock.test.ts` only if the closed kind set is asserted there, `docs/TECHNICAL_DESIGN.md` §5, §7 and §13, `docs/TASKS.md` (architect only; the coder does not edit it). Decisions also update `docs/ROADMAP.md` P4 frozen table in the same PR docs delta.
+  - **Contract:** `packages/contracts/src/tutor.ts` (`TutorQuestionSchema`, `TutorAnswerSchema` — read-only, no contract change), `packages/contracts/src/teacher.ts` (`TeacherViewSchema`), `packages/contracts/src/evidence.ts` (`EvidencePacket`), `packages/contracts/src/lesson.ts` (`LessonPlan`, `AudienceProfile`), `apps/server/src/platform/llm/provider.ts` (`LlmTaskKind`, `LlmRequest` — only `'tutor'` added), existing `PlannerLlm`/`PlannerDeps`/`PlanProvenance` pattern in `apps/server/src/modules/planner/plan.ts`, `docs/ROADMAP.md` P4 frozen decisions `P4-tutor-kind`/`P4-tutor-duration`/`P4-tutor-codes`/`P4-tutor-persona`/`P4-tutor-injection`, `docs/TECHNICAL_DESIGN.md` §5/§7/§13. Extract §5, §7 and §13 for the tutor request shape and persona fields before writing.
+  - **Done when:**
+    - `LlmTaskKind` gains `'tutor'` and nothing else. No `'notes'` kind, no speculative union member. Any test asserting the closed kind set is updated honestly to the five-kind set, and the change is named.
+    - `runTutor(input, deps)` is pure: no database, no clock, no fetch, no scene graph, no ledger. A source scan asserts no `db`, `drizzle`, `ledger`, `@sce/scene` or `Date`/`performance` token appears in the shipped module.
+    - Input carries: `question { text, atMs }`, `lessonId`, `lesson plan`, the attached `EvidencePacket` (claims and sources), `audience`, `teacher` (a `TeacherView`), `lessonDurationMs`; the timeline-provided duration is used for the resume bound.
+    - The request is built as: `system` carries the persona register paragraph (`teacher.registerByAge['16+']`) and `style`; `user` carries the packet claims and sources, the lesson plan, the audience values, the question text and `atMs`, and the lesson duration. A test asserts all four `AudienceProfile` values and the register paragraph appear in the captured request.
+    - The learner's question is delimited and labelled as untrusted learner data. An injection fixture whose question text contains instruction-like content still yields an answer whose `groundedClaimIds` all resolve in the attached packet, or a typed refusal.
+    - The LLM port is called with kind `'tutor'` and the real `TutorAnswerSchema`; the returned answer is schema-parsed, never trusted raw. A schema failure or `PROVIDER_SCHEMA_MISMATCH` becomes `TUTOR_ANSWER_INVALID`; any other provider failure is rethrown unchanged, as T21/T22/T23 do.
+    - `groundedClaimIds` must be non-empty and every id must exist in the packet’s claims. An empty set or an unknown id is `TUTOR_CITATION_UNRESOLVED` naming the offending id, with no answer returned.
+    - `resume.atMs` must be an integer within `[0, lessonDurationMs]`. Out of range is `TUTOR_RESUME_OUT_OF_RANGE` naming the value and the bound, never a clamp, never a zero.
+    - The result carries provenance `{ model, promptVersion, units }` matching planner and composer exactly (a `toEqualTypeOf<Provenance>()` assertion). `units` reflects the provider call count.
+    - Runtime export surface is exactly the refusal class/type and `runTutor`, asserted by `Object.keys`.
+    - Mock-only honesty: the test file states in one comment that with the mock provider this proves the citation gate and request carrying, not answer truth or quality.
+  - **Out of scope:** the tutor route (T47), the notes module (T48), a ledger write, a migration, a contract change, a real provider adapter, the `'notes'` LlmTaskKind, any other task.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/tutor src/platform/llm && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 190 non-test lines plus tests. If the extraction puts it over 280, stop and report before writing code.
 
 ## Deferred housekeeping
 
@@ -57,6 +76,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **OPEN-4 is stale in `docs/SPEC.md`:** it still reads "Deferred to: P2" although P2 is closed. Live web search stays out of V1 under invariant 5 (the tutor never searches mid-sentence); P4 does not reopen OPEN-4.
 - **No `tts` artefact kind:** the absence of a `tts` cost-ledger kind is deliberate under `P4-vendor` (no TTS vendor or API key in P4), and it lands with the first real TTS adapter — not with T43, and not as a speculative row.
 - **Persisted but unread P4 state:** `sessions.teacher_id` exists but no route returns it; T53 is the likely first consumer under `P4-session-view-unchanged`. `consents` rows are written by the age-gate entry route but no route reads them in P4.
+- **Prompt-carrying pattern now spans planner, composer, director and tutor:** T48 must match the same deps/provenance shape rather than add a fifth one. The hand-rolled request-validation note from T20 still stands for the tutor route (T47) because `@sce/server` has no zod dependency.
 
 ## Done
 
