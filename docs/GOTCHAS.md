@@ -238,6 +238,26 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **NEVER** Assume a green pipeline test proves the dev server has fixtures: the test builds its own registry, so an empty composition-root registry passes every test and fails every local build.
 
+### 3.11  Firefox reports a `file:///` Security Error loading source maps under Turbopack dev
+
+**SYMPTOM** In Firefox, clicking Resume from `/sessions/<id>` logs `Security Error: Content at http://localhost:3000/sessions/<id> may not load or link to file:///` in the console, which looks like the page link is broken.
+
+**CAUSE** Firefox DevTools with source maps enabled fetches the `sources` listed in Turbopack's dev `.js.map` files under `apps/web/.next/dev/static/chunks/`, which contain `"sources":["file:///home/asuna/projects/..."]`. The page itself has no `file:` link: the Resume anchor is `/player?at=0`, and Chromium navigates to `http://localhost:3000/player?at=0` cleanly. The warning names the page URL, not the URL DevTools tried to fetch, so it reads like a page bug when it is a source-map fetch.
+
+**FIX** Run `apps/web` dev through webpack: `"dev": "next dev --webpack --port 3000"` in `apps/web/package.json`; leave `build` and `start` on the default bundler. Webpack's dev tool is inline `eval-source-map` with `webpack-internal://` sources and embedded `sourcesContent`, so no `file:///` map sources are served. `next build --webpack` compiles cleanly with `cacheComponents` and `partialPrefetching` enabled, and a webpack dev server checked on port 3011 served `/player?at=0` with HTTP 200, zero `file:///` matches, zero `.map` files under `.next/dev/static/chunks`, and `webpack-internal` present in the chunks.
+
+**NEVER** Silence the console warning, disable source maps globally, or assume an app link bug without checking the actual `href` and the dev source maps.
+
+### 3.12  THREE.Clock deprecation warning from @react-three/fiber's Canvas
+
+**SYMPTOM** Loading `/player` logs `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.` with the stack rooted at `ReferenceScene` (`apps/web/src/features/player/scene.tsx`) inside `<Canvas>`.
+
+**CAUSE** `@react-three/fiber@9.8.2` constructs `new THREE.Clock()` internally in `createStore`, and `three@0.187.0` deprecates `Clock` from r183 in favour of `Timer` (`Clock.js` warns). R3F exposes no Canvas or store option to inject a different clock.
+
+**FIX** Pin `three` and `@types/three` in `apps/web` to exact `0.182.0`, the last release before the r183 deprecation (`"three": "0.182.0"`, `"@types/three": "0.182.0"`); R3F's peer range is `three >=0.156`. With the pin, a Playwright Chromium run against the built `/player?at=0` captured every console message across load and the Resume hand-over and saw no `THREE.Clock` or `This module has been deprecated` message. The pin is temporary; revisit it when an `@react-three/fiber` release stops creating `THREE.Clock`.
+
+**NEVER** Hide the warning by filtering `console.warn` or patching `THREE.Clock`.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema
