@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T53 complete; T54 next)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T53 complete; T54A next)**
 
 Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54 is next and is not started.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54A is next and is not started (T54B follows T54A).**
 
 ## In flight
 
@@ -14,7 +14,24 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T54A — Session route, ask panel, transcript and resume link — `feat(web): add the session route, the ask panel and the transcript` (branch `feat/p4-t54a-ask-panel`).
+  - **Objective:** add `/sessions/[sessionId]` as a thin server page rendering a client ask panel with a labelled question input, disabled-until-non-empty submit, `POST /api/v1/sessions/:id/questions` through the existing `learner-api.ts` base/envelope handling, a `TutorAnswerSchema`-parsed response appended to a client-state transcript (question, answer, groundedClaimIds, resume link `/player?at=<resume.atMs>`), one announcement per new answer in a polite status region, and role="alert" code errors with generic unparseable fallback.
+  - **Files:** `apps/web/src/app/sessions/[sessionId]/page.tsx`, `apps/web/src/features/learner/ask-panel.tsx`, `apps/web/src/features/learner/ask-panel.test.tsx`, `apps/web/src/features/learner/learner-api.ts`, `docs/TECHNICAL_DESIGN.md` §14 and §19, `docs/TASKS.md` (architect only; the coder does not edit it). The seven `P4-web-*` decisions (`P4-web-task-split`, `P4-web-ask-route`, `P4-web-ask-atms`, `P4-web-ask-transcript`, `P4-web-ask-resume`, `P4-web-ask-claims`, `P4-web-notes-render`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/tutor.ts` `TutorAnswerSchema` (`{ id uuid, answer non-empty, groundedClaimIds non-empty strings, resume: { atMs int >= 0 } }`, strict) — parse the 200 body with it; `packages/contracts/src/errors.ts` `ApiErrorSchema` — reuse the existing error envelope handling in `learner-api.ts`; `apps/web/src/features/learner/learner-api.ts` (`API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8081'`, existing envelope parser — extend, do not write a second fetch helper or second error parser); `apps/server/src/modules/tutor/tutor.routes.ts` existing questions endpoint; `apps/web/src/app/player/page.tsx` instant mode (`?at=<ms>`); `docs/TECHNICAL_DESIGN.md` §14/§19; `docs/ROADMAP.md` seven `P4-web-*` rows; `docs/GOTCHAS.md` §7.4/§7.7 delegation rule.
+  - **Done when:**
+    - `/sessions/[sessionId]` renders the ask panel. The page is a thin server component that passes the session id and the atMs value read from `?atMs=` (default 0) to the client panel; nothing fetches during prerender.
+    - The panel has a labelled text input or textarea whose accessible name is asserted, and one submit button that is disabled while the input is empty; a test proves no request is made while it is empty.
+    - Submitting posts `{ text, atMs }` to `/api/v1/sessions/:id/questions` using the same API base and envelope handling `learner-api.ts` already uses. The test asserts the exact body, including a non-zero atMs taken from the prop.
+    - A 200 response is parsed by `TutorAnswerSchema` and appended to a visible transcript: the question text, the answer text, its `groundedClaimIds`, and a link whose href is `/player?at=<resume.atMs>`. The literal href is asserted.
+    - The transcript is a list with an accessible structure; each entry is readable in DOM order; the newest answer is announced once in a `role="status" aria-live="polite"` region. A test asserts the announcement count does not grow on unrelated re-renders.
+    - The transcript is client state only: a test asserts no request is made to any history or questions-read endpoint, and a fresh render of the panel starts empty.
+    - Errors render their code in a `role="alert"` region: `VALIDATION_FAILED`, `SESSION_NOT_FOUND`, `LESSON_NOT_READY`, `TUTOR_CITATION_UNRESOLVED`, `TUTOR_RESUME_OUT_OF_RANGE` and `TUTOR_ANSWER_INVALID`. An unparseable body renders a generic message and the form stays usable. Recovered envelopes are code-free in the fixture so `toContain(code)` proves the code was rendered.
+    - No `dangerouslySetInnerHTML` and no `innerHTML` in any new file; answer text is rendered as text. A source scan asserts both, and asserts no build call, no moderation call, no notes call and no new dependency.
+    - §19 gains one row per new control and region with the same three statuses T37 established; §14 records the page route and that the panel posts to the existing questions endpoint.
+  - **Out of scope:** the notes view or generation (T54B), moderation controls (T55), a player mount, a history endpoint, source text for an answer, a contract change, a dependency, any other task. No lockfile change.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check`
+  - **Skill:** frontend-ui-engineering, then test-driven-development.
+  - **Estimated:** about 230 non-test lines. If your extraction puts it over 300, stop and report before writing code.
 
 ## Deferred housekeeping
 
@@ -64,6 +81,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **The notes route and share read are T49:** T48 ships only the pure notes module and the deterministic Markdown renderer; the route that persists a note row and the share read are T49's and are not folded into T48.
 - **T49 context-loader duplication (re-targeted 2026-12-18):** `notes.service.ts` mirrors `tutor.service.ts`'s private `loadAttachedPacket` and `loadSessionVoice` queries (the stored `lessons.evidence_packet_id` packet join and the `sessions.audience_profile`/`sessions.teacher_id` voice join) because tutor exports are out of T49 scope. T49 named T52 for extraction, but T52's own record is test-only, so the extraction is re-targeted to its own small chore PR and must not be smuggled into a test-only task. `getLessonView` was reused as the newest-ready-lesson reader, so that query is not duplicated.
 - **T51 moderation queries are local to the service:** escalation and previous-level queries live in the moderation service; if T52's audience evidence needs a shared context loader, the moderation service is not part of it.
+- **Link from `/start` to `/sessions/[sessionId]` (deferred 2026-12-18):** a link from the session status region the entry form shows to the new session page is desirable now that the route exists; it belongs to whichever task next touches the entry form.
 - **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
 - **Delegation mechanism aligned at the human's direction (2026-12-17):** every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool, never spawned with `opencode run` in a shell; the standalone `opencode run --agent reviewer|judge ...` process is retained only as the one recorded fallback attempt for that review when a native reviewer or judge invocation returns shell denials (`docs/GOTCHAS.md` §7.4), never a default and never silent; if native delegation fails or is unavailable, stop and report (`docs/GOTCHAS.md` §7.7).
 

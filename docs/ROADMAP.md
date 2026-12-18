@@ -369,6 +369,13 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 | P4-entry-result | On 201 the page shows the returned session id and state in a status region. Navigating to a lesson or the player, and building the lesson, are not T53's: no /build call and no link to a route that does not exist. |
 | P4-entry-errors | The server envelope is parsed and surfaced by code in a role="alert" region: AGE_GATE_REQUIRED, VALIDATION_FAILED and SESSION_NOT_FOUND each render their code. An unparseable body falls back to a generic message and never crashes the form. |
 | P4-entry-a11y | Native labelled controls only: a visible label or accessible name per control, one submit button whose disabled state is asserted, no aria-hidden, role="alert" for the error region. New controls get one row each in §19's evidence table with the same three statuses T37 established. |
+| P4-web-task-split | T54 becomes T54A (session route, ask panel, transcript, resume link) and T54B (notes view, generate, share read). T54B follows T54A and is the last web task before T55. |
+| P4-web-ask-route | The learner panel route is /sessions/[sessionId]: a thin server page that renders a client ask panel. Nothing fetches during prerender, so the Cache Components rule (GOTCHAS 3.5) is not triggered. |
+| P4-web-ask-atms | The question's atMs comes from the page's ?atMs= query parameter, defaulting to 0, and is passed to the panel as a prop. Wiring it to the live player's paused instant needs a page that mounts the player and the panels together, which P4 does not build; recorded as a deferral rather than faked. |
+| P4-web-ask-transcript | The transcript is client-side state only. A reload clears it, because P4-tutor-no-history means no answer-history endpoint exists and none is invented here. |
+| P4-web-ask-resume | The resume control is a link to /player?at=<resume.atMs>, reusing the player route's deterministic instant mode. No new player feature and no navigation logic beyond the href. |
+| P4-web-ask-claims | The panel displays the answer's groundedClaimIds and does not invent source text for an answer: P4 exposes no evidence-packet read. Sources appear in the notes view (T54B). |
+| P4-web-notes-render | Notes render from the validated structured payload as semantic DOM, never by parsing stored Markdown into HTML. The stored renderedMarkdown is offered as plain text in a pre element. A source renders as an anchor only when its URL is http or https; javascript: and data: URLs render as plain text exactly as the server renderer neutralises them. No dangerouslySetInnerHTML anywhere (T54B). |
 
 **In scope**
 - Tutor answer and resume directive from the attached packet. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2, §14]

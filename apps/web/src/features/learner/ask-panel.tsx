@@ -1,0 +1,91 @@
+'use client';
+
+import type { TutorAnswer } from '@sce/contracts';
+import { useState, type FormEvent } from 'react';
+import { askTutor } from './learner-api';
+
+// The session ask panel (docs/TECHNICAL_DESIGN.md §14, §19, P4-web-ask-*).
+// The transcript is client state only: no fetch on mount and no history read.
+// The resume control is a plain link to the player's deterministic instant mode.
+
+interface TranscriptEntry {
+  readonly question: string;
+  readonly answer: TutorAnswer;
+}
+
+interface AskError {
+  readonly code: string | null;
+  readonly message: string;
+}
+
+export interface AskPanelProps {
+  readonly sessionId: string;
+  readonly atMs: number;
+}
+
+export function AskPanel({ sessionId, atMs }: AskPanelProps) {
+  const [question, setQuestion] = useState('');
+  const [transcript, setTranscript] = useState<readonly TranscriptEntry[]>([]);
+  const [error, setError] = useState<AskError | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const questionEmpty = question.trim() === '';
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (questionEmpty) {
+      return;
+    }
+    setError(null);
+    const outcome = await askTutor(sessionId, { text: question, atMs });
+    if (!outcome.ok) {
+      setError({ code: outcome.code, message: outcome.message });
+      return;
+    }
+    setTranscript((current) => [...current, { question, answer: outcome.answer }]);
+    setQuestion('');
+    setAnnouncement(`New answer ${outcome.answer.id}: ${outcome.answer.answer}`);
+  }
+
+  return (
+    <section>
+      <form onSubmit={handleSubmit} aria-label="Ask about this lesson">
+        <div>
+          <label htmlFor="ask-question">Question</label>
+          <textarea
+            id="ask-question"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+        </div>
+        <button type="submit" disabled={questionEmpty}>
+          Ask
+        </button>
+      </form>
+
+      <div role="status" aria-live="polite">
+        {announcement}
+      </div>
+
+      {error !== null ? (
+        <p role="alert">
+          {error.code !== null ? `${error.code}: ` : ''}
+          {error.message}
+        </p>
+      ) : null}
+
+      <h2>Transcript</h2>
+      <ol aria-label="Transcript">
+        {transcript.map((entry) => (
+          <li key={entry.answer.id}>
+            <p>Question: {entry.question}</p>
+            <p>Answer: {entry.answer.answer}</p>
+            <p>Claims: {entry.answer.groundedClaimIds.join(', ')}</p>
+            <a href={`/player?at=${entry.answer.resume.atMs}`}>
+              Resume lesson at {entry.answer.resume.atMs} ms
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
