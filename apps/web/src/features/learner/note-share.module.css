@@ -1,0 +1,35 @@
+/* T61 /notes/[noteId] page shell (docs/TECHNICAL_DESIGN.md §19,
+   P4V-share-css, P4V-surface-css, P4V-no-new-tokens). Colours come only from
+   learner.css var(--learner-*) tokens and every selector is a single class.
+   The note itself is rendered through NoteDocument and styled by
+   note-document.module.css; no rule for it is restated here. */
+
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.loading,
+.alert {
+  max-width: 65ch;
+  margin: 0;
+  padding: var(--learner-space-2) var(--learner-space-3);
+  border: 1px solid var(--learner-color-border);
+  border-radius: var(--learner-radius);
+  overflow-wrap: anywhere;
+}
+
+.loading {
+  color: var(--learner-color-muted);
+  background-color: var(--learner-color-background);
+  border-left: 4px solid var(--learner-color-accent);
+}
+
+.alert {
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border-left: 4px solid var(--learner-color-focus);
+}

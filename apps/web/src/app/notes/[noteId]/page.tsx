@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { LearnerShell } from '@/features/learner/learner-shell';
 import { NoteShare } from '@/features/learner/note-share';
+import styles from '@/features/learner/note-share.module.css';
 
 // The /notes/[noteId] route (docs/TECHNICAL_DESIGN.md §14, §19,
 // P4-web-share-route). This page is a thin server component with no fetch: the
@@ -20,7 +21,7 @@ async function NoteRoute({ params }: NotePageProps) {
 export default function NotePage(props: NotePageProps) {
   return (
     <LearnerShell heading={<h1>Spatial Classroom Engine — shared note</h1>}>
-      <Suspense fallback={<p>Loading the shared note…</p>}>
+      <Suspense fallback={<p className={styles.loading}>Loading the shared note…</p>}>
         <NoteRoute {...props} />
       </Suspense>
     </LearnerShell>

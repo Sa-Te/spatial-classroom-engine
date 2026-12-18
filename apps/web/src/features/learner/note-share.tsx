@@ -4,6 +4,7 @@ import type { NoteView } from '@sce/contracts';
 import { useEffect, useState } from 'react';
 import { NoteDocument } from './notes-view';
 import { getNote } from './learner-api';
+import styles from './note-share.module.css';
 
 // The shared note read (docs/TECHNICAL_DESIGN.md §14, §19, P4-web-share-route).
 // The note id is a bearer capability (P4-notes-capability): no access control
@@ -43,14 +44,14 @@ export function NoteShare({ noteId }: NoteShareProps) {
   }, [noteId]);
 
   return (
-    <section aria-label="Shared note">
+    <section aria-label="Shared note" className={styles.share}>
       <h2>Shared note</h2>
       {error !== null ? (
-        <p role="alert">
+        <p role="alert" className={styles.alert}>
           {error.code === null ? error.message : `${error.code}: ${error.message}`}
         </p>
       ) : note === null ? (
-        <p>Loading the shared note…</p>
+        <p className={styles.loading}>Loading the shared note…</p>
       ) : (
         <NoteDocument note={note} />
       )}

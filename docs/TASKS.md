@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## In Review
 
-(nothing)
+- T61 — Style the /notes/[noteId] share surface — `feat(web): style the /notes/[noteId] share surface with the learner tokens` (local branch `feat/p4v-t61-share-surface` cut from `673307a`; commits `c6c2fd5` TASKS record, `9bee767` feature, `1d8d4a4` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `note-share.module.css` (new), `note-share.tsx` (class names only), `notes/[noteId]/page.tsx` (class names only), `e2e/note-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md` (`P4V-share-css` row appended).
+  - **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including `P4V-share-css`, `P4V-note-document-css`, `P4V-no-new-tokens`, `P4V-layout-spec`, `P4V-test-integrity`. No change to `packages/contracts`.
+  - **Done when:** share page in LearnerShell one column at 375px / bounded measure at 1280px; NoteDocument reused through `note-document.module.css` with no restated document rules (source scan); token-only colours and class-only selectors with positive controls; native elements/roles/names unchanged and all 236 web tests pass with no test edit; loading and alert states token-styled with `role="alert"` kept; `note-layout.spec.ts` at 1280×720 and 375×812 with stubbed API and non-vacuity guard plus stubbed 404 no-overflow case; goldens byte-identical; protected files untouched; §19 new-state rows with the three T37 statuses.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 
