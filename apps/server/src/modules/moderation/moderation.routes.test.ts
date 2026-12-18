@@ -569,11 +569,13 @@ describe('moderation module source scan', () => {
     }
   });
 
-  it('contains no console, logger or request.log and no media or transcript field', () => {
-    for (const [name, source] of [
-      ['moderation.service.ts', SERVICE_SOURCE],
-      ['moderation.routes.ts', ROUTES_SOURCE],
-    ] as const) {
+  it('contains no console, logger or request.log and no media or transcript field in any non-test moderation module file', () => {
+    const sources = nonTestModerationSources();
+    const names = sources.map(([name]) => name).sort();
+    expect(names).toEqual(
+      expect.arrayContaining(['ladder.ts', 'moderation.routes.ts', 'moderation.service.ts']),
+    );
+    for (const [name, source] of sources) {
       expect(source.length, name).toBeGreaterThan(0);
       expect(source, name).not.toMatch(/console\./);
       expect(source, name).not.toContain('logger');
