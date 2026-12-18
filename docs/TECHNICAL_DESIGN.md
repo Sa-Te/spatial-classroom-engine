@@ -960,6 +960,8 @@ queued → researching → planning → composing → directing → validating �
 
 - **P2's exit evidence is `apps/server/src/pipeline.e2e.test.ts`.** One test drives the real HTTP surface against Postgres with the T18 mock providers and no provider key: `POST /api/v1/sessions`, `POST /api/v1/sessions/:id/build`, the SSE stream read from a real `app.listen(0)` listener to completion, then `GET /api/v1/sessions/:id/lesson`. It asserts the seven success states in order, the lesson view, all eight persisted tables read directly, the `cost_entries` count (1 packet + 1 lesson + 1 `scene_spec` + 1 `cue_sheet` per scene) at `'0.000000'`, and the recorded mock calls (research once, plan once, compose once per brief, direct once per scene). A second test proves an empty registry fails at research and the stream delivers `failed` and closes. It is run by `pnpm test` and therefore by CI.
 
+- **The dev composition root supplies deterministic fixtures for all six LLM kinds.** `apps/server/src/platform/llm/dev-fixtures.ts` exports `DEV_LLM_FIXTURES` (research, plan, compose, direct, tutor, notes) and `apps/server/src/index.ts` passes it to `new MockLlmProvider`, so a local dev build reaches `ready` and the P4 tutor and notes routes can be exercised. `MockLlmProvider` itself still ships no defaults (`P2-mock-fixtures`), and every test supplies its own registry; never assume a green pipeline test proves the dev server has fixtures (GOTCHAS §3.10).
+
 ## 16  Evaluation design
 
 | **Tier** | **Runs** | **Cost** | **Catches** |

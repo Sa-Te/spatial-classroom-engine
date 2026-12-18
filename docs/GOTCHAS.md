@@ -228,6 +228,16 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **NEVER** Widen the allowlist to `*` or enable credentials to make a failing browser call pass, and never treat a jsdom test with mocked `fetch` as evidence that browser CORS works.
 
+### 3.10  The dev server has no mock LLM fixtures, so every local build fails at research
+
+**SYMPTOM** Running the dev server, a session's build streams `queued → researching → failed` with payload `{"code":"RESEARCH_FAILED","message":"the RESEARCH_FAILED stage failed"}`, while the pipeline tests pass.
+
+**CAUSE** The dev composition root (`apps/server/src/index.ts`) constructed `new MockLlmProvider({})` with an empty fixture registry. Every test supplies its own fixture registry, so the gap between “the pipeline works” and “the server has fixtures” never showed up.
+
+**FIX** Supply deterministic dev fixtures from the composition root: `apps/server/src/platform/llm/dev-fixtures.ts` exports `DEV_LLM_FIXTURES` for all six LLM kinds (`research`, `plan`, `compose`, `direct`, `tutor`, `notes`), and `index.ts` passes it to `new MockLlmProvider(DEV_LLM_FIXTURES)`. Do not add defaults inside `MockLlmProvider` (`P2-mock-fixtures`); the mock still ships no fixtures and tests still pass their own registry.
+
+**NEVER** Assume a green pipeline test proves the dev server has fixtures: the test builds its own registry, so an empty composition-root registry passes every test and fails every local build.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema

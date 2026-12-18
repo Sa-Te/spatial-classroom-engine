@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { buildApp } from './app.js';
 import { createDb, pingDatabase } from './db/client.js';
 import type { BuildDeps } from './modules/builder/builder.js';
+import { DEV_LLM_FIXTURES } from './platform/llm/dev-fixtures.js';
 import { MockLlmProvider } from './platform/llm/mock.js';
 import { MockTtsProvider } from './platform/tts/mock.js';
 
@@ -18,13 +19,15 @@ const { db, pool } = createDb(
 );
 
 /**
- * P2 has no real provider adapter. The empty fixture registry makes a server
- * build fail honestly at research with `RESEARCH_FAILED` rather than inventing
- * product data (`P2-mock-fixtures`); real adapters arrive with their phases.
+ * P2/P4 have no real provider adapter. The dev composition root supplies
+ * deterministic fixtures for all six LLM kinds (`DEV_LLM_FIXTURES`), so a local
+ * build reaches `ready` and the tutor and notes routes answer; `MockLlmProvider`
+ * itself still ships no defaults (`P2-mock-fixtures`), and real adapters arrive
+ * with their phases.
  */
 const buildDeps: BuildDeps = {
   db,
-  llm: new MockLlmProvider({}),
+  llm: new MockLlmProvider(DEV_LLM_FIXTURES),
   tts: new MockTtsProvider('withWordTimings'),
   model: 'mock-llm-v1',
   promptVersion: 'build-v1',
