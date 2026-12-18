@@ -14,7 +14,7 @@ from sce_evals import cli
 from sce_evals.checks import TIER_REGISTRY, Check, CheckResult
 
 EVALS_ROOT = Path(__file__).resolve().parents[1]
-ENV_ALLOWED = "SCE_EVAL_BASE_URL"
+ENV_ALLOWED = frozenset({"SCE_EVAL_BASE_URL", "SCE_EVAL_DATABASE_URL"})
 
 _ENV_PATTERNS = (
     re.compile(r"os\.environ\s*\[\s*[\"']([^\"']+)[\"']\s*\]"),
@@ -47,7 +47,7 @@ def scan_source_text(text: str, filename: str) -> list[str]:
         findings.append(f"{filename}: TypeScript import or @sce/ reference")
     for pattern in _ENV_PATTERNS:
         for name in pattern.findall(text):
-            if name != ENV_ALLOWED:
+            if name not in ENV_ALLOWED:
                 findings.append(f"{filename}: disallowed environment read {name}")
     stripped = text
     for pattern in _ENV_PATTERNS:
@@ -95,10 +95,12 @@ def test_python_pin_and_pyproject_constraints():
     assert data["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
 
 
-def test_registry_registers_only_health():
-    assert sorted(TIER_REGISTRY) == ["health"]
-    checks = TIER_REGISTRY["health"]
-    assert [check.name for check in checks] == ["health"]
+def test_registry_registers_health_and_mechanical_tiers_0_1_2():
+    assert list(TIER_REGISTRY) == ["health", "0", "1", "2"]
+    assert [check.name for check in TIER_REGISTRY["health"]] == ["health"]
+    assert [check.name for check in TIER_REGISTRY["0"]] == ["tier0.contract"]
+    assert [check.name for check in TIER_REGISTRY["1"]] == ["tier1.determinism"]
+    assert [check.name for check in TIER_REGISTRY["2"]] == ["tier2.physics"]
 
 
 def test_health_passes_exits_0_and_prints_json_lines(capsys):
@@ -156,7 +158,7 @@ def test_unknown_tier_exits_2_and_names_known_set(capsys):
     assert rc == 2
     captured = capsys.readouterr()
     assert "nope" in captured.err
-    assert "known tiers: health" in captured.err
+    assert "known tiers: 0, 1, 2, health" in captured.err
     assert captured.out == ""
     assert calls == []
 
@@ -224,15 +226,16 @@ def test_comma_separated_tiers_run_in_order(monkeypatch, capsys):
 
 
 def test_all_alias_expands_to_every_registered_tier_in_registry_order(monkeypatch, capsys):
-    monkeypatch.setitem(
-        TIER_REGISTRY,
-        "zeta",
-        (Check("zeta", lambda client: CheckResult("zeta", True, "ok")),),
-    )
-    monkeypatch.setitem(
-        TIER_REGISTRY,
-        "alpha",
-        (Check("alpha", lambda client: CheckResult("alpha", True, "ok")),),
+    # A replacement registry keeps this test about alias expansion order rather
+    # than the real stateful tiers, which need SCE_EVAL_DATABASE_URL.
+    monkeypatch.setattr(
+        cli,
+        "TIER_REGISTRY",
+        {
+            "health": TIER_REGISTRY["health"],
+            "zeta": (Check("zeta", lambda client: CheckResult("zeta", True, "ok")),),
+            "alpha": (Check("alpha", lambda client: CheckResult("alpha", True, "ok")),),
+        },
     )
     rc = cli.main(["--tier", "all", "--base-url", "http://eval.test"], transport=_ok_transport())
     assert rc == 0
@@ -243,10 +246,13 @@ def test_all_alias_expands_to_every_registered_tier_in_registry_order(monkeypatc
 
 
 def test_mixed_tier_list_with_all_preserves_order_and_dedupes(monkeypatch, capsys):
-    monkeypatch.setitem(
-        TIER_REGISTRY,
-        "extra",
-        (Check("extra", lambda client: CheckResult("extra", True, "ok")),),
+    monkeypatch.setattr(
+        cli,
+        "TIER_REGISTRY",
+        {
+            "health": TIER_REGISTRY["health"],
+            "extra": (Check("extra", lambda client: CheckResult("extra", True, "ok")),),
+        },
     )
     rc = cli.main(["--tier", "extra,all", "--base-url", "http://eval.test"], transport=_ok_transport())
     assert rc == 0
@@ -301,14 +307,18 @@ def _stub_server(status: int, body: dict[str, object]):
         thread.join(timeout=5)
 
 
-def test_stub_server_failing_health_fails_all_tier_with_exit_1(capsys):
+def test_stub_server_failing_health_fails_all_tier_with_exit_1(monkeypatch, capsys):
+    monkeypatch.setenv(
+        "SCE_EVAL_DATABASE_URL", "postgres://sce:sce_dev_password@localhost:5432/sce_eval"
+    )
     with _stub_server(503, {"status": "degraded"}) as port:
         rc = cli.main(["--tier", "all", "--base-url", f"http://127.0.0.1:{port}"])
     captured = capsys.readouterr()
     assert rc == 1
     lines = _json_lines(captured.out)
     assert lines[0]["status"] == "fail"
-    assert lines[-1]["failed"] == 1
+    assert lines[-1]["tiers"] == ["health", "0", "1", "2"]
+    assert lines[-1]["failed"] == 4
     probe = socket.socket()
     try:
         assert probe.connect_ex(("127.0.0.1", port)) != 0
@@ -316,13 +326,14 @@ def test_stub_server_failing_health_fails_all_tier_with_exit_1(capsys):
         probe.close()
 
 
-def test_stub_server_passing_health_passes_all_tier_with_exit_0(capsys):
+def test_stub_server_passing_health_passes_health_tier_with_exit_0(capsys):
     with _stub_server(200, {"status": "ok"}) as port:
-        rc = cli.main(["--tier", "all", "--base-url", f"http://127.0.0.1:{port}"])
+        rc = cli.main(["--tier", "health", "--base-url", f"http://127.0.0.1:{port}"])
     captured = capsys.readouterr()
     assert rc == 0
     lines = _json_lines(captured.out)
     assert lines[-1]["tiers"] == ["health"]
+    assert lines[-1]["checks"] == 1
     assert lines[-1]["failed"] == 0
 
 
@@ -356,8 +367,21 @@ def test_source_hygiene_scanner_positive_controls():
     assert any("secret" in finding for finding in secret_findings)
     dotenv_findings = scan_source_text("import dotenv\n", "planted.py")
     assert any("credential" in finding for finding in dotenv_findings)
-    allowed = scan_source_text('import os\nurl = os.environ.get("SCE_EVAL_BASE_URL")\n', "ok.py")
+    allowed = scan_source_text(
+        'import os\nurl = os.environ.get("SCE_EVAL_BASE_URL")\n'
+        'db = os.environ.get("SCE_EVAL_DATABASE_URL")\n',
+        "ok.py",
+    )
     assert allowed == []
+
+
+def test_source_hygiene_allowlist_is_exactly_the_two_eval_env_vars():
+    assert ENV_ALLOWED == {"SCE_EVAL_BASE_URL", "SCE_EVAL_DATABASE_URL"}
+    assert scan_source_text('import os\nv = os.environ["SCE_EVAL_DATABASE_URL"]\n', "ok.py") == []
+    near_miss = scan_source_text(
+        'import os\nv = os.environ.get("SCE_EVAL_DATABASE_URL_2")\n', "bad.py"
+    )
+    assert any("SCE_EVAL_DATABASE_URL_2" in finding for finding in near_miss)
 
 
 def test_source_hygiene_scanner_catches_temporary_planted_file_then_removed():

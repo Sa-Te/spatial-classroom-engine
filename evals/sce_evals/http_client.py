@@ -1,9 +1,11 @@
 """Single black-box HTTP client for the evaluation harness.
 
 Explicit timeouts and no retries: a harness that retries hides the flakiness
-it exists to detect. Only SCE_EVAL_BASE_URL is read from the environment.
+it exists to detect. The CLI reads SCE_EVAL_BASE_URL and SCE_EVAL_DATABASE_URL
+from the environment; the client reads no environment variable itself.
 """
 
+import json
 import os
 
 import httpx
@@ -55,21 +57,41 @@ class EvalsHttpClient:
     def close(self) -> None:
         self._client.close()
 
-    def get_json(self, path: str) -> tuple[int, dict[str, object] | None]:
-        """GET path, returning (status_code, parsed_object_or_None).
+    def _parse(self, response: httpx.Response) -> object | None:
+        try:
+            return response.json()
+        except ValueError:
+            return None
 
-        Transport failures raise EvalsTransportError without echoing the base
-        URL, headers or environment. Non-JSON responses yield a None body so
-        the calling check fails rather than looking like a transport fault.
-        """
+    def get_json(self, path: str) -> tuple[int, object | None]:
+        """GET path -> (status_code, parsed JSON or None); transport faults raise EvalsTransportError."""
         try:
             response = self._client.get(path)
         except httpx.TransportError as exc:
             raise EvalsTransportError(f"request to {path} failed: {type(exc).__name__}") from exc
-        parsed: object
+        return response.status_code, self._parse(response)
+
+    def post_json(self, path: str, payload: object | None = None) -> tuple[int, object | None]:
+        """POST path, sending payload as JSON when given; same timeout and error rules."""
         try:
-            parsed = response.json()
-        except ValueError:
-            parsed = None
-        body = parsed if isinstance(parsed, dict) else None
-        return response.status_code, body
+            response = self._client.post(path) if payload is None else self._client.post(path, json=payload)
+        except httpx.TransportError as exc:
+            raise EvalsTransportError(f"request to {path} failed: {type(exc).__name__}") from exc
+        return response.status_code, self._parse(response)
+
+    def stream_events(self, path: str) -> tuple[int, list[dict[str, object]]]:
+        """GET an SSE stream and return (status_code, data JSON objects) in order."""
+        try:
+            with self._client.stream("GET", path) as response:
+                status_code, text = response.status_code, response.read().decode("utf-8")
+        except httpx.TransportError as exc:
+            raise EvalsTransportError(f"request to {path} failed: {type(exc).__name__}") from exc
+        events: list[dict[str, object]] = []
+        for line in text.splitlines():
+            if not line.startswith("data:"): continue
+            try:
+                parsed = json.loads(line[5:].strip())
+            except ValueError:
+                continue
+            if isinstance(parsed, dict): events.append(parsed)
+        return status_code, events

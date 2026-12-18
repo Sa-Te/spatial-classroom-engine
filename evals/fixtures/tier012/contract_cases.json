@@ -1,0 +1,98 @@
+{
+  "createBody": {
+    "topic": "Why does Earth have seasons?",
+    "audience": {
+      "ageBand": "16+",
+      "readingLevel": "intro",
+      "priorKnowledge": "none",
+      "pace": "standard"
+    },
+    "ageGateAccepted": true
+  },
+  "teacherIds": ["teacher.maya", "teacher.nia", "teacher.sol"],
+  "cases": [
+    {
+      "name": "age_gate_missing",
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "body": {
+        "topic": "Why does Earth have seasons?",
+        "audience": {
+          "ageBand": "16+",
+          "readingLevel": "intro",
+          "priorKnowledge": "none",
+          "pace": "standard"
+        }
+      },
+      "expectedStatus": 400,
+      "expectedCode": "AGE_GATE_REQUIRED"
+    },
+    {
+      "name": "unknown_body_key",
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "body": {
+        "topic": "Why does Earth have seasons?",
+        "audience": {
+          "ageBand": "16+",
+          "readingLevel": "intro",
+          "priorKnowledge": "none",
+          "pace": "standard"
+        },
+        "ageGateAccepted": true,
+        "unexpected": 1
+      },
+      "expectedStatus": 400,
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "non_uuid_session_path",
+      "method": "GET",
+      "path": "/api/v1/sessions/not-a-uuid",
+      "expectedStatus": 400,
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "unknown_session_uuid",
+      "method": "GET",
+      "path": "/api/v1/sessions/00000000-0000-4000-8000-000000000099",
+      "expectedStatus": 404,
+      "expectedCode": "SESSION_NOT_FOUND"
+    },
+    {
+      "name": "lesson_not_ready",
+      "method": "GET",
+      "path": "/api/v1/sessions/{unbuiltSessionId}/lesson",
+      "expectedStatus": 404,
+      "expectedCode": "LESSON_NOT_READY"
+    },
+    {
+      "name": "signals_unknown_key",
+      "method": "POST",
+      "path": "/api/v1/sessions/00000000-0000-4000-8000-000000000001/signals",
+      "body": {
+        "kind": "off_topic",
+        "severity": "low",
+        "detectorVersion": "v1",
+        "unexpected": "media"
+      },
+      "expectedStatus": 400,
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "questions_empty_text",
+      "method": "POST",
+      "path": "/api/v1/sessions/00000000-0000-4000-8000-000000000001/questions",
+      "body": { "text": "", "atMs": 0 },
+      "expectedStatus": 400,
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "note_unknown_uuid",
+      "method": "GET",
+      "path": "/api/v1/notes/00000000-0000-4000-8000-000000000004",
+      "expectedStatus": 404,
+      "expectedCode": "NOTE_NOT_FOUND"
+    }
+  ]
+}

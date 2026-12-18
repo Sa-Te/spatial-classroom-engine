@@ -1,0 +1,144 @@
+{
+  "id": "11111111-1111-4111-8111-111111111111",
+  "sessionId": "22222222-2222-4222-8222-222222222222",
+  "version": 1,
+  "readyAt": "2026-12-18T00:00:00.000Z",
+  "plan": {
+    "schemaVersion": 1,
+    "id": "plan-fixture-1",
+    "evidencePacketId": "packet-fixture-1",
+    "topic": { "id": "packet-topic", "rawText": "Why does Earth have seasons?" },
+    "audience": {
+      "ageBand": "16+",
+      "readingLevel": "intro",
+      "priorKnowledge": "none",
+      "pace": "standard"
+    },
+    "title": "Why the seasons happen",
+    "objective": "Explain that axial tilt, not distance, causes the seasons.",
+    "estimatedMinutes": 6,
+    "arc": {
+      "setup": ["Notice summer is hotter"],
+      "confrontation": ["Test the distance idea"],
+      "resolution": ["Tilt explains it"]
+    },
+    "scenes": [
+      {
+        "index": 0,
+        "idea": "Earth leans",
+        "narrationText": "Earth leans about twenty-three degrees.",
+        "evidenceClaimIds": ["c1"],
+        "participation": "watch",
+        "durationTargetSec": 60
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "index": 0,
+      "idea": "Earth leans",
+      "sceneSpec": {
+        "schemaVersion": 1,
+        "sceneId": "seasons/s1",
+        "anchors": ["earth", "earth.patch", "sun", "teacher.hand.right"],
+        "objects": [{ "id": "earth", "kind": "sphere" }],
+        "lights": [{ "id": "sun", "kind": "sun" }],
+        "manipulables": [
+          {
+            "parameter": "sunElevationDeg",
+            "min": 1,
+            "max": 90,
+            "default": 45,
+            "unit": "deg",
+            "affordance": "slider"
+          },
+          {
+            "parameter": "axisTiltDeg",
+            "min": 0,
+            "max": 45,
+            "default": 23.4,
+            "unit": "deg",
+            "affordance": "grab"
+          }
+        ]
+      },
+      "cueSheet": {
+        "schemaVersion": 1,
+        "sceneId": "seasons/s1",
+        "utterances": [
+          {
+            "id": "seasons/s1:u1",
+            "text": "Earth leans about twenty-three degrees.",
+            "voiceId": "teacher.maya"
+          }
+        ],
+        "cues": [
+          {
+            "id": "c-light-15",
+            "track": "light",
+            "primitive": "light.keyFromSun",
+            "params": { "sunElevationDeg": 15 },
+            "at": { "offsetMs": 0 }
+          },
+          {
+            "id": "c-light-45",
+            "track": "light",
+            "primitive": "light.keyFromSun",
+            "params": { "sunElevationDeg": 45 },
+            "at": { "offsetMs": 1000 }
+          },
+          {
+            "id": "c-light-90",
+            "track": "light",
+            "primitive": "light.keyFromSun",
+            "params": { "sunElevationDeg": 90 },
+            "at": { "offsetMs": 2000 }
+          },
+          {
+            "id": "c-look",
+            "track": "teacher",
+            "primitive": "teacher.lookAt",
+            "params": { "target": "earth.patch" },
+            "at": { "utteranceId": "seasons/s1:u1", "wordIndex": 0 }
+          },
+          {
+            "id": "c-point",
+            "track": "teacher",
+            "primitive": "teacher.point",
+            "params": { "hand": "right", "target": "earth.patch" },
+            "at": { "utteranceId": "seasons/s1:u1", "wordIndex": 1 }
+          },
+          {
+            "id": "c-camera",
+            "track": "camera",
+            "primitive": "camera.lockOff",
+            "params": { "framing": "wideSideProfile" },
+            "at": { "offsetMs": 0 },
+            "motivation": "hold the frame while the tilt is explained"
+          },
+          {
+            "id": "c-cut",
+            "track": "camera",
+            "primitive": "camera.cut",
+            "params": { "framing": "mediumFront" },
+            "at": { "offsetMs": 3000 },
+            "motivation": "cut to the teacher"
+          }
+        ]
+      },
+      "utterances": [
+        {
+          "utteranceId": "seasons/s1:u1",
+          "text": "Earth leans about twenty-three degrees.",
+          "startMs": 0,
+          "durationMs": 2400,
+          "wordTimings": [
+            { "word": "Earth", "startMs": 0, "endMs": 300 },
+            { "word": "leans", "startMs": 300, "endMs": 600 }
+          ]
+        }
+      ]
+    }
+  ]
+}

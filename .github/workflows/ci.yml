@@ -79,13 +79,31 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @sce/web exec playwright test
 
-  # T64 (`P5-ci`, `P5-evals-ci-shape`): build and start the server, wait for
-  # liveness, then run the harness with the all-tiers alias. No database
-  # service at T64 (`P5-evals-ci-no-db`). Visible and unrequired like `e2e`
+  # T64 (`P5-ci`, `P5-evals-ci-shape`), T65 (`P5-evals-ci-db`,
+  # `P5-evals-ci-pytest`): migrate the dedicated sce_eval database, build and
+  # start the server against it, run the harness's own pytest suite, then run
+  # the CLI with the all-tiers alias. Visible and unrequired like `e2e`
   # until the human changes branch protection (`P5-evals-required-pending`).
   evals:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sce
+          POSTGRES_PASSWORD: sce_dev_password
+          POSTGRES_DB: sce_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sce -d sce_eval"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://sce:sce_dev_password@localhost:5432/sce_eval
+      SCE_EVAL_DATABASE_URL: postgres://sce:sce_dev_password@localhost:5432/sce_eval
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -93,11 +111,15 @@ jobs:
           node-version: 22
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
       - run: pnpm build
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Sync the eval harness
         working-directory: evals
         run: uv sync --frozen
+      - name: Run the evaluation harness tests
+        working-directory: evals
+        run: uv run pytest
       - name: Start the built server
         run: node apps/server/dist/index.js > /tmp/sce-server.log 2>&1 &
       - name: Wait for /health/live

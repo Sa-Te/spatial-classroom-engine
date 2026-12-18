@@ -7,6 +7,7 @@ final summary JSON line; errors go to stderr.
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from urllib.parse import urlparse
@@ -17,6 +18,8 @@ from sce_evals.checks import TIER_REGISTRY
 from sce_evals.http_client import EvalsHttpClient, EvalsTransportError, resolve_base_url
 
 ALL_TIERS_ALIAS = "all"
+STATEFUL_TIERS = frozenset({"0", "1", "2"})
+EVAL_DATABASE_SUFFIX = "/sce_eval"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,6 +93,10 @@ def main(argv: Sequence[str] | None = None, *, transport: httpx.BaseTransport | 
     base_url = args.base_url if args.base_url is not None else resolve_base_url()
     if not _valid_base_url(base_url):
         print("error: invalid --base-url", file=sys.stderr)
+        return 2
+
+    if any(tier in STATEFUL_TIERS for tier in tiers) and not (os.environ.get("SCE_EVAL_DATABASE_URL") or "").endswith(EVAL_DATABASE_SUFFIX):
+        print("error: stateful tiers require SCE_EVAL_DATABASE_URL ending in /sce_eval (the dedicated evaluation database)", file=sys.stderr)
         return 2
 
     total = passed = failed = 0
