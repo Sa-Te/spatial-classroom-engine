@@ -1,11 +1,13 @@
 import {
   ApiErrorSchema,
   AudienceProfileSchema,
+  NoteViewSchema,
   SessionViewSchema,
   TeacherViewSchema,
   TutorAnswerSchema,
   TutorQuestionSchema,
   type AudienceProfile,
+  type NoteView,
   type SessionView,
   type TutorAnswer,
 } from '@sce/contracts';
@@ -96,19 +98,24 @@ interface ErrorEnvelope {
   readonly message: string;
 }
 
-/** The one POST exchange for the learner API, shared by createSession and askTutor. */
-async function postJson(url: string, body: unknown): Promise<JsonExchange | null> {
+/** The one JSON exchange for the learner API; POST and GET differ only by init. */
+async function exchangeJson(url: string, init: RequestInit): Promise<JsonExchange | null> {
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const response = await fetch(url, init);
     const payload: unknown = await response.json();
     return { response, payload };
   } catch {
     return null;
   }
+}
+
+/** The POST form of the one exchange, shared by createSession, askTutor and generateNotes. */
+function postJson(url: string, body: unknown): Promise<JsonExchange | null> {
+  return exchangeJson(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 /** The one ApiErrorSchema parser for the learner API. */
@@ -222,4 +229,41 @@ export async function askTutor(sessionId: string, input: AskTutorInput): Promise
     return { ok: false, code: null, message: GENERIC_QUESTION_ERROR };
   }
   return { ok: true, answer: answer.data };
+}
+
+export type NoteOutcome =
+  | { readonly ok: true; readonly note: NoteView }
+  | { readonly ok: false; readonly code: string | null; readonly message: string };
+
+/** Generic copy for a failed notes POST or GET, or a response the contracts cannot read. */
+export const GENERIC_NOTE_ERROR = 'The note could not be loaded or generated. Try again.';
+
+function noteOutcome(exchange: JsonExchange | null): NoteOutcome {
+  if (exchange === null) {
+    return { ok: false, code: null, message: GENERIC_NOTE_ERROR };
+  }
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
+      return { ok: false, code: null, message: GENERIC_NOTE_ERROR };
+    }
+    return { ok: false, code: error.code, message: error.message };
+  }
+  const note = NoteViewSchema.safeParse(exchange.payload);
+  if (!note.success) {
+    return { ok: false, code: null, message: GENERIC_NOTE_ERROR };
+  }
+  return { ok: true, note: note.data };
+}
+
+/** POST /api/v1/sessions/:id/notes. Every call inserts a new immutable note row. */
+export async function generateNotes(sessionId: string): Promise<NoteOutcome> {
+  return noteOutcome(await postJson(`${API_BASE}/api/v1/sessions/${sessionId}/notes`, {}));
+}
+
+/** GET /api/v1/notes/:id. The note id is a bearer capability (`P4-notes-capability`). */
+export async function getNote(noteId: string): Promise<NoteOutcome> {
+  return noteOutcome(
+    await exchangeJson(`${API_BASE}/api/v1/notes/${noteId}`, { method: 'GET', cache: 'no-store' }),
+  );
 }

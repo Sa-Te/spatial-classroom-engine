@@ -392,7 +392,7 @@ describe('LearnerEntry form', () => {
     await waitFor(() => expect(teacher).toHaveValue('teacher.maya'));
   });
 
-  it('renders the 201 session id and state in a status region without calling build', async () => {
+  it('renders the 201 session id, state and session link in a status region without calling build', async () => {
     const fetchMock = stubFetch({ session: () => jsonResponse(201, sessionFixture()) });
     const { container } = render(<LearnerEntry />);
     expect(screen.getByRole('status').textContent).toBe('');
@@ -405,7 +405,8 @@ describe('LearnerEntry form', () => {
     const status = screen.getByRole('status');
     expect(status.textContent).toContain('queued');
     expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(screen.queryByRole('link')).toBeNull();
+    const link = screen.getByRole('link', { name: 'Open session' });
+    expect(link).toHaveAttribute('href', `/sessions/${SESSION_ID}`);
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/build'))).toBe(false);
   });
 
@@ -566,13 +567,15 @@ describe('learner entry source', () => {
     expect(inputBlock).not.toContain('ageGateAccepted');
   });
 
-  it('calls no build route, mounts no player and links to no route', () => {
+  it('calls no build route, mounts no player and links only to the session route', () => {
     const plantedBuild = ['/api/v1/sessions/', 'id', '/build'].join('');
     expect(buildPathsIn(plantedBuild)).toContain('/build');
 
     for (const [path, source] of shippedSources()) {
       expect(buildPathsIn(source), path).toEqual([]);
-      expect(source, path).not.toMatch(/\bhref\s*=/);
+      if (path !== 'src/features/learner/learner-entry.tsx') {
+        expect(source, path).not.toMatch(/\bhref\s*=/);
+      }
       expect(source, path).not.toMatch(/from\s+['"]next\/link['"]/);
       expect(source, path).not.toMatch(/<Link\b/);
       expect(source, path).not.toContain('/player');
@@ -582,6 +585,10 @@ describe('learner entry source', () => {
       expect(source, path).not.toMatch(/from\s+['"]three['"]/);
       expect(source, path).not.toMatch(/@react-three/);
     }
+
+    const entry = sourceOf('src/features/learner/learner-entry.tsx');
+    expect(entry.match(/\bhref\s*=/g) ?? []).toHaveLength(1);
+    expect(entry).toContain('href={`/sessions/${session.id}`}');
   });
 
   it('keeps the form in a client component and keeps the start page free of server fetches', () => {

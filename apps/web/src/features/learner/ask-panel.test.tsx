@@ -489,11 +489,10 @@ describe('ask panel source', () => {
     expect(page).not.toMatch(/\buseEffect\b/);
   });
 
-  it('calls no build, moderation, notes or history endpoint and keeps fetch only in learner-api', () => {
+  it('calls no build, moderation or history endpoint and keeps fetch only in learner-api', () => {
     for (const [path, source] of shippedSources()) {
       expect(source, path).not.toContain('/build');
       expect(source, path).not.toMatch(/\/signals\b/);
-      expect(source, path).not.toMatch(/\/notes\b/);
       expect(source, path).not.toMatch(/\/history\b/);
       if (path !== 'src/features/learner/learner-api.ts') {
         expect(source, path).not.toMatch(/\bfetch\s*\(/);
@@ -504,6 +503,9 @@ describe('ask panel source', () => {
     const page = sourceOf('src/app/sessions/[sessionId]/page.tsx');
     const api = sourceOf('src/features/learner/learner-api.ts');
 
+    // T54B adds the notes endpoint to learner-api and NotesView to the page;
+    // the ask panel itself still calls no notes endpoint.
+    expect(panel).not.toMatch(/\/notes\b/);
     expect(panel).not.toContain('/api/');
     expect(panel).not.toContain('process.env');
     expect(api).toContain('`${API_BASE}/api/v1/sessions/${sessionId}/questions`');
@@ -519,6 +521,7 @@ describe('ask panel source', () => {
       './learner-api',
       '@/features/learner/ask-panel',
       '@/features/learner/learner-api',
+      '@/features/learner/notes-view',
     ]);
     for (const [path, source] of shippedSources()) {
       for (const moduleName of importsOf(source)) {
