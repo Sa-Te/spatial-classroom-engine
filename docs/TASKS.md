@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T55 complete; P4 close next)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T55 complete; T56 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54A is complete and merged; T54B is complete and merged; T55 is complete and merged; P4 is ready to close and is not yet closed.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54A is complete and merged; T54B is complete and merged; T55 is complete and merged; T56 is next and is not started; P4 is not yet closed.**
 
 ## In flight
 
@@ -14,7 +14,23 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T56 — CORS for the browser-to-server calls — `feat(server): add a CORS allowlist for the learner web origin` (branch `feat/p4-t56-cors`).
+  - **Objective:** register `@fastify/cors` in `buildApp` before the routes with an explicit origin allowlist parsed from `CORS_ORIGINS` (comma separated, trimmed) defaulting to `http://localhost:3000`; no wildcard, no credentials, methods `GET/POST/OPTIONS`, allowed headers `Content-Type`, max age 600. Record the allowlist in `docs/TECHNICAL_DESIGN.md` §14, add the new CORS trap to `docs/GOTCHAS.md`, add `CORS_ORIGINS` to both env examples and the local untracked `apps/server/.env`, and append the two P4 rows to `docs/ROADMAP.md`.
+  - **Files:** `apps/server/src/app.ts`, `apps/server/src/app.cors.test.ts`, `apps/server/package.json`, `pnpm-lock.yaml`, `apps/server/.env.example`, `.env.example`, `apps/server/.env` (local, untracked — never committed), `docs/ROADMAP.md` two P4 frozen rows (`P4-cors`, `P4-cors-env`), `docs/TECHNICAL_DESIGN.md` §14, `docs/GOTCHAS.md`, `docs/TASKS.md` (architect only; the coder does not edit it).
+  - **Contract:** no contract change. `apps/server/src/app.ts` `buildApp` route registration order (health routes directly, route modules under `db`/`buildDeps`); `apps/web/src/features/learner/learner-api.ts:25` `API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8081'` (the default browser origin is `http://localhost:3000`); existing server test conventions in `apps/server/src/**/*.test.ts`; `apps/server/vitest.config.ts` `fileParallelism: false`; `docs/GOTCHAS.md` §2.3 two env files and §8.4 heading bytes; `docs/TECHNICAL_DESIGN.md` §14.
+  - **Done when:**
+    - `@fastify/cors` is registered before the routes, with origin parsed from `CORS_ORIGINS` (comma separated, trimmed) defaulting to `http://localhost:3000`. Not `true`, not `'*'`, credentials false.
+    - `GET /api/v1/teachers` with `Origin: http://localhost:3000` returns `Access-Control-Allow-Origin: http://localhost:3000` and `Vary: Origin`.
+    - `OPTIONS /api/v1/sessions` with `Origin` + `Access-Control-Request-Method: POST` + `Access-Control-Request-Headers: content-type` returns a 2xx preflight (pin whatever `@fastify/cors` actually returns and record it), with allow-methods including `POST` and allow-headers including `content-type`. It must not be 404.
+    - An Origin outside the allowlist gets no `Access-Control-Allow-Origin` header on GET or preflight.
+    - A request with no Origin header behaves exactly as before and carries no CORS headers.
+    - An unknown path still returns 404, and with an allowed Origin still carries the CORS header so the browser can read the error body.
+    - No credentials header and no wildcard anywhere.
+    - The new test file touches no database, so `fileParallelism` stays unchanged.
+  - **Out of scope:** a Next.js rewrite proxy, a wildcard origin, credentials, any other dependency, any route behaviour change, any web source change, any P5 work.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/app.cors.test.ts && pnpm --filter @sce/server test && pnpm typecheck && pnpm format:check`
+  - **Skill:** security-and-hardening, then test-driven-development.
+  - **Estimated:** about 60 non-test lines plus tests and the dependency.
 
 ## Deferred housekeeping
 
