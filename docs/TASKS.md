@@ -16,7 +16,24 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T58 — Design tokens and the learner shell
+
+- **Status:** ready
+- **Files:** `apps/web/src/features/learner/learner.css`, `apps/web/src/features/learner/learner-shell.tsx`, `apps/web/src/features/learner/learner-shell.test.tsx`, `apps/web/src/features/learner/tokens.test.ts`, `apps/web/src/app/start/page.tsx`, `apps/web/src/app/sessions/[sessionId]/page.tsx`, `apps/web/src/app/notes/[noteId]/page.tsx`, `docs/TECHNICAL_DESIGN.md` §19, `docs/TASKS.md`.
+- **Contract:** P4V frozen decisions (`P4V-purpose`, `P4V-scope`, `P4V-goldens`, `P4V-tokens`, `P4V-a11y`, `P4V-layout-checks`, `P4V-scope-cut`, `P4V-tasks`, `P4V-deferred-design`) in `docs/ROADMAP.md`; `P4V-deferred-design` records P8 (unsigned) with no P8 task in `docs/TASKS.md`. No change to `packages/contracts`.
+- **Objective:** define the learner token set and the shared `LearnerShell`, and wrap the three learner pages with it, without touching `globals.css` or the `/player` route.
+- **Done when:**
+  - `learner.css` defines the token set on `:root`: background, surface, text, muted text, accent, border and focus-ring colour; a four-step type scale with line heights; a spacing scale of at least four steps; one radius; one focus-ring definition. Every foreground/background pair used by the surface carries its computed contrast ratio in a comment beside it.
+  - `tokens.test.ts` parses the token values from `learner.css` and computes each pair's contrast ratio from the hex values, asserting >= 4.5 for text pairs and >= 3.0 for UI pairs. A pair that is added without a comment still has to pass the computed threshold.
+  - Every element rule in `learner.css` is scoped under `.learner-shell` (or a class it contains); a source scan asserts `learner.css` contains no bare element selector outside that scope, so the player route cannot be reached.
+  - `globals.css` is untouched (`git diff` empty) and no learner stylesheet is imported by the player route or its components.
+  - `learner-shell.tsx` exports a `LearnerShell` component that renders `<main className="learner-shell">` with a heading area and consistent spacing, and wraps the content of all three learner pages. A test asserts the wrapper class and heading level and that it renders its children.
+  - No new dependency, no lockfile change, no behaviour change: the three pages' forms, handlers, roles and accessible names stay exactly as they are (all existing web tests pass unchanged).
+  - The two signed goldens are byte-identical: `pnpm --filter @sce/web exec playwright test` passes without regenerating, and the report quotes both byte sizes before and after.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`
+- **Skill:** `frontend-ui-engineering`, then `test-driven-development`.
+- **Estimated:** about 180 non-test lines. If extraction puts it over 260, stop and report before writing code.
+- **Out of scope:** `/player` route styling, `globals.css`, branding, illustration, iconography, motion, 3D scene appearance, persona visual identity, any animation beyond the existing reduced-motion rule, share-page restyling beyond the shell, any other P4V task (T59–T61), any P5 task, any dependency/CSS framework, any change to `packages/contracts` or server behaviour.
 
 ## In Review
 
