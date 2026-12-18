@@ -1,3 +1,4 @@
+import cors from '@fastify/cors';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { HealthResponse } from '@sce/contracts';
@@ -29,9 +30,44 @@ export interface BuildAppOptions {
 
 const SERVICE_NAME = 'sce-server';
 const SERVICE_VERSION = process.env.APP_VERSION ?? '0.0.0';
+const DEFAULT_CORS_ORIGINS = ['http://localhost:3000'];
+
+/**
+ * The browser origins allowed to call this API (T56). `CORS_ORIGINS` is
+ * untrusted env input: comma separated, trimmed, blank and wildcard entries
+ * dropped, falling back to the local learner web origin when nothing remains.
+ */
+function allowedOrigins(raw = process.env.CORS_ORIGINS): string[] {
+  const parsed = (raw ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0 && origin !== '*');
+
+  return parsed.length > 0 ? parsed : [...DEFAULT_CORS_ORIGINS];
+}
 
 export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyInstance {
   const app = Fastify({ logger: false });
+
+  // Registered before every route, including the health routes, so even an
+  // unknown path's 404 carries CORS headers for an allowed browser origin.
+  const origins = allowedOrigins();
+  app.register(cors, {
+    // A function rather than the raw list: the plugin's wildcard OPTIONS route
+    // must call notFound when no Origin is sent, keeping a no-Origin OPTIONS at
+    // its previous 404 instead of a strict-preflight 400.
+    origin: (origin, callback) => {
+      if (origin === undefined || !origins.includes(origin)) {
+        callback(null, false);
+        return;
+      }
+      callback(null, origin);
+    },
+    credentials: false,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type'],
+    maxAge: 600,
+  });
 
   app.get('/health/live', async (): Promise<HealthResponse> => {
     return {
