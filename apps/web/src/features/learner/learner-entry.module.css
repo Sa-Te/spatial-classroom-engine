@@ -1,0 +1,139 @@
+/* T59 /start layout (docs/TECHNICAL_DESIGN.md §19, P4V-surface-css). Colours
+   come only from learner.css var(--…) tokens; controls stay native (no
+   appearance override). .gate label / .gate p reach out-of-scope age-gate.tsx
+   through the .gate wrapper. */
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-4);
+}
+
+.intro {
+  max-width: 65ch;
+  color: var(--learner-color-muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-4);
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--learner-space-3);
+}
+
+@media (min-width: 768px) {
+  .fieldGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-1);
+  min-width: 0;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+  font-weight: 600;
+}
+
+.control {
+  width: 100%;
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--learner-space-3);
+  border: 1px solid var(--learner-color-border);
+  border-radius: var(--learner-radius);
+}
+
+.legend {
+  padding-inline: var(--learner-space-1);
+  font-size: var(--learner-font-size-2);
+}
+
+.statement {
+  max-width: 65ch;
+  color: var(--learner-color-muted);
+}
+
+.gate {
+  min-width: 0;
+  max-width: 65ch;
+}
+
+/* Out-of-scope age-gate.tsx internals: reached through the .gate wrapper. */
+.gate label {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+  margin-bottom: var(--learner-space-1);
+  font-weight: 600;
+}
+
+.gate p {
+  max-width: 65ch;
+  margin: var(--learner-space-2) 0 0;
+  color: var(--learner-color-muted);
+  font-size: var(--learner-font-size-1);
+  line-height: var(--learner-line-height-1);
+}
+
+.form .submit {
+  align-self: flex-start;
+  width: auto;
+  cursor: pointer;
+  color: var(--learner-color-surface);
+  background-color: var(--learner-color-accent);
+  border: 1px solid var(--learner-color-accent);
+  font-weight: 600;
+}
+
+.form .submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.control:focus-visible,
+.form .submit:focus-visible {
+  outline: var(--learner-focus-ring);
+  outline-offset: 2px;
+}
+
+.status {
+  min-height: 2rem;
+  padding: var(--learner-space-2) var(--learner-space-3);
+  color: var(--learner-color-muted);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+  border-left: 4px solid var(--learner-color-accent);
+  border-radius: var(--learner-radius);
+}
+
+.alert {
+  max-width: 65ch;
+  margin: 0;
+  padding: var(--learner-space-2) var(--learner-space-3);
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+  border-left: 4px solid var(--learner-color-focus);
+  border-radius: var(--learner-radius);
+}

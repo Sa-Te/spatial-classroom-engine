@@ -1,4 +1,5 @@
 import { LearnerEntry } from '@/features/learner/learner-entry';
+import styles from '@/features/learner/learner-entry.module.css';
 import { LearnerShell } from '@/features/learner/learner-shell';
 
 // The /start route (docs/TECHNICAL_DESIGN.md §14, P4-entry-route). This page is
@@ -9,7 +10,9 @@ import { LearnerShell } from '@/features/learner/learner-shell';
 export default function StartPage() {
   return (
     <LearnerShell heading={<h1>Spatial Classroom Engine — start a lesson</h1>}>
-      <p>Pick a topic and an audience; the 16+ gate is required to begin.</p>
+      <p className={styles.intro}>
+        Pick a topic and an audience; the 16+ gate is required to begin.
+      </p>
       <LearnerEntry />
     </LearnerShell>
   );
