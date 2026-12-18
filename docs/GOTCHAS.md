@@ -258,6 +258,16 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **NEVER** Hide the warning by filtering `console.warn` or patching `THREE.Clock`.
 
+### 3.13  Content clipped or blank in /player after the stage became 16:9
+
+**SYMPTOM** After T57 gave `/player` a 16:9 stage, the reference scene looked cut off in the canvas: at `/player?at=1000` only top-edge slices of the board and Earth were visible at the top of the frame, and at `/player?at=4600` the frame was mostly white with a clipped dark board strip at the right, while other framings looked partly correct.
+
+**CAUSE** The camera poses framed placeholder teacher anchors, not the visible content: `wideSideProfile` targeted `teacher.root` (y = 0, the feet) and `closeUpFace` sat close enough to `teacher.eyes` that the 2.4 m board plane and the 1.2 m Earth sphere projected far outside the canvas, and `Teacher` renders no meshes while the visible board (y 0.4–2.8) and Earth (y 0.6–1.8) sit at eye level. Projected into the 1232x693 canvas in NDC, the board and Earth corners fell outside ±1, so only their edges showed.
+
+**FIX** Reframe the pose values in `apps/web/src/features/player/scene-description.ts`: `wideSideProfile` targets `teacher.eyes`, `closeUpFace` uses a farther eye-level pose (`positionM: [-3.4, 1.8, 2.8]`, `fovDeg: 38`), and `mediumFront` and `overShoulderBoard` were adjusted (`[0, 1.7, 4.2]` fov 42 and `[3, 1.9, 2.6]` fov 42) while `wideHighAngle` already fitted. `scene-description.test.ts` adds the `camera frame fit` test projecting the board corners and Earth extremes into NDC for all five framings (|x|, |y| <= 0.95), and both goldens were regenerated.
+
+**NEVER** Tune a camera pose by eyeballing one golden alone; project the scene bounds into NDC and check both goldens.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema

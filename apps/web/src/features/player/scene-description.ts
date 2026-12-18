@@ -14,13 +14,17 @@ export interface CameraPose {
  *
  * `overShoulderBoard` aims at `board.surface`, not `earth`: the framing names
  * what the shot follows, and a pose that ignores its own name is a lie.
+ *
+ * Each pose also keeps the 2.4 m board plane and 1.2 m Earth sphere inside the
+ * 16:9 frame; `camera frame fit` in scene-description.test.ts projects both
+ * into NDC to prove it, so a pose that frames only its target anchor fails.
  */
 export const CAMERA_POSES: Record<CameraFraming, CameraPose> = {
-  wideSideProfile: { positionM: [-4.2, 1.9, 2.6], target: 'teacher.root', fovDeg: 38 },
-  mediumFront: { positionM: [0, 1.7, 3.2], target: 'earth', fovDeg: 42 },
-  closeUpFace: { positionM: [-1.0, 1.68, 1.1], target: 'teacher.eyes', fovDeg: 28 },
+  wideSideProfile: { positionM: [-4.2, 1.9, 2.6], target: 'teacher.eyes', fovDeg: 38 },
+  mediumFront: { positionM: [0, 1.7, 4.2], target: 'earth', fovDeg: 42 },
+  closeUpFace: { positionM: [-3.4, 1.8, 2.8], target: 'teacher.eyes', fovDeg: 38 },
   wideHighAngle: { positionM: [3.6, 3.4, 3.0], target: 'earth', fovDeg: 46 },
-  overShoulderBoard: { positionM: [2.6, 1.9, 1.4], target: 'board.surface', fovDeg: 34 },
+  overShoulderBoard: { positionM: [3, 1.9, 2.6], target: 'board.surface', fovDeg: 42 },
 };
 
 /**
