@@ -16,34 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-### T65 — Mechanical tiers 0, 1 and 2 over the HTTP API
-
-- **Status:** ready
-- **Files:** `evals/sce_evals/tiers/__init__.py`, `evals/sce_evals/tiers/contract.py`, `evals/sce_evals/tiers/determinism.py`, `evals/sce_evals/tiers/physics.py`, `evals/sce_evals/canonical.py`, `evals/sce_evals/checks.py`, `evals/sce_evals/cli.py`, `evals/fixtures/tier012/*.json`, `evals/tests/test_tiers012.py`, `.github/workflows/ci.yml`, `evals/.env.example`, `evals/README.md`, `docs/ROADMAP.md`, `docs/TECHNICAL_DESIGN.md` §16.3, `docs/SETUP_AND_VERIFY.md`, `docs/TASKS.md`.
-- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the seven rows this task appends (`P5-evals-ci-db`, `P5-evals-http-only`, `P5-evals-stateful-guard`, `P5-tier0-scope`, `P5-tier1-canonical`, `P5-tier2-physics`, `P5-evals-ci-pytest`), the in-place amendment of `P5-evals-ci-no-db` to "superseded by P5-evals-ci-db (T65)", and `P5-scope` (mechanical only). No change to `packages/contracts`.
-- **Objective:** ship the mechanical tiers 0 (contract), 1 (determinism) and 2 (physics) over the HTTP API, the `SCE_EVAL_DATABASE_URL` stateful guard, the canonicalisation helper, fixtures and tests, and the CI database plus pytest step.
-- **Done when:**
-  - `TIER_REGISTRY` gains tiers `0`, `1` and `2` alongside `health`, and `--tier all` expands to all four in registry order. Unknown tier names still exit 2 naming the known set.
-  - The stateful guard exists: running tier 0, 1 or 2 without `SCE_EVAL_DATABASE_URL` ending in `/sce_eval` exits 2 with a message naming the variable and expected database, and makes zero HTTP calls. A test asserts zero calls.
-  - Tier 0 (contract) walks a fixture table of route-level cases, each with status and expected envelope code, asserting: missing `ageGateAccepted` on POST /sessions → 400 `AGE_GATE_REQUIRED`; unknown body key on POST /sessions → 400 `VALIDATION_FAILED`; non-uuid session path → 400 `VALIDATION_FAILED`; unknown session uuid → 404 `SESSION_NOT_FOUND`; GET /lesson on a never-built session → 404 `LESSON_NOT_READY`; unknown-key body on POST /signals → 400 `VALIDATION_FAILED`; empty text on POST /questions → 400 `VALIDATION_FAILED`; GET /notes/<unknown uuid> → 404 `NOTE_NOT_FOUND`. Positives: POST /sessions → 201 with exactly the six `SessionView` keys; GET /api/v1/teachers → 200 array of the three ids.
-  - Tier 1 (determinism) creates two sessions with identical topic and audience, builds both, reads the SSE state sequence from each (asserting `queued → researching → planning → composing → directing → validating → ready` in order), then GETs each lesson and asserts the canonicalised payloads are byte-identical and that lessonDurationMs, scene count and cue count match.
-  - Tier 2 (physics) reads a built lesson and asserts: every `light.keyFromSun` cue carries `sunElevationDeg` within [1, 90]; the re-derived `shadowLengthM` decreases monotonically as elevation rises and is exactly 0 at 90; every manipulable satisfies `min <= default <= max`; every camera framing is one of the closed five; every anchor named by a cue is declared in its scene's anchors. A fixture supplies the expected elevation sequence.
-  - Each tier function is a pure function over the HTTP client, so the pytest suite passes with no server and no database: all HTTP goes through `httpx.MockTransport`. No test skips.
-  - Each tier has a negative control: a deliberately wrong expectation (changed code, perturbed elevation, non-identical canonical payload) makes the tier fail, demonstrated and pasted.
-  - The test module header states in one comment that these tiers measure structure, determinism and geometry, and make no claim about content quality (`P5-scope`).
-  - CI: the `evals` job gains a Postgres 16 service in the shape the existing `test` job uses, with `POSTGRES_DB sce_eval`; runs `pnpm db:migrate` against `DATABASE_URL` ending `/sce_eval`; sets the same `DATABASE_URL` for the server step; adds a `uv run pytest` step before the CLI step. No path filters; `timeout-minutes` stays 10; no other job changes.
-  - `docs/SETUP_AND_VERIFY.md` documents running the harness locally against a server pointed at `sce_eval`, and warns that running against a server on `sce_dev` writes sessions into dev data.
-  - §16.3 names suite and command for tiers 0, 1 and 2 and keeps the deferred tiers marked deferred.
-  - `evals/README.md` documents the `--tier all` alias (closing the T64 observation).
-  - No psycopg, no new Python dependency, no contract/server/apps change, no Tier 3 work (T66), no labelled fixtures (T67).
-- **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then the PR's own CI run — paste the run URL and the evals job result with its wall time.
-- **Skill:** `test-driven-development`, then `ci-cd-and-automation`.
-- **Estimated:** about 260 non-test lines plus fixtures. If extraction puts it over 300, stop and report before writing code; pre-approved split: T65A (tier 0 contract) and T65B (tiers 1 and 2 plus the CI database).
-- **Out of scope:** Tier 3 (T66), labelled fixtures (T67), psycopg or any new Python dependency, contract/server/apps changes, a new task, any branch-protection change.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T65 — Mechanical tiers 0, 1 and 2 over the HTTP API — `test(evals): add the mechanical tiers 0 to 2 and the evals CI database` (local branch `feat/p5-t65-mechanical-tiers` cut from `710fe70`; commits `91137da` TASKS record, `78b53c2` feature, `6671b96` docs). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `evals/sce_evals/tiers/{__init__,contract,determinism,physics}.py`, `evals/sce_evals/canonical.py`, `checks.py`, `cli.py`, `http_client.py`, `evals/fixtures/tier012/*.json`, `evals/tests/{test_tiers012,test_cli,test_http_client,test_ci_contract}.py`, `.github/workflows/ci.yml` (evals job only), `evals/.env.example`, `evals/README.md`, `docs/ROADMAP.md` (7 frozen rows + P5-evals-ci-no-db amended), `docs/TECHNICAL_DESIGN.md` §16.3, `docs/SETUP_AND_VERIFY.md`.
+  - **Contract:** P5 frozen decisions `P5-evals-ci-db`, `P5-evals-http-only`, `P5-evals-stateful-guard`, `P5-tier0-scope`, `P5-tier1-canonical`, `P5-tier2-physics`, `P5-evals-ci-pytest`; `P5-evals-ci-no-db` superseded in place. No contract change.
+  - **Done when:** tiers 0/1/2 registered in order health,0,1,2 with `--tier all`; stateful guard exit 2 zero HTTP; tier 0 route-level contract fixture table + positives; tier 1 two builds exact SSE order + canonical payload equality + derived lessonDurationMs/scenes/cues; tier 2 physics oracle/anchors/framings/manipulables; pure MockTransport tests no skips; negative controls; P5-scope header; evals CI job Postgres sce_eval + migrate + envs + pytest before CLI, timeout 10, no filters, other jobs unchanged; SETUP local sce_eval instructions + warning; TD §16.3; README `--tier all`; no new dependency/psycopg/lockfile.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then the PR CI run.
 
 ## Deferred housekeeping
 
