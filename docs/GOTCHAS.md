@@ -268,6 +268,16 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **NEVER** Tune a camera pose by eyeballing one golden alone; project the scene bounds into NDC and check both goldens.
 
+### 3.14 A raw screenshot right after rAF catches an unpainted WebGL frame
+
+**SYMPTOM** `player.spec.ts` test 3 failed in CI with `expect(Buffer.compare(firstBuffer, secondBuffer)).not.toBe(0)` seeing two identical buffers, while tests 1 and 2 matched the distinct goldens and the test passed locally twice under `CI=1`.
+
+**CAUSE** Test 3 called `page.screenshot()` straight after `assertWebGlCanvas` and two `requestAnimationFrame` ticks. On the slower CI SwiftShader run the WebGL canvas had not painted yet, so both raw screenshots were blank and identical. `expect(page).toHaveScreenshot(...)` in tests 1 and 2 hides the same race by retrying until the painted frame matches its golden.
+
+**FIX** In test 3, await `expect(page).toHaveScreenshot('player-at-1000.png')` and `expect(page).toHaveScreenshot('player-at-4600.png')` before capturing each raw buffer. The matcher retries until the painted frame is stable, so the two buffers differ because the goldens differ.
+
+**NEVER** Treat a raw `page.screenshot()` taken right after `waitForPaint` as painted-frame evidence; wait for the golden matcher or another painted-frame condition first.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema

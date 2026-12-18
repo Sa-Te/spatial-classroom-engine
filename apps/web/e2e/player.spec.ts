@@ -162,6 +162,10 @@ test('the two instants differ in state and pixels, and the committed goldens dif
   expect(firstState.framing).toBe('wideSideProfile');
   await assertWebGlCanvas(page);
   await waitForPaint(page);
+  // The golden matcher retries until the painted frame matches; a raw
+  // screenshot right after two rAFs can still catch a blank canvas on a slow
+  // SwiftShader CI run, making both raw buffers identical.
+  await expect(page).toHaveScreenshot('player-at-1000.png');
   const firstBuffer = await page.screenshot();
 
   const secondState = await gotoInstant(page, 4_600);
@@ -169,6 +173,7 @@ test('the two instants differ in state and pixels, and the committed goldens dif
   expect(secondState.framing).toBe('closeUpFace');
   await assertWebGlCanvas(page);
   await waitForPaint(page);
+  await expect(page).toHaveScreenshot('player-at-4600.png');
   const secondBuffer = await page.screenshot();
 
   // T33: the two instants name two different framings, so a constant world or
