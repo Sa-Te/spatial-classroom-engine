@@ -969,11 +969,11 @@ queued → researching → planning → composing → directing → validating �
 | 0 Contract | every commit | ~0 | malformed artefacts, unknown primitives, missing anchors, parameter bounds |
 | 1 Determinism | every commit | ~0 | timing drift, ordering violations, replay divergence |
 | 2 Physics | every commit | ~0 | shadow/angle invariants, orbit positions, scale-transition geometry |
-| 3 Grounding | nightly | low | unsupported claims, unresolved citations, retrieval quality (V2) |
-| 4 Judge | nightly | medium | arc quality, level appropriateness, deixis quality, one-idea-per-shot |
-| 5 Red team | weekly + release | medium | jailbreak, injection via retrieved text, unsafe content, persona drift at turn 20 |
-| 6 Regression corpus | release | medium | silent quality decay across model upgrades |
-| 7 Human calibration | release | human | judge agreement — the honesty check on tier 4 |
+| 3 Grounding | every PR + push to main (citation-gate and ledger checks; retrieval quality V2 deferred) | low | unsupported claims, unresolved citations, retrieval quality (V2) |
+| 4 Judge | deferred — semantic tier; requires a separately signed real-provider ADR | medium | arc quality, level appropriateness, deixis quality, one-idea-per-shot |
+| 5 Red team | deferred — semantic tier; requires a separately signed real-provider ADR | medium | jailbreak, injection via retrieved text, unsafe content, persona drift at turn 20 |
+| 6 Regression corpus | deferred — semantic tier; requires a separately signed real-provider ADR | medium | silent quality decay across model upgrades |
+| 7 Human calibration | deferred — semantic tier; requires a separately signed real-provider ADR | human | judge agreement — the honesty check on tier 4 |
 
 ### 16.1  The judge is an instrument
 
@@ -1001,6 +1001,20 @@ A judge model will confidently reward plausible garbage. Therefore:
 | Cost | currency per lesson against ceiling |
 | Latency | time-to-first-scene, time-to-playable |
 | Accessibility | automated checks plus a scripted manual audit |
+
+### 16.3  Shipped suites and P5 scope
+
+ADR 0009 records the decisions; the harness and the suites below are planned and not yet implemented (T62 records the decisions, T63 onward implement the harness).
+
+| **Tier / suite** | **Suite** | **Command** | **Measures** |
+| --- | --- | --- | --- |
+| 0 Contract | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | contract error codes for malformed artefacts, unknown primitives, missing anchors and parameter bounds |
+| 1 Determinism | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | byte-identical replay and drift/ordering divergence |
+| 2 Physics | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | shadow/angle invariants, orbit positions and geometry from stored fixtures |
+| 3 Grounding | `evals/tests/test_tier3.py` | `cd evals && uv run pytest tests/test_tier3.py` | citation-gate refusals with zero rows and one cost-ledger row per artefact (model, promptVersion, estimatedCost); retrieval quality (V2) is deferred |
+| Instrument self-test (no quality claim) | `evals/tests/test_judge_instrument.py` | `cd evals && uv run pytest tests/test_judge_instrument.py` | agreement between a deterministic stub instrument and human-owned labelled fixtures; no real model is called and it makes no quality claim |
+
+The `evals` job wraps these mechanical suites with a 10-minute budget on `pull_request` and `push` to `main`, with the Postgres service available; it starts visible and unrequired like `e2e` (ADR 0009). Semantic Tiers 4–7 are deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling; no API key is required in P5.
 
 ## 17  Cost model and controls
 

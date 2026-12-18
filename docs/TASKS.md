@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## In Review
 
-(nothing)
+- T62 — Resolve P5's signing decisions in ADR 0009 and the docs — `docs(adr): resolve the P5 signing decisions in ADR 0009 and the docs` (local branch `docs/p5-sign-adr-0009` cut from `6800090`; commits `4b20e12` TASKS record, `1474ca8` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `docs/adr/0009-typescript-app-python-eval-harness.md`, `docs/TECHNICAL_DESIGN.md` §16 (SPEC and ROADMAP needed no edit: OPEN rows already pointed at ADR 0009; DoD already matched `P5-dod-amend`).
+  - **Contract:** P5 frozen decisions (`P5-scope`, `P5-real-model`, `P5-harness`, `P5-mechanism`, `P5-ci`, `P5-ground-truth`, `P5-db`, `P5-toolchain-hygiene`, `P5-dod-amend`, `P5-tasks`). No contract change.
+  - **Done when:** ADR 0009 answers the four open items with signed values, keeps Status Accepted and the existing decision, records `sce_eval` isolation and ground-truth ownership, states no real provider and defers semantic Tiers 4–7; SPEC OPEN-9/10/14 point at ADR 0009 with no other OPEN row changed; TD §16 names suite + command per shipped tier and marks semantic tiers deferred, not deleted; ROADMAP P5 DoD matches `P5-dod-amend`; no heading line retyped.
+  - **Proving command:** `bash -ic 'pnpm exec prettier --check docs/adr/0009-typescript-app-python-eval-harness.md docs/SPEC.md docs/TECHNICAL_DESIGN.md docs/ROADMAP.md docs/TASKS.md'`.
 
 ## Deferred housekeeping
 
