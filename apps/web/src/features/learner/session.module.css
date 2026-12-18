@@ -1,0 +1,132 @@
+/* T60 /sessions/[sessionId] layout (docs/TECHNICAL_DESIGN.md §19,
+   P4V-surface-css, P4V-no-new-tokens). Colours come only from learner.css
+   var(--learner-*) tokens; controls stay native (no appearance override).
+   Every selector is a single class; no element selectors. */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--learner-space-4);
+  align-items: start;
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+  padding: var(--learner-space-3);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+  border-radius: var(--learner-radius);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-1);
+  min-width: 0;
+}
+.label {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+  font-weight: 600;
+}
+.control {
+  width: 100%;
+  min-width: 0;
+}
+.submit,
+.button {
+  align-self: flex-start;
+  width: auto;
+  cursor: pointer;
+  font-weight: 600;
+}
+.submit {
+  color: var(--learner-color-surface);
+  background-color: var(--learner-color-accent);
+  border: 1px solid var(--learner-color-accent);
+}
+.button {
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+}
+.submit:disabled,
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+.control:focus-visible,
+.submit:focus-visible,
+.button:focus-visible,
+.link:focus-visible {
+  outline: var(--learner-focus-ring);
+  outline-offset: 2px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--learner-space-2);
+}
+.status,
+.alert,
+.state,
+.transcriptEntry {
+  max-width: 65ch;
+  padding: var(--learner-space-2) var(--learner-space-3);
+  border: 1px solid var(--learner-color-border);
+  border-radius: var(--learner-radius);
+  overflow-wrap: anywhere;
+}
+.status,
+.state,
+.transcriptEntry {
+  background-color: var(--learner-color-background);
+}
+.status {
+  min-height: 2rem;
+  color: var(--learner-color-muted);
+  border-left: 4px solid var(--learner-color-accent);
+}
+.alert {
+  margin: 0;
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border-left: 4px solid var(--learner-color-focus);
+}
+.state {
+  color: var(--learner-color-text);
+}
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-2);
+  padding-left: var(--learner-space-4);
+}
+.transcriptEntry {
+  border-left: 4px solid var(--learner-color-accent);
+}
+.noteBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+}
+.link {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

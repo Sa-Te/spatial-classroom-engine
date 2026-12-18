@@ -149,7 +149,14 @@ describe('moderation-detector: source scans', () => {
   it('keeps moderation-controls free of player, three and @react-three imports and media tokens', () => {
     const source = sourceOf(CONTROLS_PATH);
     expect(mediaHits(source)).toEqual([]);
-    const allowed = new Set(['react', '@sce/contracts', './learner-api', './moderation-detector']);
+    // T60 adds the session surface CSS module to moderation controls.
+    const allowed = new Set([
+      'react',
+      '@sce/contracts',
+      './learner-api',
+      './moderation-detector',
+      './session.module.css',
+    ]);
     for (const moduleName of importsOf(source)) {
       expect(allowed.has(moduleName), `moderation-controls imports ${moduleName}`).toBe(true);
       expect(moduleName, 'moderation-controls must not import the player').not.toMatch(

@@ -4,6 +4,7 @@ import type { ModerationAction } from '@sce/contracts';
 import { useState, type FormEvent } from 'react';
 import { postSignal } from './learner-api';
 import { detectModeration } from './moderation-detector';
+import styles from './session.module.css';
 
 // The moderation controls (docs/TECHNICAL_DESIGN.md §14, §19, P4-mod-controls).
 // Pause lesson and Resume lesson are reversible and honest about scope: they
@@ -58,41 +59,48 @@ export function ModerationControls({
   }
 
   return (
-    <section aria-label="Moderation controls">
+    <section className={styles.panel} aria-label="Moderation controls">
       <h2>Moderation</h2>
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="moderation-report">Report text</label>
+      <form className={styles.form} onSubmit={handleSubmit}>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="moderation-report">
+            Report text
+          </label>
           <textarea
+            className={styles.control}
             id="moderation-report"
             value={reportText}
             onChange={(event) => setReportText(event.target.value)}
           />
         </div>
-        <button type="submit">Report</button>
+        <button className={styles.submit} type="submit">
+          Report
+        </button>
       </form>
 
-      <div role="group" aria-label="Moderation state">
+      <div className={styles.state} role="group" aria-label="Moderation state">
         Moderation state: {moderationState}
       </div>
 
-      <div role="status" aria-live="polite">
+      <div className={styles.status} role="status" aria-live="polite">
         {statusMessage}
       </div>
 
       {error !== null ? (
-        <p role="alert">
+        <p className={styles.alert} role="alert">
           {error.code !== null ? `${error.code}: ` : ''}
           {error.message}
         </p>
       ) : null}
 
-      <button type="button" onClick={pauseLesson}>
-        Pause lesson
-      </button>
-      <button type="button" onClick={resumeLesson}>
-        Resume lesson
-      </button>
+      <div className={styles.actions}>
+        <button className={styles.button} type="button" onClick={pauseLesson}>
+          Pause lesson
+        </button>
+        <button className={styles.button} type="button" onClick={resumeLesson}>
+          Resume lesson
+        </button>
+      </div>
     </section>
   );
 }

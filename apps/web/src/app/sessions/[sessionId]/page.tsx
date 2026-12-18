@@ -4,6 +4,7 @@ import { parseAtMs } from '@/features/learner/learner-api';
 import { LearnerShell } from '@/features/learner/learner-shell';
 import { ModerationControls } from '@/features/learner/moderation-controls';
 import { NotesView } from '@/features/learner/notes-view';
+import styles from '@/features/learner/session.module.css';
 
 // The /sessions/[sessionId] route (docs/TECHNICAL_DESIGN.md §14, §19,
 // P4-web-ask-route, P4-web-notes-route, P4-mod-controls). This page is a thin
@@ -24,11 +25,11 @@ async function SessionRoute({ params, searchParams }: SessionPageProps) {
   const query = await searchParams;
   const atMs = parseAtMs(query.atMs);
   return (
-    <>
+    <div className={styles.layout}>
       <AskPanel sessionId={sessionId} atMs={atMs} />
       <NotesView sessionId={sessionId} />
       <ModerationControls sessionId={sessionId} />
-    </>
+    </div>
   );
 }
 
