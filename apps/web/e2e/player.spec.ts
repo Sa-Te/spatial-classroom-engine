@@ -242,3 +242,136 @@ test('live playback records 12 cues on the 3D page with worst-case drift within 
     expect(cue.driftMs).toBeGreaterThanOrEqual(0);
   }
 });
+
+// T57 layout evidence (docs/TECHNICAL_DESIGN.md §19): the 3D canvas fills a
+// 16:9 stage, the page stays free of horizontal overflow, and the controls sit
+// below the stage with readable narration, 44 px targets and a visible focus
+// outline. The skill/layout measurements are read from the rendered page.
+
+test('sizes the 3D canvas to a 16:9 stage and keeps the page free of horizontal overflow', async ({
+  page,
+}) => {
+  const state = await gotoInstant(page, 1_000);
+  expect(state.mode).toBe('instant');
+  const canvas = await assertWebGlCanvas(page);
+  expect(canvas.drawingBufferWidth).toBeGreaterThan(0);
+
+  const geometry = await page.evaluate(() => {
+    const element = document.querySelector('canvas');
+    if (!(element instanceof HTMLCanvasElement)) {
+      throw new Error('no <canvas> element is mounted');
+    }
+    const rect = element.getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      docScrollWidth: document.documentElement.scrollWidth,
+      docClientWidth: document.documentElement.clientWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+      bodyClientWidth: document.body.clientWidth,
+    };
+  });
+
+  expect(geometry.width).toBeGreaterThanOrEqual(1200);
+  expect(geometry.height).toBeGreaterThanOrEqual(675);
+  expect(Math.abs(geometry.width / geometry.height - 16 / 9)).toBeLessThan(0.02);
+  expect(geometry.docScrollWidth).toBeLessThanOrEqual(geometry.docClientWidth);
+  expect(geometry.bodyScrollWidth).toBeLessThanOrEqual(geometry.bodyClientWidth);
+});
+
+test('puts readable controls below the stage with 44 px targets and a visible focus outline', async ({
+  page,
+}) => {
+  const state = await gotoInstant(page, 1_000);
+  expect(state.mode).toBe('instant');
+  await assertWebGlCanvas(page);
+
+  const metrics = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      throw new Error('no <canvas> element is mounted');
+    }
+    const section = document.querySelector('section[aria-label="Lesson player"]');
+    if (!(section instanceof HTMLElement)) {
+      throw new Error('no Lesson player section');
+    }
+    const narration = section.querySelector('p');
+    if (!(narration instanceof HTMLElement)) {
+      throw new Error('no narration paragraph');
+    }
+    const narrationStyle = getComputedStyle(narration);
+    const narrationRect = narration.getBoundingClientRect();
+    const buttons = Array.from(section.querySelectorAll('button')).map((button) => {
+      const rect = button.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    const range = section.querySelector('input[type="range"]');
+    if (!(range instanceof HTMLElement)) {
+      throw new Error('no range control');
+    }
+    const rangeRect = range.getBoundingClientRect();
+    return {
+      stageBottom: canvas.getBoundingClientRect().bottom,
+      controlsTop: section.getBoundingClientRect().top,
+      narration: {
+        width: narrationRect.width,
+        maxWidth: narrationStyle.maxWidth,
+        fontSize: parseFloat(narrationStyle.fontSize),
+        lineHeightRatio:
+          parseFloat(narrationStyle.lineHeight) / parseFloat(narrationStyle.fontSize),
+      },
+      buttons,
+      range: { width: rangeRect.width, height: rangeRect.height },
+    };
+  });
+
+  expect(metrics.controlsTop).toBeGreaterThanOrEqual(metrics.stageBottom);
+  expect(metrics.narration.maxWidth).not.toBe('none');
+  expect(metrics.narration.width).toBeLessThanOrEqual(720);
+  expect(metrics.narration.fontSize).toBeGreaterThanOrEqual(16);
+  expect(metrics.narration.lineHeightRatio).toBeGreaterThanOrEqual(1.4);
+  expect(metrics.buttons.length).toBeGreaterThan(0);
+  for (const button of metrics.buttons) {
+    expect(button.width).toBeGreaterThanOrEqual(44);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(metrics.range.width).toBeGreaterThanOrEqual(44);
+  expect(metrics.range.height).toBeGreaterThanOrEqual(44);
+
+  // Keyboard focus must show an outline on every control in the panel.
+  const focusStops: Array<{
+    tag: string;
+    outlineStyle: string;
+    outlineWidth: number;
+    outlineOffset: number;
+  }> = [];
+  for (let attempt = 0; attempt < 8 && focusStops.length < 3; attempt += 1) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!(element instanceof HTMLElement)) {
+        return null;
+      }
+      if (element.closest('section[aria-label="Lesson player"]') === null) {
+        return null;
+      }
+      const style = getComputedStyle(element);
+      return {
+        tag: element.tagName,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: parseFloat(style.outlineWidth),
+        outlineOffset: parseFloat(style.outlineOffset),
+      };
+    });
+    if (stop !== null) {
+      focusStops.push(stop);
+    }
+  }
+
+  expect(focusStops).toHaveLength(3);
+  for (const stop of focusStops) {
+    expect(stop.outlineStyle).not.toBe('none');
+    expect(stop.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(stop.outlineOffset).toBeGreaterThanOrEqual(2);
+  }
+});

@@ -16,6 +16,7 @@ import {
   referenceSceneSpec,
   referenceUtterances,
 } from '../../../../../packages/timeline/fixtures/reference-scene';
+import styles from '@/app/player/player.module.css';
 import { announce, type AnnouncementInput } from './announcements';
 import { DomFallback } from './dom-fallback';
 import { createDriftReporter, summarizePlaybackDrift, type PlaybackDriftReport } from './drift';
@@ -277,18 +278,22 @@ function LiveSession({ onRestart }: { readonly onRestart: () => void }) {
 
   return (
     <>
-      <ReferenceScene store={store} />
-      <DomFallback
-        status={status}
-        error={error}
-        narrationText={narrationText}
-        manipulable={SUN_MANIPULABLE}
-        store={store}
-        announcement={announcement}
-        onPlay={player.play}
-        onPause={player.pause}
-        onRestart={onRestart}
-      />
+      <div className={styles.stage}>
+        <ReferenceScene store={store} />
+      </div>
+      <div className={styles.controls}>
+        <DomFallback
+          status={status}
+          error={error}
+          narrationText={narrationText}
+          manipulable={SUN_MANIPULABLE}
+          store={store}
+          announcement={announcement}
+          onPlay={player.play}
+          onPause={player.pause}
+          onRestart={onRestart}
+        />
+      </div>
     </>
   );
 }
@@ -329,18 +334,22 @@ function InstantPlayer({ atMs }: { readonly atMs: number }) {
 
   return (
     <>
-      <ReferenceScene store={store} />
-      <DomFallback
-        status="paused"
-        error={null}
-        narrationText={narrationTextAt(atMs)}
-        manipulable={SUN_MANIPULABLE}
-        store={store}
-        announcement={null}
-        onPlay={handOverToLive}
-        onPause={handOverToLive}
-        onRestart={handOverToLive}
-      />
+      <div className={styles.stage}>
+        <ReferenceScene store={store} />
+      </div>
+      <div className={styles.controls}>
+        <DomFallback
+          status="paused"
+          error={null}
+          narrationText={narrationTextAt(atMs)}
+          manipulable={SUN_MANIPULABLE}
+          store={store}
+          announcement={null}
+          onPlay={handOverToLive}
+          onPause={handOverToLive}
+          onRestart={handOverToLive}
+        />
+      </div>
     </>
   );
 }
