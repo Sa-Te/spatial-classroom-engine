@@ -20,13 +20,18 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## In Review
 
-(nothing)
+- T64 — The evals CI job and the all-tiers alias — `ci(evals): add the evals job and the all-tiers alias` (local branch `feat/p5-t64-evals-job` cut from `5869dbe`; commits `d5dc820` TASKS record, `da0db84` feature). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `.github/workflows/ci.yml` (+35: `evals` job), `evals/sce_evals/cli.py` (+27/-1: reserved `all` alias), `evals/tests/test_cli.py` (+107: alias/empty-registry/stub-server tests), `evals/tests/test_ci_contract.py` (+90: workflow contract), `docs/ROADMAP.md` (+5 frozen rows), `docs/SETUP_AND_VERIFY.md` (+15: `### 14.2`), `docs/TECHNICAL_DESIGN.md` §16.3.
+  - **Contract:** P5 frozen decisions `P5-evals-all-alias`, `P5-evals-ci-shape`, `P5-evals-ci-no-db`, `P5-evals-required-pending`, `P5-evals-failure-proof`. No contract change.
+  - **Done when:** `all` expands in registry order; empty registry with `all` exits 2 naming misconfiguration; `evals` job triggers pull_request/push main, timeout 10, no path filters, no Postgres/DATABASE_URL, setup-uv pinned at `v10.4.2` (verified via gh api; no floating v10), uv sync --frozen, starts built server, waits /health/live, runs `uv run python -m sce_evals.cli --tier all`; stub-server failure test on 127.0.0.1 asserts exit 1; contract test asserts job shape; SETUP documents evals job/local harness/T66 sce_eval; §16.3 uses `--tier all` and keeps shipped tier suites; PR CI green with evals job under 10 minutes.
+  - **Proving command:** `bash -ic 'pnpm exec prettier --check .github/workflows/ci.yml docs/SETUP_AND_VERIFY.md docs/TECHNICAL_DESIGN.md' && cd evals && uv sync --frozen && uv run pytest` then the PR's CI run.
 
 ## Deferred housekeeping
 
 **Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
 
 - **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
+- **evals CI job (T64):** the job name is `evals` (stable, no path filters) and it is the second unrequired job alongside `e2e`; both await the human's branch-protection change.
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit. **Re-targeted 2026-12-05:** the first P3 task that adds a real web test is T31; that PR removes the flag in the same change.
 - The P3 planning brief marked OPEN-11 (the 30 fps reference device) as a P3 item; the architect corrected it to P6, and the human accepted the correction on 2026-12-05. OPEN-11 stays P6; do not re-derive it as a P3 decision.

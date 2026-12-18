@@ -1305,6 +1305,21 @@ Now register the checks as required:
 
 *Settings → Branches → main → Edit → Require status checks to pass → select `check`, `test`, `build`.*
 
+### 14.2  The evals job and the evaluation harness
+
+The `evals` job in `.github/workflows/ci.yml` runs on `pull_request` and `push` to `main` with `timeout-minutes: 10` and no path filters. It installs `uv` with `astral-sh/setup-uv@v10.4.2`, builds the server, runs `uv sync --frozen` in `evals/`, starts the built server without Postgres, waits for `http://127.0.0.1:8081/health/live`, and runs `uv run python -m sce_evals.cli --tier all` from `evals/`. Like `e2e`, it starts visible and unrequired; adding a required check is the human's branch-protection change.
+
+Run the harness locally against the server at `http://127.0.0.1:8081` (start it with `pnpm dev:server`; set `SCE_EVAL_BASE_URL` to point at another running instance):
+
+```bash
+cd evals
+uv sync --frozen
+uv run pytest
+uv run python -m sce_evals.cli --tier all
+```
+
+The dedicated `sce_eval` database and its URL guard arrive with T66. At T64 the harness needs no database for `/health/live`, and the `evals` job takes no Postgres service and no `DATABASE_URL`.
+
 ## 15  Step 13 — Git workflow
 
 This is the discipline that keeps a solo project from becoming an archaeology exercise. It is not bureaucracy — it is your memory.

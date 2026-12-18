@@ -1004,7 +1004,7 @@ A judge model will confidently reward plausible garbage. Therefore:
 
 ### 16.3  Shipped suites and P5 scope
 
-ADR 0009 records the decisions; the harness and the suites below are planned and not yet implemented (T62 records the decisions, T63 onward implement the harness).
+ADR 0009 records the decisions; T63 shipped the harness CLI and the `health` check, and the tier suites below arrive with T65–T67 (T62 records the decisions).
 
 | **Tier / suite** | **Suite** | **Command** | **Measures** |
 | --- | --- | --- | --- |
@@ -1014,7 +1014,7 @@ ADR 0009 records the decisions; the harness and the suites below are planned and
 | 3 Grounding | `evals/tests/test_tier3.py` | `cd evals && uv run pytest tests/test_tier3.py` | citation-gate refusals with zero rows and one cost-ledger row per artefact (model, promptVersion, estimatedCost); retrieval quality (V2) is deferred |
 | Instrument self-test (no quality claim) | `evals/tests/test_judge_instrument.py` | `cd evals && uv run pytest tests/test_judge_instrument.py` | agreement between a deterministic stub instrument and human-owned labelled fixtures; no real model is called and it makes no quality claim |
 
-The `evals` job wraps these mechanical suites with a 10-minute budget on `pull_request` and `push` to `main`, with the Postgres service available; it starts visible and unrequired like `e2e` (ADR 0009). Semantic Tiers 4–7 are deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling; no API key is required in P5.
+The `evals` job runs `uv run python -m sce_evals.cli --tier all` from `evals/` with a 10-minute budget on `pull_request` and `push` to `main`; `--tier all` expands to every registered tier in registry order. At T64 the job takes no Postgres service — no registered tier touches the database yet; the service, the `sce_eval` migration and the URL guard arrive with T66 (`P5-evals-ci-no-db`). It starts visible and unrequired like `e2e` (`P5-evals-required-pending`, ADR 0009), and branch protection is the human's to change. Semantic Tiers 4–7 are deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling; no API key is required in P5.
 
 ## 17  Cost model and controls
 

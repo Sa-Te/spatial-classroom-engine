@@ -1,6 +1,10 @@
 import json
 import re
+import socket
+import threading
 import tomllib
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import httpx
@@ -217,6 +221,109 @@ def test_comma_separated_tiers_run_in_order(monkeypatch, capsys):
     lines = _json_lines(capsys.readouterr().out)
     assert [line["check"] for line in lines[:-1]] == ["health", "extra"]
     assert lines[-1]["tiers"] == ["health", "extra"]
+
+
+def test_all_alias_expands_to_every_registered_tier_in_registry_order(monkeypatch, capsys):
+    monkeypatch.setitem(
+        TIER_REGISTRY,
+        "zeta",
+        (Check("zeta", lambda client: CheckResult("zeta", True, "ok")),),
+    )
+    monkeypatch.setitem(
+        TIER_REGISTRY,
+        "alpha",
+        (Check("alpha", lambda client: CheckResult("alpha", True, "ok")),),
+    )
+    rc = cli.main(["--tier", "all", "--base-url", "http://eval.test"], transport=_ok_transport())
+    assert rc == 0
+    lines = _json_lines(capsys.readouterr().out)
+    assert [line["check"] for line in lines[:-1]] == ["health", "zeta", "alpha"]
+    assert lines[-1]["tiers"] == ["health", "zeta", "alpha"]
+    assert lines[-1]["checks"] == 3
+
+
+def test_mixed_tier_list_with_all_preserves_order_and_dedupes(monkeypatch, capsys):
+    monkeypatch.setitem(
+        TIER_REGISTRY,
+        "extra",
+        (Check("extra", lambda client: CheckResult("extra", True, "ok")),),
+    )
+    rc = cli.main(["--tier", "extra,all", "--base-url", "http://eval.test"], transport=_ok_transport())
+    assert rc == 0
+    lines = _json_lines(capsys.readouterr().out)
+    assert [line["check"] for line in lines[:-1]] == ["extra", "health"]
+    assert lines[-1]["tiers"] == ["extra", "health"]
+    assert lines[-1]["checks"] == 2
+
+
+def test_all_alias_still_rejects_unknown_tier_names(capsys):
+    rc = cli.main(["--tier", "all,nope", "--base-url", "http://eval.test"], transport=_ok_transport())
+    assert rc == 2
+    assert "nope" in capsys.readouterr().err
+
+
+def test_all_alias_with_empty_registry_exits_2_naming_misconfiguration(monkeypatch, capsys):
+    calls: list[str] = []
+    monkeypatch.setattr(cli, "TIER_REGISTRY", {})
+    rc = cli.main(["--tier", "all", "--base-url", "http://eval.test"], transport=_ok_transport(calls))
+    assert rc == 2
+    captured = capsys.readouterr()
+    assert "misconfiguration" in captured.err
+    assert "registry is empty" in captured.err
+    assert captured.out == ""
+    assert calls == []
+
+
+@contextmanager
+def _stub_server(status: int, body: dict[str, object]):
+    payload = json.dumps(body).encode("utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield port
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_stub_server_failing_health_fails_all_tier_with_exit_1(capsys):
+    with _stub_server(503, {"status": "degraded"}) as port:
+        rc = cli.main(["--tier", "all", "--base-url", f"http://127.0.0.1:{port}"])
+    captured = capsys.readouterr()
+    assert rc == 1
+    lines = _json_lines(captured.out)
+    assert lines[0]["status"] == "fail"
+    assert lines[-1]["failed"] == 1
+    probe = socket.socket()
+    try:
+        assert probe.connect_ex(("127.0.0.1", port)) != 0
+    finally:
+        probe.close()
+
+
+def test_stub_server_passing_health_passes_all_tier_with_exit_0(capsys):
+    with _stub_server(200, {"status": "ok"}) as port:
+        rc = cli.main(["--tier", "all", "--base-url", f"http://127.0.0.1:{port}"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    lines = _json_lines(captured.out)
+    assert lines[-1]["tiers"] == ["health"]
+    assert lines[-1]["failed"] == 0
 
 
 def test_health_endpoint_is_live_and_requires_ok_status(capsys):

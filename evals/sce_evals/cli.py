@@ -16,13 +16,19 @@ import httpx
 from sce_evals.checks import TIER_REGISTRY
 from sce_evals.http_client import EvalsHttpClient, EvalsTransportError, resolve_base_url
 
+ALL_TIERS_ALIAS = "all"
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sce_evals.cli",
         description="Run evaluation harness checks against a running server.",
     )
-    parser.add_argument("--tier", required=True, help="Comma-separated registry names.")
+    parser.add_argument(
+        "--tier",
+        required=True,
+        help="Comma-separated registry names, or all for every registered tier.",
+    )
     parser.add_argument(
         "--base-url",
         default=None,
@@ -51,6 +57,26 @@ def main(argv: Sequence[str] | None = None, *, transport: httpx.BaseTransport | 
     if tiers is None:
         print("error: --tier must be a comma-separated list of registry names", file=sys.stderr)
         return 2
+
+    # `all` is a reserved alias, not a registry name: it expands to every
+    # registered tier in registry insertion order. Other requested names keep
+    # their first position and duplicates collapse to their first occurrence,
+    # so a mixed list is deterministic. An `all` over an empty registry is a
+    # misconfiguration (exit 2), never a silent pass (P5-evals-all-alias).
+    expanded: list[str] = []
+    for name in tiers:
+        if name != ALL_TIERS_ALIAS:
+            expanded.append(name)
+            continue
+        if not TIER_REGISTRY:
+            print(
+                f"error: --tier {ALL_TIERS_ALIAS} requested but the tier registry is empty; "
+                "this is a misconfiguration",
+                file=sys.stderr,
+            )
+            return 2
+        expanded.extend(TIER_REGISTRY)
+    tiers = list(dict.fromkeys(expanded))
 
     unknown = [name for name in tiers if name not in TIER_REGISTRY]
     if unknown:

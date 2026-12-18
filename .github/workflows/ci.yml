@@ -78,3 +78,38 @@ jobs:
       - run: pnpm --filter @sce/web exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm --filter @sce/web exec playwright test
+
+  # T64 (`P5-ci`, `P5-evals-ci-shape`): build and start the server, wait for
+  # liveness, then run the harness with the all-tiers alias. No database
+  # service at T64 (`P5-evals-ci-no-db`). Visible and unrequired like `e2e`
+  # until the human changes branch protection (`P5-evals-required-pending`).
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Sync the eval harness
+        working-directory: evals
+        run: uv sync --frozen
+      - name: Start the built server
+        run: node apps/server/dist/index.js > /tmp/sce-server.log 2>&1 &
+      - name: Wait for /health/live
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8081/health/live > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/sce-server.log
+          curl -fsS http://127.0.0.1:8081/health/live
+      - name: Run the evaluation harness
+        working-directory: evals
+        run: uv run python -m sce_evals.cli --tier all
