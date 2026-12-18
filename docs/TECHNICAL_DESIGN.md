@@ -1114,7 +1114,7 @@ The ledger stores the adapter-supplied price instead of computing one: P2 writes
 | T54A focus visible and contrast (2.4.7, 1.4.3, 1.4.11) | requires human sign-off | The panel adds no focus or colour styling beyond the page's inline layout; the human checks the rendered page. |
 | T54A error identification wording (3.3.1) | requires human sign-off | `renders the %s server error code in a role=alert region` proves the code and message are exposed in the alert region; whether the wording satisfies Error Identification is the human's review. |
 
-Level A and AA criteria not listed above do not apply to this DOM-only UI: it has no audio or video, no images of text, no custom pointer gestures beyond the native range slider listed above, no motion-actuation gestures, no flashing content, no authentication and no data entry beyond the native bounded range input and T53's labelled learner entry form, and no page-level navigation or repeated blocks. This table is evidence for the human's WCAG 2.2 AA sign-off and is not a certification by an agent (`P3-a11y-signoff`, `P4-entry-a11y`).
+Level A and AA criteria not listed above do not apply to this DOM-only UI: it has no audio or video, no images of text, no custom pointer gestures beyond the native range slider listed above, no motion-actuation gestures, no flashing content, no authentication and no data entry beyond the native bounded range input, T53's labelled learner entry form and T54A's labelled ask-panel question form, and no page-level navigation or repeated blocks. This table is evidence for the human's WCAG 2.2 AA sign-off and is not a certification by an agent (`P3-a11y-signoff`, `P4-entry-a11y`).
 
 ## 20  Security posture
 
