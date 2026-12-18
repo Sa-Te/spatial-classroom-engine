@@ -1,0 +1,109 @@
+"""CLI entry point: uv run python -m sce_evals.cli --tier health.
+
+Exit codes: 0 all checks passed; 1 a check failed; 2 invalid request;
+3 the server could not be reached. Output is one JSON line per check plus a
+final summary JSON line; errors go to stderr.
+"""
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from urllib.parse import urlparse
+
+import httpx
+
+from sce_evals.checks import TIER_REGISTRY
+from sce_evals.http_client import EvalsHttpClient, EvalsTransportError, resolve_base_url
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="sce_evals.cli",
+        description="Run evaluation harness checks against a running server.",
+    )
+    parser.add_argument("--tier", required=True, help="Comma-separated registry names.")
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="Server base URL; defaults to SCE_EVAL_BASE_URL, then the local default.",
+    )
+    return parser
+
+
+def _parse_tiers(raw: str) -> list[str] | None:
+    names = [part.strip() for part in raw.split(",")]
+    if not names or any(not name for name in names):
+        return None
+    return list(dict.fromkeys(names))
+
+
+def _valid_base_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def main(argv: Sequence[str] | None = None, *, transport: httpx.BaseTransport | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    tiers = _parse_tiers(args.tier)
+    if tiers is None:
+        print("error: --tier must be a comma-separated list of registry names", file=sys.stderr)
+        return 2
+
+    unknown = [name for name in tiers if name not in TIER_REGISTRY]
+    if unknown:
+        known = ", ".join(sorted(TIER_REGISTRY)) or "(none)"
+        print(
+            f"error: unknown tier name(s) {', '.join(unknown)}; known tiers: {known}",
+            file=sys.stderr,
+        )
+        return 2
+
+    base_url = args.base_url if args.base_url is not None else resolve_base_url()
+    if not _valid_base_url(base_url):
+        print("error: invalid --base-url", file=sys.stderr)
+        return 2
+
+    total = passed = failed = 0
+    with EvalsHttpClient(base_url, transport=transport) as client:
+        for tier in tiers:
+            for check in TIER_REGISTRY[tier]:
+                try:
+                    result = check.run(client)
+                except EvalsTransportError as exc:
+                    print(f"error: transport failure in tier {tier}: {exc}", file=sys.stderr)
+                    return 3
+                total += 1
+                if result.passed:
+                    passed += 1
+                else:
+                    failed += 1
+                print(
+                    json.dumps(
+                        {
+                            "check": result.name,
+                            "status": "pass" if result.passed else "fail",
+                            "detail": result.detail,
+                        },
+                        sort_keys=True,
+                    )
+                )
+    print(
+        json.dumps(
+            {
+                "summary": True,
+                "tiers": tiers,
+                "checks": total,
+                "passed": passed,
+                "failed": failed,
+            },
+            sort_keys=True,
+        )
+    )
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
