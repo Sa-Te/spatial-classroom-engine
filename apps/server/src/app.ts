@@ -6,6 +6,7 @@ import * as schema from './db/schema.js';
 import { registerBuildRoutes } from './modules/build/build.routes.js';
 import type { BuildDeps } from './modules/builder/builder.js';
 import { registerLessonRoutes } from './modules/lesson/lesson.routes.js';
+import { registerModerationRoutes } from './modules/moderation/moderation.routes.js';
 import { registerNotesRoutes } from './modules/notes/notes.routes.js';
 import { registerSessionRoutes } from './modules/session/session.routes.js';
 import { registerTeachersRoutes } from './modules/teachers/teachers.routes.js';
@@ -67,6 +68,8 @@ export function buildApp({ isReady, db, buildDeps }: BuildAppOptions): FastifyIn
     registerTeachersRoutes(app, db);
     // Read-only and db-only: no provider is needed to serve a stored lesson.
     registerLessonRoutes(app, db);
+    // Signals need the database and the session lookup only, no provider.
+    registerModerationRoutes(app, db);
   }
 
   if (buildDeps !== undefined) {
