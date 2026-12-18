@@ -16,7 +16,29 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T59 — Style the /start surface
+
+- **Status:** ready
+- **Files:** `apps/web/src/features/learner/learner-entry.module.css` (new), `apps/web/src/features/learner/learner-entry.tsx` (class names and wrappers only), `apps/web/src/app/start/page.tsx` (class names only, if needed), `apps/web/e2e/start-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md`, `docs/TASKS.md`.
+- **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including the four rows this task appends (`P4V-surface-css`, `P4V-layout-spec`, `P4V-native-controls`, `P4V-test-integrity`). No change to `packages/contracts`.
+- **Objective:** style `/start` with the learner tokens in a co-located CSS module, keeping controls native and every role and accessible name unchanged, and prove layout at both viewports in Playwright.
+- **Done when:**
+  - `/start` lays out as a single column at 375px and a two-column field grid at 768px and above, with labels above their controls and a bounded text measure (at most ~65ch) for the 16+ statement and any helper text.
+  - Every colour used is a `var(--…)` token from `learner.css`. A source scan over the module rejects any hex, rgb, rgba, hsl or named-colour literal.
+  - The module contains no bare element selector outside a class; all rules are class selectors.
+  - Native controls are untouched in kind: the checkbox is still a visible native checkbox, the selects still native selects. No `appearance: none`, no rewritten role, no `aria-hidden`.
+  - Focus, target size and layout: the focus ring uses the `--focus` token; the checkbox label and the submit button present a target of at least 24×24 CSS px; the submit button keeps its disabled state visible in more than colour alone (a border or opacity change, not a colour swap only).
+  - The status region (`role="status"`) and the alert region (`role="alert"`) are visually distinct from body text using tokens; neither is hidden when empty.
+  - Roles and accessible names are unchanged: all 236 existing web tests pass with no edit to any test file. Name any test touched and why — touching one to accommodate styling is a fail.
+  - `apps/web/e2e/start-layout.spec.ts` asserts, at both 1280×720 and 375×812: `scrollWidth <= clientWidth`; every control (topic, three audience selects, teacher select, checkbox, submit, and the status region after a tick) has a bounding box within the viewport width; and no element has a `clientWidth` of 0. Both viewports run in the same spec via `test.use`.
+  - The two player goldens are byte-identical after the change: `pnpm --filter @sce/web exec playwright test` passes without regenerating, and the report quotes both byte sizes before and after.
+  - `globals.css`, `apps/web/src/app/player/**` and `apps/web/src/features/player/**` are untouched (empty `git diff`).
+  - No dependency, no lockfile change, no contract or server change.
+  - §19 gains rows for any new visual state introduced (disabled submit affordance, status and alert presentation) with the same three T37 statuses; existing rows keep their wording.
+- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`
+- **Skill:** `frontend-ui-engineering`, then `test-driven-development`.
+- **Estimated:** about 120 non-test lines plus the Playwright spec. If extraction puts it over 220, stop and report before writing code.
+- **Out of scope:** any other learner surface, `/player` route styling, `globals.css`, branding/illustration/iconography/motion, any dependency/CSS framework, any new colour outside the token set, any change to `packages/contracts`, server, or existing test files.
 
 ## In Review
 
