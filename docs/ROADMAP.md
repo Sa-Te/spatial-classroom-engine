@@ -497,9 +497,24 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 
 ## P5 — Evaluation and quality gates
 
-**Status:** not-started  
-**Agreed:** pending-human  
+**Status:** agreed  
+**Agreed:** human, 2026-12-18  
 **Objective:** make quality measurable before release through the documented evaluation tiers and human calibration.
+
+### Frozen decisions (human, 2026-12-18)
+
+| ID | Decision |
+| --- | --- |
+| P5-scope | P5 ships the mechanical tiers only: Tier 0 contract, Tier 1 determinism, Tier 2 physics, Tier 3 citation-gate and ledger checks, plus a labelled-fixture instrument self-test that makes no quality claim. Semantic Tiers 4-7 are not in P5: with every model in the pipeline a mock returning kind-keyed fixtures, they would measure fixtures, not a model. |
+| P5-real-model | No real provider is signed in P5 and no API key is required. Semantic Tiers 4-7 land only after a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and the key handling. That ADR is a prerequisite, not a P5 task, and no phase number is assigned to the deferred tiers. |
+| P5-harness | The harness lives at top-level evals/: Python 3.12 pinned in .python-version, uv with a committed uv.lock, pytest as the runner, httpx as the only HTTP client. No framework, no new CI service. |
+| P5-mechanism | The harness is black-box: it calls the server over HTTP against a running instance (SCE_EVAL_BASE_URL, default http://127.0.0.1:8081). It never imports TypeScript packages and never shells out to pnpm. Pure-package unit tests stay vitest's job. |
+| P5-ci | A new evals job in .github/workflows/ci.yml runs on pull_request and push to main with a 10-minute budget and the Postgres service available. It starts visible and unrequired, like e2e; the human may promote both to required checks after the first green runs. |
+| P5-ground-truth | Ground truth lives in evals/fixtures/ as JSON with explicit expected values. Structural expectations (contract error codes, anchors, physics, citation ids) are derived from the code and owned by the tests; pedagogical labels are owned by the named human calibration owner and no agent writes them. At least ten labelled examples per rubric dimension are required before any tier may be called an evaluation. |
+| P5-db | The harness uses a dedicated database sce_eval on the existing Postgres service. It creates and resets its own schema by migration and seeds deterministic fixtures. It never touches sce_dev or sce_test, asserted by a URL guard. |
+| P5-toolchain-hygiene | The second toolchain is guarded: .prettierignore excludes evals/, .gitignore ignores .venv/, __pycache__/ and .pytest_cache/, CI runs uv sync --frozen, and AGENTS.md section 1.9's command table gains the eval command in the task that adds the CLI. |
+| P5-dod-amend | DoD items 2 to 5 are amended to the tiers that actually ship: Tiers 0-3 and the instrument self-test run in P5; nightly Tier 3-4, weekly red team, release regression and real judge-versus-human agreement are deferred with the semantic tiers. Item 5's release gate stays a P7 obligation, stated as such rather than as a P5 deliverable. |
+| P5-tasks | P5 is six tasks: T62 to T67. |
 
 **In scope**
 - Tier 0 contract, Tier 1 determinism, and Tier 2 physics on every commit. [DERIVED: docs/TECHNICAL_DESIGN.md §16]
@@ -516,10 +531,10 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 
 **Definition of done**
 1. Tier 0–2 tests run in CI on every commit.
-2. Tier 3–4 run on the documented nightly schedule.
-3. Tier 5 runs weekly and at release; Tier 6 runs at release.
-4. Tier 7 records judge-vs-human agreement and names the human calibration owner.
-5. A failing tier blocks the release it gates.
+2. Tier 3 citation-gate and ledger checks, plus the labelled-fixture instrument self-test, run in P5; the instrument self-test makes no quality claim.
+3. Nightly Tier 3–4, weekly Tier 5 red team, release Tier 6 regression and real Tier 7 judge-versus-human agreement are deferred with the semantic Tiers 4–7 to a separately signed real-provider ADR.
+4. The real-provider ADR names a provider, a pinned model ID, a per-lesson spend ceiling and key handling; it is a prerequisite, not a P5 task, and no phase number is assigned to the deferred tiers.
+5. A failing tier blocking the release it gates remains a P7 obligation, stated as such rather than as a P5 deliverable.
 6. The Python harness entry point, version, dependencies, and CI invocation are documented in ADR 0009.
 7. `docs/TECHNICAL_DESIGN.md` §16 reflects the implemented tiers.
 

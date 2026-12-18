@@ -1,14 +1,14 @@
 # TASKS
 
-Phase: **P4V — minimal learner visual foundation (complete, closed 2026-12-18)**
+Phase: **P5 — evaluation and quality gates (agreed, T62 first)**
 
-Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-18)". P2's, P3's, P4's and P4V's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-18)". P2's, P3's, P4's and P4V's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P5 remains unsigned; P5 tasks start at T62.**
+**P5 is signed (human, 2026-12-18); T62 is the first task, and P5 is six tasks: T62 to T67.**
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16) and complete (human, 2026-12-18): 20 task records (T39 to T57, including T54A and T54B) are complete and merged; the T56+T57 release merged at `d2c49a6` (PR #131). No P5 task may enter until the human signs off P5.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16) and complete (human, 2026-12-18): 20 task records (T39 to T57, including T54A and T54B) are complete and merged; the T56+T57 release merged at `d2c49a6` (PR #131). P5 is signed (human, 2026-12-18).**
 
 ## In flight
 
