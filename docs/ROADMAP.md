@@ -515,6 +515,12 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 | P5-toolchain-hygiene | The second toolchain is guarded: .prettierignore excludes evals/, .gitignore ignores .venv/, __pycache__/ and .pytest_cache/, CI runs uv sync --frozen, and AGENTS.md section 1.9's command table gains the eval command in the task that adds the CLI. |
 | P5-dod-amend | DoD items 2 to 5 are amended to the tiers that actually ship: Tiers 0-3 and the instrument self-test run in P5; nightly Tier 3-4, weekly red team, release regression and real judge-versus-human agreement are deferred with the semantic tiers. Item 5's release gate stays a P7 obligation, stated as such rather than as a P5 deliverable. |
 | P5-tasks | P5 is six tasks: T62 to T67. |
+| P5-evals-cli | The harness CLI is `uv run python -m sce_evals.cli` with --tier taking a comma-separated list of registry names and --base-url defaulting to SCE_EVAL_BASE_URL then http://127.0.0.1:8081. T63 registers one name, health, so the CLI is exercisable before any tier exists; T65 registers 0, 1 and 2 and T66 registers 3. An empty registry that exited 0 would be a silent pass. |
+| P5-evals-exit-codes | Exit 0 when every requested check passed; 1 when at least one check failed; 2 when the request itself is invalid (unknown tier name or bad arguments); 3 when the server cannot be reached. Four asserted codes, so CI can tell a misconfigured harness from a broken app from nothing listening. |
+| P5-evals-env | The harness has its own evals/.env.example carrying SCE_EVAL_BASE_URL=http://127.0.0.1:8081. It is not added to the root or apps/server env files, because neither process reads it; the harness reads the environment variable and never the committed file. |
+| P5-evals-http | One httpx client with explicit connect and read timeouts (10 s and 30 s) and no retries. A harness that retries hides the flakiness it exists to detect. Transport failures surface as a typed error the CLI maps to exit 3. |
+| P5-evals-unreachable-test | The unreachable-server path is proved with httpx.MockTransport raising ConnectError, not a real closed socket: deterministic in CI, no port assumptions, and no skipped test. |
+| P5-evals-python-pin | evals/.python-version pins 3.12 by minor version, not patch, so a patch release does not churn the pin. pyproject requires-python >=3.12 with httpx as the only runtime dependency and pytest as the only dev dependency. |
 
 **In scope**
 - Tier 0 contract, Tier 1 determinism, and Tier 2 physics on every commit. [DERIVED: docs/TECHNICAL_DESIGN.md §16]
