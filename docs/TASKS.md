@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T55 complete; T56 in review locally)**
+Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (agreed, T56 in review locally; T57 next)**
 
 Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P2 is complete (human, 2026-12-05).**
 
-**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54A is complete and merged; T54B is complete and merged; T55 is complete and merged; T56 is recorded and executed locally on `feat/p4-t56-cors` and sits In Review pending human verification (not pushed, no PR, not merged); P4 is not yet closed.**
+**P3 is signed (human, 2026-12-05) and complete (2026-12-16). P4 is signed (human, 2026-12-16); T42 is complete and merged; T43 is complete and merged; T44 is complete and merged; T45 is complete and merged; T46 is complete and merged; T47 is complete and merged; T48 is complete and merged; T49 is complete and merged; T50 is complete and merged; T51 is complete and merged; T52 is complete and merged; T53 is complete and merged; T54A is complete and merged; T54B is complete and merged; T55 is complete and merged; T56 is recorded and executed locally on `feat/p4-t56-cors` and sits In Review pending human verification (not pushed, no PR, not merged); T57 is next and is not started; P4 is not yet closed.**
 
 ## In flight
 
@@ -14,7 +14,22 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T57 — Player stage layout and regenerated goldens — `feat(web): give the player a sized stage and a readable control panel` (branch `feat/p4-t57-player-layout`).
+  - **Objective:** give `/player` layout CSS only in a new `apps/web/src/app/player/player.module.css`: a header, a 16:9 stage container (aspect-ratio 16/9, width 100%, max-width 1280px, position relative) with the R3F canvas absolutely filling it, and a controls panel below the stage with readable type, visible focus outlines and adequate target size. No markup rename and no role or accessible-name change; all 219 web tests must still pass. Regenerate the two Playwright goldens from the new layout and add Playwright assertions for the canvas bounding box and horizontal overflow. No scene colour, material, lighting or camera change.
+  - **Files:** `apps/web/src/app/player/page.tsx`, `apps/web/src/app/player/player.module.css` (new), `apps/web/src/features/player/player-surface.tsx` (class names and wrappers only, no role or name changes), `apps/web/e2e/player.spec.ts`, `apps/web/e2e/__screenshots__/player-at-1000.png` and `player-at-4600.png` (regenerated), `docs/ROADMAP.md` one P4 frozen row (`P4-player-layout`), `docs/TECHNICAL_DESIGN.md` §19, `docs/TASKS.md` (architect only; the coder does not edit it).
+  - **Contract:** no contract change. `apps/web/src/app/player/page.tsx` (`<main><h1>Spatial Classroom Engine — player</h1><Suspense><PlayerRoute/></Suspense></main>`), `apps/web/src/features/player/scene.tsx` (`ReferenceScene` returns `<Canvas>` with no style or class; R3F renders a wrapper `<div style="width:100%;height:100%">`), `apps/web/src/features/player/player-surface.tsx` (LiveSession / InstantPlayer return fragments of `<ReferenceScene/>` and `<DomFallback/>`; no styles or class names today), `apps/web/src/features/player/dom-fallback.tsx` and `manipulable.tsx` (buttons, range input, narration p, status region, no classes today), `apps/web/src/app/globals.css` (resets box-sizing/margin/padding; body flex column; no player rules), `apps/web/playwright.config.ts` (viewport 1280x720, goldens template, `webServer.command: 'pnpm start'`, `reuseExistingServer: !CI`, maxDiffPixelRatio 0.02), the two committed 1280x720 RGB goldens, `docs/TECHNICAL_DESIGN.md` §19.
+  - **Done when:**
+    - The 3D canvas fills a 16:9 stage: at a 1280x720 viewport the canvas bounding box is at least 1200x675 and the page has no horizontal overflow (`scrollWidth <= clientWidth`). Both asserted in the Playwright spec, and both fail on the current layout.
+    - Every existing web test still passes, with every role and accessible name unchanged.
+    - Controls sit below the stage; the narration line is readable (bounded width, line-height); buttons and the range control have a visible focus outline and an adequate target size.
+    - If any CSS transition is added it is wrapped in `prefers-reduced-motion`; otherwise §19 keeps recording that there is none, as it does today.
+    - The two goldens are regenerated from the new layout and committed; the report states their new byte sizes and dimensions and confirms the two buffers still differ.
+    - The state assertions at 1,000 and 4,600 ms and the 50 ms drift ceiling are unchanged and pass.
+    - No scene colour, material, lighting or camera change; no dependency; lockfile unchanged.
+  - **Out of scope:** scene colour/material/lighting/camera changes, markup or role/accessible-name changes, any dependency or lockfile change, player functionality changes, any P5 work.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`
+  - **Skill:** frontend-ui-engineering, then test-driven-development.
+  - **Estimated:** about 120 non-test lines plus CSS and regenerated goldens.
 
 ## In Review
 
