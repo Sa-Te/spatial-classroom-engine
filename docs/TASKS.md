@@ -16,7 +16,26 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T64 — The evals CI job and the all-tiers alias
+
+- **Status:** ready
+- **Files:** `.github/workflows/ci.yml`, `evals/sce_evals/cli.py`, `evals/sce_evals/checks.py` (only if the alias needs a registration point), `evals/tests/test_cli.py` or a new `evals/tests/test_ci_contract.py`, `docs/SETUP_AND_VERIFY.md`, `docs/TECHNICAL_DESIGN.md` §16.3, `docs/ROADMAP.md`, `docs/TASKS.md`.
+- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the five rows this task appends (`P5-evals-all-alias`, `P5-evals-ci-shape`, `P5-evals-ci-no-db`, `P5-evals-required-pending`, `P5-evals-failure-proof`) and `P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-http`, `P5-ci`. No change to `packages/contracts`.
+- **Objective:** add the `all` alias to the harness CLI and the `evals` CI job that builds the server, starts it, waits for `/health/live`, runs the harness with `--tier all`, and is proved by tests and a real run.
+- **Done when:**
+  - `cli.py` accepts the reserved alias `all`: it expands to every registered tier in registry order, and an `all` over an empty registry exits 2 with a message naming the misconfiguration. A test covers `all`, a mixed list including `all`, and the empty-registry case.
+  - A new job named `evals` is added to `.github/workflows/ci.yml`: triggers `pull_request` and `push` to `main`, `timeout-minutes: 10`, no path filters, no Postgres service. Steps: checkout, setup-node 22 with corepack, `pnpm install --frozen-lockfile`, `pnpm build`, setup-uv at the tag verified with `gh api` in this session, `uv sync --frozen` in `evals`, start the built server, wait for `/health/live` with a bounded retry loop, then run `uv run python -m sce_evals.cli --tier all` from `evals/`.
+  - The job installs uv through the official `astral-sh/setup-uv` action at a tag verified with `gh api` in this session; the tag is reported. No guessed version floats free.
+  - No Postgres service, no `DATABASE_URL`, no `sce_eval` and no migration in this job. (Server boots without `DATABASE_URL`, falling back to the documented default; `/health/live` needs no DB.)
+  - The failure proof exists as tests, not as an edited workflow: a test runs the CLI against a local stub server on 127.0.0.1 whose `/health/live` returns a failure and asserts a non-zero exit code; and a contract test asserts `ci.yml` contains the job name `evals`, the command string, `timeout-minutes: 10` and both triggers, and that no path filter is present.
+  - `docs/SETUP_AND_VERIFY.md` documents the `evals` job, how to run the harness locally, and that `sce_eval` arrives at T66. §16.3 records the command as `--tier all` and still names each shipped tier's suite.
+  - The job runs green on the PR head and the report gives the run URL, the check name GitHub reports and each job step's duration; the total wall time is reported and is under 10 minutes.
+  - Required-check status is documented and NOT changed by the agent: `e2e` and `evals` both remain unrequired pending the human's branch-protection change.
+  - No tier cases (T65), no database fixtures (T66), no labelled fixtures (T67), no new npm dependency, no lockfile change beyond what `uv sync --frozen` produces in `evals`.
+- **Proving command:** `bash -ic 'pnpm exec prettier --check .github/workflows/ci.yml docs/SETUP_AND_VERIFY.md docs/TECHNICAL_DESIGN.md' && cd evals && uv sync --frozen && uv run pytest` then, for the workflow proof: the PR's own CI run — paste the run URL and the `evals` job result.
+- **Skill:** `ci-cd-and-automation`, then `test-driven-development`.
+- **Estimated:** about 130 non-test lines (workflow ~30, cli ~15, docs ~60). If extraction puts it over 250, stop and report.
+- **Out of scope:** tiers 0–3 (T65/T66), labelled fixtures (T67), a Postgres service, a nightly or cron trigger, a new dependency, any branch-protection change, any task beyond T64.
 
 ## In Review
 
@@ -27,6 +46,7 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 **Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
 
 - **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
+- **evals CI job (T64):** the job name is `evals` (stable, no path filters) and it is the second unrequired job alongside `e2e`; both await the human's branch-protection change.
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit. **Re-targeted 2026-12-05:** the first P3 task that adds a real web test is T31; that PR removes the flag in the same change.
 - The P3 planning brief marked OPEN-11 (the 30 fps reference device) as a P3 item; the architect corrected it to P6, and the human accepted the correction on 2026-12-05. OPEN-11 stays P6; do not re-derive it as a P3 decision.
