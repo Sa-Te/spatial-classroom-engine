@@ -1,8 +1,10 @@
 # TASKS
 
-Phase: **P4 — tutor, notes, audience, moderation, and the 16+ gate (complete; P5 awaits human sign-off)**
+Phase: **P4V — minimal learner visual foundation (agreed, T58 first)**
 
-Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-16)". P2's and P3's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-18)". P2's, P3's and P4's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+
+**P5 remains unsigned; P5 tasks start at T62.**
 
 **P2 is complete (human, 2026-12-05).**
 

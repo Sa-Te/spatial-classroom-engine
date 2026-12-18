@@ -2,7 +2,7 @@
 
 > **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is complete (human, 2026-12-01) and P2 is agreed (human, 2026-12-01); every phase beyond P2 is `status: not-started`, `agreed: pending-human`.
 
-Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase.
+Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18) and P5 remains unsigned, so P5 task numbering therefore starts at T62.
 
 ## P0 — Foundation
 
@@ -436,6 +436,42 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 | 8 | `pnpm verify` exits 0. | Local `pnpm verify` exit 0 on the release tree (web 224, server 415, contracts 252, scene 34, timeline 177 tests); Playwright 6 passed (goldens, 1,000/4,600 ms state, 50 ms drift ceiling, two T57 layout tests); CI green on PR #131 head `4062b0f` (run `50314650454`, check/test/build/e2e) and post-merge on release merge `d2c49a6` (run `50315551997`, check/test/build/e2e); `docs/TASKS.md` T56/T57 Done entries and `docs/TECHNICAL_DESIGN.md` §14/§19. |
 
 **Evidence required to exit delivered:** tutor/notes/moderation route tests, unresolved-citation failure tests on both tutor and notes, cost-ledger join/rollback assertions, the 16+ gate and no-bypass tests, the two regenerated goldens (20,628 / 20,365 bytes) signed off by the human on 2026-12-18, and green CI on the release merge `d2c49a6`.
+
+## P4V — Minimal learner visual foundation
+
+**Status:** agreed  
+**Agreed:** human, 2026-12-18  
+**Objective:** make the learner loop verifiable by eye. Readable layout, consistent type and spacing, visible focus, adequate contrast and no clipped controls on the learner surfaces — nothing more. A full visual design phase (P8) is intended after P7 and is not signed here.
+
+**In scope:** the learner surfaces `/start`, `/sessions/[sessionId]` and `/notes/[noteId]`, plus one shared shell and one token set they import.
+
+**Out of scope:** the `/player` route (it has its own module CSS from T57 and signed goldens), branding, illustration, iconography, motion, 3D scene appearance, personas' visual identity, and any animation beyond the existing reduced-motion rule.
+
+**Dependencies:** P4.
+
+**Definition of done**
+1. Every learner surface renders with the shared tokens; no interactive control uses browser-default styling.
+2. No horizontal overflow and no clipped control at 1280x720 and 375x812 on all three routes, asserted in Playwright.
+3. Every interactive element has a visible focus ring and a target of at least 24x24 CSS px, and every foreground/background token pair meets 4.5:1 for text or 3:1 for UI, computed in a test from the token values.
+4. The two signed player goldens are byte-identical after the phase and `pnpm verify` exits 0.
+
+**Evidence required to exit:** the token test output, the Playwright layout results at both viewports, the focus and target assertions, and the golden byte comparison.
+
+**Scope-cut rule:** cut the share page styling first, then quiet/secondary states; never cut focus visibility, contrast, or the no-overflow check.
+
+### Frozen decisions (human, 2026-12-18)
+
+| ID | Decision |
+| --- | --- |
+| P4V-purpose | A minimal visual foundation so the learner loop can be visually verified. Readable layout, consistent type and spacing, visible focus, adequate contrast, no clipping — nothing more. A full visual design phase (P8) is intended after P7 and is not signed. |
+| P4V-scope | The learner surfaces only: /start, /sessions/[sessionId], /notes/[noteId], plus one shared shell and one token set. The /player route has its own module CSS from T57 and is out of scope. |
+| P4V-goldens | The two signed player goldens (player-at-1000.png 20,628 bytes, player-at-4600.png 20,365 bytes) must not change. Tokens live in the learner stylesheet and every element rule is scoped under a .learner-shell class that the player route never renders. T58 re-runs the player Playwright spec without regenerating; any golden diff stops the task for a human decision. |
+| P4V-tokens | One tokens file defines colour, type scale, spacing, radius and focus-ring custom properties, each pair carrying its computed contrast ratio. No CSS framework, no new dependency; CSS modules and plain CSS as the existing pages do. |
+| P4V-a11y | Visible focus on every interactive element, target size at least 24x24 CSS px, no colour-only state, headings in order. These are the criteria the eight human sign-off rows in §19 have been waiting on: P4V supplies the evidence, the human closes the rows. |
+| P4V-layout-checks | Layout is asserted in a browser, not jsdom: at 1280x720 and 375x812 every learner route has scrollWidth <= clientWidth and no control is clipped. Playwright covers it; e2e is green and unrequired, which does not change. |
+| P4V-scope-cut | Cut the share page styling first, then quiet and secondary states; never cut focus visibility, contrast, or the no-overflow check. |
+| P4V-tasks | P4V is four tasks: T58 tokens and the learner shell, T59 /start, T60 /sessions/[sessionId], T61 /notes/[noteId]. P5 numbering starts at T62. |
+| P4V-deferred-design | A full visual design phase (P8 — Visual design and asset pass) is intended after P7: branding, illustration, iconography, motion, scene appearance and persona visual identity. Recorded here so it has a home; not signed, and no P8 task may enter docs/TASKS.md. |
 
 ## P5 — Evaluation and quality gates
 
