@@ -16,30 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-### T64 — The evals CI job and the all-tiers alias
-
-- **Status:** ready
-- **Files:** `.github/workflows/ci.yml`, `evals/sce_evals/cli.py`, `evals/sce_evals/checks.py` (only if the alias needs a registration point), `evals/tests/test_cli.py` or a new `evals/tests/test_ci_contract.py`, `docs/SETUP_AND_VERIFY.md`, `docs/TECHNICAL_DESIGN.md` §16.3, `docs/ROADMAP.md`, `docs/TASKS.md`.
-- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the five rows this task appends (`P5-evals-all-alias`, `P5-evals-ci-shape`, `P5-evals-ci-no-db`, `P5-evals-required-pending`, `P5-evals-failure-proof`) and `P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-http`, `P5-ci`. No change to `packages/contracts`.
-- **Objective:** add the `all` alias to the harness CLI and the `evals` CI job that builds the server, starts it, waits for `/health/live`, runs the harness with `--tier all`, and is proved by tests and a real run.
-- **Done when:**
-  - `cli.py` accepts the reserved alias `all`: it expands to every registered tier in registry order, and an `all` over an empty registry exits 2 with a message naming the misconfiguration. A test covers `all`, a mixed list including `all`, and the empty-registry case.
-  - A new job named `evals` is added to `.github/workflows/ci.yml`: triggers `pull_request` and `push` to `main`, `timeout-minutes: 10`, no path filters, no Postgres service. Steps: checkout, setup-node 22 with corepack, `pnpm install --frozen-lockfile`, `pnpm build`, setup-uv at the tag verified with `gh api` in this session, `uv sync --frozen` in `evals`, start the built server, wait for `/health/live` with a bounded retry loop, then run `uv run python -m sce_evals.cli --tier all` from `evals/`.
-  - The job installs uv through the official `astral-sh/setup-uv` action at a tag verified with `gh api` in this session; the tag is reported. No guessed version floats free.
-  - No Postgres service, no `DATABASE_URL`, no `sce_eval` and no migration in this job. (Server boots without `DATABASE_URL`, falling back to the documented default; `/health/live` needs no DB.)
-  - The failure proof exists as tests, not as an edited workflow: a test runs the CLI against a local stub server on 127.0.0.1 whose `/health/live` returns a failure and asserts a non-zero exit code; and a contract test asserts `ci.yml` contains the job name `evals`, the command string, `timeout-minutes: 10` and both triggers, and that no path filter is present.
-  - `docs/SETUP_AND_VERIFY.md` documents the `evals` job, how to run the harness locally, and that `sce_eval` arrives at T66. §16.3 records the command as `--tier all` and still names each shipped tier's suite.
-  - The job runs green on the PR head and the report gives the run URL, the check name GitHub reports and each job step's duration; the total wall time is reported and is under 10 minutes.
-  - Required-check status is documented and NOT changed by the agent: `e2e` and `evals` both remain unrequired pending the human's branch-protection change.
-  - No tier cases (T65), no database fixtures (T66), no labelled fixtures (T67), no new npm dependency, no lockfile change beyond what `uv sync --frozen` produces in `evals`.
-- **Proving command:** `bash -ic 'pnpm exec prettier --check .github/workflows/ci.yml docs/SETUP_AND_VERIFY.md docs/TECHNICAL_DESIGN.md' && cd evals && uv sync --frozen && uv run pytest` then, for the workflow proof: the PR's own CI run — paste the run URL and the `evals` job result.
-- **Skill:** `ci-cd-and-automation`, then `test-driven-development`.
-- **Estimated:** about 130 non-test lines (workflow ~30, cli ~15, docs ~60). If extraction puts it over 250, stop and report.
-- **Out of scope:** tiers 0–3 (T65/T66), labelled fixtures (T67), a Postgres service, a nightly or cron trigger, a new dependency, any branch-protection change, any task beyond T64.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T64 — The evals CI job and the all-tiers alias — `ci(evals): add the evals job and the all-tiers alias` (local branch `feat/p5-t64-evals-job` cut from `5869dbe`; commits `d5dc820` TASKS record, `da0db84` feature). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `.github/workflows/ci.yml` (+35: `evals` job), `evals/sce_evals/cli.py` (+27/-1: reserved `all` alias), `evals/tests/test_cli.py` (+107: alias/empty-registry/stub-server tests), `evals/tests/test_ci_contract.py` (+90: workflow contract), `docs/ROADMAP.md` (+5 frozen rows), `docs/SETUP_AND_VERIFY.md` (+15: `### 14.2`), `docs/TECHNICAL_DESIGN.md` §16.3.
+  - **Contract:** P5 frozen decisions `P5-evals-all-alias`, `P5-evals-ci-shape`, `P5-evals-ci-no-db`, `P5-evals-required-pending`, `P5-evals-failure-proof`. No contract change.
+  - **Done when:** `all` expands in registry order; empty registry with `all` exits 2 naming misconfiguration; `evals` job triggers pull_request/push main, timeout 10, no path filters, no Postgres/DATABASE_URL, setup-uv pinned at `v10.4.2` (verified via gh api; no floating v10), uv sync --frozen, starts built server, waits /health/live, runs `uv run python -m sce_evals.cli --tier all`; stub-server failure test on 127.0.0.1 asserts exit 1; contract test asserts job shape; SETUP documents evals job/local harness/T66 sce_eval; §16.3 uses `--tier all` and keeps shipped tier suites; PR CI green with evals job under 10 minutes.
+  - **Proving command:** `bash -ic 'pnpm exec prettier --check .github/workflows/ci.yml docs/SETUP_AND_VERIFY.md docs/TECHNICAL_DESIGN.md' && cd evals && uv sync --frozen && uv run pytest` then the PR's CI run.
 
 ## Deferred housekeeping
 
