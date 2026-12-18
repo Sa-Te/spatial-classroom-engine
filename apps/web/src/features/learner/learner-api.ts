@@ -3,18 +3,39 @@ import {
   AudienceProfileSchema,
   SessionViewSchema,
   TeacherViewSchema,
+  TutorAnswerSchema,
+  TutorQuestionSchema,
   type AudienceProfile,
   type SessionView,
+  type TutorAnswer,
 } from '@sce/contracts';
 
-// The learner entry API layer (docs/TECHNICAL_DESIGN.md §14, §19, P4-entry-*).
-// One place builds the POST /api/v1/sessions body and parses every response with
-// the contracts, so the gate literal and the error fallback cannot drift between
-// components. No model output and no untrusted payload is read without a schema.
+// The learner API layer (docs/TECHNICAL_DESIGN.md §14, §19, P4-entry-*, T54A).
+// One place builds the learner request bodies and parses every response with the
+// contracts, so the gate literal, the atMs parser and the error fallback cannot
+// drift between components. No model output and no untrusted payload is read
+// without a schema.
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8081';
 
 export const DEFAULT_TEACHER_ID = 'teacher.maya';
+
+/**
+ * Reads ?atMs= into a non-negative integer millisecond instant.
+ * Missing, negative, fractional, non-numeric or unsafe values fall back to 0.
+ */
+export function parseAtMs(raw: string | string[] | undefined): number {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === undefined) {
+    return 0;
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return 0;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
 
 export interface TeacherOption {
   readonly id: string;
@@ -50,8 +71,54 @@ export type CreateSessionOutcome =
   | { readonly ok: true; readonly session: SessionView }
   | { readonly ok: false; readonly code: string | null; readonly message: string };
 
+export interface AskTutorInput {
+  readonly text: string;
+  readonly atMs: number;
+}
+
+export type AskTutorOutcome =
+  | { readonly ok: true; readonly answer: TutorAnswer }
+  | { readonly ok: false; readonly code: string | null; readonly message: string };
+
 /** Generic copy for a network failure or a response the contracts cannot read. */
 export const GENERIC_SESSION_ERROR = 'The session could not be created. Try again.';
+
+/** Generic copy for a failed question POST or a response the contracts cannot read. */
+export const GENERIC_QUESTION_ERROR = 'The question could not be answered. Try again.';
+
+interface JsonExchange {
+  readonly response: Response;
+  readonly payload: unknown;
+}
+
+interface ErrorEnvelope {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** The one POST exchange for the learner API, shared by createSession and askTutor. */
+async function postJson(url: string, body: unknown): Promise<JsonExchange | null> {
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload: unknown = await response.json();
+    return { response, payload };
+  } catch {
+    return null;
+  }
+}
+
+/** The one ApiErrorSchema parser for the learner API. */
+function errorFrom(payload: unknown): ErrorEnvelope | null {
+  const parsed = ApiErrorSchema.safeParse(payload);
+  if (!parsed.success) {
+    return null;
+  }
+  return { code: parsed.data.error.code, message: parsed.data.error.message };
+}
 
 function teacherOptionsFrom(items: readonly unknown[]): readonly TeacherOption[] {
   const options: TeacherOption[] = [];
@@ -107,35 +174,52 @@ export async function createSession(input: CreateSessionInput): Promise<CreateSe
     ...(teacherId === null ? {} : { teacherId }),
   };
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}/api/v1/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
+  const exchange = await postJson(`${API_BASE}/api/v1/sessions`, body);
+  if (exchange === null) {
     return { ok: false, code: null, message: GENERIC_SESSION_ERROR };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return { ok: false, code: null, message: GENERIC_SESSION_ERROR };
-  }
-
-  if (!response.ok) {
-    const parsed = ApiErrorSchema.safeParse(payload);
-    if (!parsed.success) {
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
       return { ok: false, code: null, message: GENERIC_SESSION_ERROR };
     }
-    return { ok: false, code: parsed.data.error.code, message: parsed.data.error.message };
+    return { ok: false, code: error.code, message: error.message };
   }
 
-  const session = SessionViewSchema.safeParse(payload);
+  const session = SessionViewSchema.safeParse(exchange.payload);
   if (!session.success) {
     return { ok: false, code: null, message: GENERIC_SESSION_ERROR };
   }
   return { ok: true, session: session.data };
+}
+
+/** POST /api/v1/sessions/:id/questions. The learner question is not persisted client-side. */
+export async function askTutor(sessionId: string, input: AskTutorInput): Promise<AskTutorOutcome> {
+  const question = TutorQuestionSchema.safeParse({ text: input.text, atMs: input.atMs });
+  if (!question.success) {
+    return { ok: false, code: null, message: GENERIC_QUESTION_ERROR };
+  }
+
+  const exchange = await postJson(
+    `${API_BASE}/api/v1/sessions/${sessionId}/questions`,
+    question.data,
+  );
+  if (exchange === null) {
+    return { ok: false, code: null, message: GENERIC_QUESTION_ERROR };
+  }
+
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
+      return { ok: false, code: null, message: GENERIC_QUESTION_ERROR };
+    }
+    return { ok: false, code: error.code, message: error.message };
+  }
+
+  const answer = TutorAnswerSchema.safeParse(exchange.payload);
+  if (!answer.success) {
+    return { ok: false, code: null, message: GENERIC_QUESTION_ERROR };
+  }
+  return { ok: true, answer: answer.data };
 }
