@@ -499,6 +499,16 @@ A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a
 
 **NEVER** Never fall back silently or make the fallback the default; if native delegation fails or is unavailable, stop and report to the human.
 
+### 7.8  The judge returned silence instead of a verdict
+
+**SYMPTOM** The judge returned no text on repeated invocations (four invocations in T60, two in T59, plus T54B and T55).
+
+**COST** One pro-model call per silence (the judge is ~0.89/1.51 USD per M tokens), and four tenths of the judge calls in T60 were wasted.
+
+**CAUSE** The 8-step cap firing with no instruction to emit a partial verdict, and a delegation block that had grown to include the narrative.
+
+**FIX** Emit-first rule (steps 12, `VERDICT: NO VERDICT — budget exhausted after deciding C1–Cn` on budget exhaustion), compact delegation block (diff range, at most ten claims, required output, never the narrative), one retry maximum on silence; a second silence is recorded as an execution without verdict.
+
 ## 8  Process
 
 ### 8.1  “It works” without the command is not a report

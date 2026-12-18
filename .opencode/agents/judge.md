@@ -2,7 +2,7 @@
 description: Adversarial judge of a diff that already passed review; manually invoked, diff-scoped, PASS or FAIL with evidence
 mode: subagent
 model: openrouter/deepseek/deepseek-v4-pro
-steps: 8
+steps: 12
 color: "#bb9af7"
 request:
   body:
@@ -39,3 +39,9 @@ FINDINGS
 - [severity] file:line — what is wrong, and the minimal fix.
 
 If PASS, list at most three non-blocking observations.
+
+## Verdict discipline
+
+- Emit the verdict as your final message. Never return an empty response.
+- If you approach your step budget, emit what you have instead of nothing: `VERDICT: NO VERDICT — budget exhausted after deciding C1–Cn`, listing the undecided claims. A partial written verdict is worth more than silence.
+- Decide from the diff alone. Do not re-read files that do not appear in the diff.

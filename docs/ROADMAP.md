@@ -479,6 +479,7 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 | P4V-note-document-css | The note rendering gets its own module, note-document.module.css, imported by notes-view.tsx now and by the /notes/[noteId] surface at T61, so the same document is never styled twice. |
 | P4V-no-new-tokens | T60 and T61 add no new colour token. Every colour comes from the tokens T58 defined and whose contrast tokens.test.ts computes; a surface that needs a colour which does not exist stops and reports rather than extending the contrast table mid-phase. |
 | P4V-session-api-stub | The session-surface Playwright spec stubs the API with page.route so the transcript and the note document actually render and are measured. Measuring only error states would assert no-overflow on empty regions, which is the vacuous-pass trap. |
+| P4V-judge-reliability | The judge always emits a written verdict, even when its budget is exhausted: `VERDICT: NO VERDICT — budget exhausted after deciding C1–Cn`. Its delegation is one compact block (diff range, at most ten claims, required output format) and never the task narrative. One retry on silence; a second silence is recorded as an execution without verdict and the reviewer plus CI carry the decision. The judge is a pro model, so silent invocations are a cost bug. |
 
 ## P5 — Evaluation and quality gates
 
