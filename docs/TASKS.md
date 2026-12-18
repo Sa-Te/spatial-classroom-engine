@@ -16,7 +16,29 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T63 — evals scaffold and HTTP client
+
+- **Status:** ready
+- **Files:** `evals/pyproject.toml`, `evals/uv.lock`, `evals/.python-version`, `evals/.env.example`, `evals/README.md`, `evals/sce_evals/__init__.py`, `evals/sce_evals/http_client.py`, `evals/sce_evals/cli.py`, `evals/sce_evals/checks.py`, `evals/tests/test_cli.py`, `evals/tests/test_http_client.py`, `evals/fixtures/README.md`, `.gitignore`, `.prettierignore`, `AGENTS.md` §1.9, `docs/ROADMAP.md`, `docs/TASKS.md`.
+- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the six rows this task appends (`P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-env`, `P5-evals-http`, `P5-evals-unreachable-test`, `P5-evals-python-pin`) and `P5-harness`, `P5-mechanism`, `P5-toolchain-hygiene`. No change to `packages/contracts`.
+- **Objective:** create the top-level `evals/` Python scaffold, committed `uv.lock`, single `httpx` HTTP client with explicit timeouts, the CLI with a `health` check and four asserted exit codes, and the toolchain-hygiene edits.
+- **Done when:**
+  - `evals/.python-version` contains `3.12`; `pyproject.toml` declares `requires-python >=3.12`, `httpx` as the only runtime dependency, `pytest` as the only dev dependency, and `pytest` `testpaths = ["tests"]`.
+  - A committed `evals/uv.lock` exists and `uv sync --frozen` succeeds from a clean state: the coder deletes `evals/.venv`, re-runs `uv sync --frozen`, and pastes both runs.
+  - `cd evals && uv run pytest` is green with no network, no database and no running server: every HTTP test uses `httpx.MockTransport`.
+  - The CLI supports `--tier` (comma-separated) and `--base-url` (default `SCE_EVAL_BASE_URL`, then `http://127.0.0.1:8081`), registers the single check name `health`, and prints one machine-readable line per check plus a final summary.
+  - Four exit codes asserted: `health` against a `MockTransport` 200 `{status: ok}` exits 0; a registered check that reports failure exits 1; an unknown tier name exits 2 and names the known set; a `MockTransport` raising `httpx.ConnectError` exits 3.
+  - `http_client.py` sets explicit connect and read timeouts (10 s and 30 s), performs no retries, never prints headers or environment values, and raises a typed transport error.
+  - Source scan over `evals/`: no import of TypeScript files or packages, no subprocess call to pnpm/npx/node, no `os.environ` read other than `SCE_EVAL_BASE_URL`, no secret-looking literal, and no committed credential read; positive controls prove the scan non-vacuous (`import subprocess`, `os.environ["LLM_API_KEY"]`).
+  - `.gitignore` gains `.venv/`, `__pycache__/`, `.pytest_cache/` and `*.pyc`, appended without touching any existing line; `.prettierignore` gains an `evals` line so `format:check` stops trying to parse Python.
+  - Root `pnpm verify` still exits 0 after those ignore changes.
+  - `evals/.env.example` carries `SCE_EVAL_BASE_URL=http://127.0.0.1:8081` with a comment explaining it is the only variable the harness reads in P5.
+  - `evals/fixtures/README.md` states the `P5-ground-truth` rule: structural expectations derived from the code and owned by tests, pedagogical labels owned by the named human, at least ten labelled examples per rubric dimension before any tier may be called an evaluation.
+  - `AGENTS.md` §1.9's command table gains the two eval commands; AGENTS.md is edit-denied to agents, so it is applied through the shell, the before and after are quoted in the PR body, and the report states the edit-tool deny was bypassed for a human-authorized deletion-free insertion.
+- **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then from the repository root: `pnpm verify`
+- **Skill:** `ci-cd-and-automation`, then `test-driven-development`.
+- **Estimated:** about 180 non-test lines. If extraction puts it over 260, stop and report.
+- **Out of scope:** any CI job (T64), tiers 0–3 (T65/T66), labelled fixtures (T67), any database access, any dependency beyond `httpx` and `pytest`, any change to `apps/` or `packages/`, any task beyond T63.
 
 ## In Review
 
@@ -25,6 +47,8 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 ## Deferred housekeeping
 
 **Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
+
+- **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit. **Re-targeted 2026-12-05:** the first P3 task that adds a real web test is T31; that PR removes the flag in the same change.
 - The P3 planning brief marked OPEN-11 (the 30 fps reference device) as a P3 item; the architect corrected it to P6, and the human accepted the correction on 2026-12-05. OPEN-11 stays P6; do not re-derive it as a P3 decision.
