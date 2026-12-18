@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## In Review
 
-(nothing)
+- T60 — Style the /sessions/[sessionId] surface — `feat(web): style the session surface with the learner tokens` (local branch `feat/p4v-t60-session-surface` cut from `a9e0dc3`; commits `d0ec430` TASKS record, `88e2113` feature, `dd9154b` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `session.module.css` (new), `note-document.module.css` (new), `ask-panel.tsx`, `notes-view.tsx`, `moderation-controls.tsx`, `sessions/[sessionId]/page.tsx` (classes/wrappers only), `e2e/session-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md` (three P4V frozen rows appended), plus the human-authorized allowlist entries in `ask-panel.test.tsx` and `moderation-detector.test.ts`.
+  - **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including `P4V-note-document-css`, `P4V-no-new-tokens`, `P4V-session-api-stub`. No change to `packages/contracts`.
+  - **Done when:** single column at 375px / two-column grid at ≥768px; ≤72ch prose measure; token-only colours in both modules with raw-colour scan and positive controls; class-only selectors with positive controls; native controls untouched; all 236 web tests pass with only the two authorized allowlist lines; heading levels/texts unchanged and recorded in §19; `session-layout.spec.ts` at 1280×720 and 375×812 with `page.route` stub and non-vacuity guards asserting overflow, clipping, zero-width and measure; goldens byte-identical; `globals.css`/player/`learner.css` untouched; no new token/dependency/lockfile; §19 new-state rows with the three T37 statuses.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 

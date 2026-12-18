@@ -529,6 +529,9 @@ describe('ask panel source', () => {
       '@/features/learner/learner-shell',
       '@/features/learner/moderation-controls',
       '@/features/learner/notes-view',
+      // T60 adds the session surface CSS module to the page and ask panel.
+      './session.module.css',
+      '@/features/learner/session.module.css',
     ]);
     for (const [path, source] of shippedSources()) {
       for (const moduleName of importsOf(source)) {

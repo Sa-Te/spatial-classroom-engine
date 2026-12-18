@@ -3,6 +3,8 @@
 import type { NoteView } from '@sce/contracts';
 import { useState } from 'react';
 import { generateNotes } from './learner-api';
+import noteStyles from './note-document.module.css';
+import styles from './session.module.css';
 
 // The notes view (docs/TECHNICAL_DESIGN.md §14, §19, P4-web-notes-*).
 // Notes render from the validated structured payload as semantic DOM only: the
@@ -32,43 +34,45 @@ export interface NoteDocumentProps {
 export function NoteDocument({ note }: NoteDocumentProps) {
   const { payload } = note;
   return (
-    <article aria-label={`Note ${note.id}`}>
-      <h3>{payload.title}</h3>
-      <p>Topic: {payload.topic}</p>
-      <p>Generated: {payload.generatedAt}</p>
-      <ul aria-label="Sections">
+    <article className={noteStyles.document} aria-label={`Note ${note.id}`}>
+      <h3 className={noteStyles.title}>{payload.title}</h3>
+      <p className={noteStyles.meta}>Topic: {payload.topic}</p>
+      <p className={noteStyles.meta}>Generated: {payload.generatedAt}</p>
+      <ul className={noteStyles.list} aria-label="Sections">
         {payload.sections.map((section) => (
-          <li key={section.heading}>
-            <h4>{section.heading}</h4>
-            <p>Claims: {section.claimIds.join(', ')}</p>
+          <li key={section.heading} className={noteStyles.item}>
+            <h4 className={noteStyles.sectionHeading}>{section.heading}</h4>
+            <p className={noteStyles.claimText}>Claims: {section.claimIds.join(', ')}</p>
           </li>
         ))}
       </ul>
-      <ul aria-label="Claims">
+      <ul className={noteStyles.list} aria-label="Claims">
         {payload.claims.map((claim) => (
-          <li key={claim.claimId}>
-            <p>{claim.claimId}</p>
-            <p>{claim.text}</p>
+          <li key={claim.claimId} className={noteStyles.item}>
+            <p className={noteStyles.claimId}>{claim.claimId}</p>
+            <p className={noteStyles.claimText}>{claim.text}</p>
           </li>
         ))}
       </ul>
-      <ul aria-label="Sources">
+      <ul className={noteStyles.list} aria-label="Sources">
         {payload.sources.map((source) => (
-          <li key={source.id}>
-            <p>{source.title}</p>
-            <p>{source.publisher}</p>
-            {source.licence === undefined ? null : <p>Licence: {source.licence}</p>}
+          <li key={source.id} className={noteStyles.item}>
+            <p className={noteStyles.sourceTitle}>{source.title}</p>
+            <p className={noteStyles.meta}>{source.publisher}</p>
+            {source.licence === undefined ? null : (
+              <p className={noteStyles.meta}>Licence: {source.licence}</p>
+            )}
             {isHttpUrl(source.url) ? (
-              <a href={source.url} rel="noopener noreferrer">
+              <a className={noteStyles.sourceUrl} href={source.url} rel="noopener noreferrer">
                 {source.url}
               </a>
             ) : (
-              <p>{source.url}</p>
+              <p className={noteStyles.sourceText}>{source.url}</p>
             )}
           </li>
         ))}
       </ul>
-      <pre>{note.renderedMarkdown}</pre>
+      <pre className={noteStyles.markdown}>{note.renderedMarkdown}</pre>
     </article>
   );
 }
@@ -92,22 +96,24 @@ export function NotesView({ sessionId }: NotesViewProps) {
   }
 
   return (
-    <section aria-label="Notes">
+    <section aria-label="Notes" className={styles.panel}>
       <h2>Notes</h2>
-      <button type="button" onClick={handleGenerate}>
+      <button className={styles.submit} type="button" onClick={handleGenerate}>
         Generate notes
       </button>
 
       {error !== null ? (
-        <p role="alert">
+        <p className={styles.alert} role="alert">
           {error.code === null ? error.message : `${error.code}: ${error.message}`}
         </p>
       ) : null}
 
       {notes.map((note) => (
-        <div key={note.id}>
+        <div key={note.id} className={styles.noteBlock}>
           <NoteDocument note={note} />
-          <a href={`/notes/${note.id}`}>Share this note</a>
+          <a className={styles.link} href={`/notes/${note.id}`}>
+            Share this note
+          </a>
         </div>
       ))}
     </section>

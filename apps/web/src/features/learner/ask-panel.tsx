@@ -3,6 +3,7 @@
 import type { TutorAnswer } from '@sce/contracts';
 import { useState, type FormEvent } from 'react';
 import { askTutor } from './learner-api';
+import styles from './session.module.css';
 
 // The session ask panel (docs/TECHNICAL_DESIGN.md §14, §19, P4-web-ask-*).
 // The transcript is client state only: no fetch on mount and no history read.
@@ -47,40 +48,43 @@ export function AskPanel({ sessionId, atMs }: AskPanelProps) {
   }
 
   return (
-    <section>
-      <form onSubmit={handleSubmit} aria-label="Ask about this lesson">
-        <div>
-          <label htmlFor="ask-question">Question</label>
+    <section className={styles.panel}>
+      <form className={styles.form} onSubmit={handleSubmit} aria-label="Ask about this lesson">
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="ask-question">
+            Question
+          </label>
           <textarea
+            className={styles.control}
             id="ask-question"
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
           />
         </div>
-        <button type="submit" disabled={questionEmpty}>
+        <button className={styles.submit} type="submit" disabled={questionEmpty}>
           Ask
         </button>
       </form>
 
-      <div role="status" aria-live="polite">
+      <div className={styles.status} role="status" aria-live="polite">
         {announcement}
       </div>
 
       {error !== null ? (
-        <p role="alert">
+        <p className={styles.alert} role="alert">
           {error.code !== null ? `${error.code}: ` : ''}
           {error.message}
         </p>
       ) : null}
 
       <h2>Transcript</h2>
-      <ol aria-label="Transcript">
+      <ol className={styles.transcript} aria-label="Transcript">
         {transcript.map((entry) => (
-          <li key={entry.answer.id}>
+          <li key={entry.answer.id} className={styles.transcriptEntry}>
             <p>Question: {entry.question}</p>
             <p>Answer: {entry.answer.answer}</p>
             <p>Claims: {entry.answer.groundedClaimIds.join(', ')}</p>
-            <a href={`/player?at=${entry.answer.resume.atMs}`}>
+            <a className={styles.link} href={`/player?at=${entry.answer.resume.atMs}`}>
               Resume lesson at {entry.answer.resume.atMs} ms
             </a>
           </li>
