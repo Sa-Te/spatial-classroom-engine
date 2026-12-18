@@ -16,29 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## Ready
 
-### T61 — Style the /notes/[noteId] share surface
-
-- **Status:** ready
-- **Files:** `apps/web/src/features/learner/note-share.module.css` (new), `apps/web/src/features/learner/note-share.tsx` (class names only), `apps/web/src/app/notes/[noteId]/page.tsx` (class names only), `apps/web/e2e/note-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md`, `docs/TASKS.md`.
-- **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including the row this task appends (`P4V-share-css`) and P4V-note-document-css, P4V-no-new-tokens, P4V-surface-css, P4V-layout-spec, P4V-native-controls, P4V-test-integrity, P4V-judge-reliability. No change to `packages/contracts`.
-- **Objective:** style the `/notes/[noteId]` share surface with its own page-shell module, reusing `note-document.module.css` for the document, keeping native elements, roles and names unchanged, with Playwright layout proof at both viewports.
-- **Done when:**
-  - The share page renders inside `LearnerShell` as one column at 375px and with a bounded prose measure at 1280px; the note document is rendered through `NoteDocument` and `note-document.module.css`, and no document rule is restated in `note-share.module.css` (a source scan asserts the new module carries no document class names).
-  - Every colour in `note-share.module.css` is a `var(--learner-*)` token. A scan rejects any hex, rgb, rgba, hsl or named-colour literal, with a positive control showing it catches planted values (`#333`, `rgba(...)`, `hsl(...)`). The module contains no bare element selector outside a class, with its own positive control.
-  - Native elements untouched; roles and accessible names unchanged; all 236 existing web tests pass with no test file edited (name any authorised allowlist line).
-  - The loading state and the error alert are styled and visually distinct from body text using tokens; the alert keeps `role="alert"` as shipped.
-  - `apps/web/e2e/note-layout.spec.ts` asserts, at both 1280×720 and 375×812, with the API stubbed by `page.route` so a real note document renders: a non-vacuity guard that the document is present with non-zero markdown text before any measurement; `scrollWidth === clientWidth`; every control's bounding box within the viewport width; no element with `clientWidth` 0. A second case stubs a 404 and asserts the alert renders with no overflow.
-  - The two signed player goldens are byte-identical after the change; Playwright passes without regeneration; the report quotes both byte sizes before and after.
-  - `globals.css`, `apps/web/src/app/player/**`, `apps/web/src/features/player/**`, `apps/web/src/features/learner/learner.css`, `tokens.test.ts` and `note-document.module.css` are untouched (empty `git diff`). No new token, dependency or lockfile change.
-  - §19 gains rows for the share surface's new states (loading, error alert) with the same three T37 statuses; existing rows keep their wording.
-- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`
-- **Skill:** `frontend-ui-engineering`, then `test-driven-development`.
-- **Estimated:** about 110 non-test lines. If extraction puts it over 220, stop and report.
-- **Out of scope:** any other learner surface, `/player` styling, `globals.css`, document module changes, new colour token, dependency/CSS framework, iconography, motion, contract/server changes, existing test edits.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T61 — Style the /notes/[noteId] share surface — `feat(web): style the /notes/[noteId] share surface with the learner tokens` (local branch `feat/p4v-t61-share-surface` cut from `673307a`; commits `c6c2fd5` TASKS record, `9bee767` feature, `1d8d4a4` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `note-share.module.css` (new), `note-share.tsx` (class names only), `notes/[noteId]/page.tsx` (class names only), `e2e/note-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md` (`P4V-share-css` row appended).
+  - **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including `P4V-share-css`, `P4V-note-document-css`, `P4V-no-new-tokens`, `P4V-layout-spec`, `P4V-test-integrity`. No change to `packages/contracts`.
+  - **Done when:** share page in LearnerShell one column at 375px / bounded measure at 1280px; NoteDocument reused through `note-document.module.css` with no restated document rules (source scan); token-only colours and class-only selectors with positive controls; native elements/roles/names unchanged and all 236 web tests pass with no test edit; loading and alert states token-styled with `role="alert"` kept; `note-layout.spec.ts` at 1280×720 and 375×812 with stubbed API and non-vacuity guard plus stubbed 404 no-overflow case; goldens byte-identical; protected files untouched; §19 new-state rows with the three T37 statuses.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 
