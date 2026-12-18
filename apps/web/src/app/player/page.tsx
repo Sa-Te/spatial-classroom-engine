@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { PlayerSurface } from '@/features/player/player-surface';
+import styles from './player.module.css';
 
 // The /player route mounts the T16 reference lesson from local fixture files
 // (docs/TECHNICAL_DESIGN.md §19). It reads no database and makes no network
@@ -23,9 +24,11 @@ async function PlayerRoute({ searchParams }: PlayerPageProps) {
 
 export default function PlayerPage({ searchParams }: PlayerPageProps) {
   return (
-    <main>
-      <h1>Spatial Classroom Engine — player</h1>
-      <Suspense fallback={<p>Loading the reference lesson…</p>}>
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <h1>Spatial Classroom Engine — player</h1>
+      </header>
+      <Suspense fallback={<p className={styles.fallback}>Loading the reference lesson…</p>}>
         <PlayerRoute searchParams={searchParams} />
       </Suspense>
     </main>

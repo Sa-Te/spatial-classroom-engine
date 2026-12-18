@@ -218,6 +218,66 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **FIX** Anchor the pattern as `/build/` so it only matches the repository-root output directory. `git add -f` is a workaround, not a fix: the next new file in the module is hidden again. Re-run `git check-ignore -v <path>` after narrowing the pattern to prove the path is no longer ignored.
 
+### 3.9  `jsdom` fetch mocks hide a missing CORS allowlist
+
+**SYMPTOM** The first real browser call to the server fails at preflight (`OPTIONS`) or the browser blocks a response with no `Access-Control-Allow-Origin`, while every JS test passed because the tests mocked `fetch` in jsdom.
+
+**CAUSE** jsdom and a mocked `fetch` never apply a browser origin policy. A test from one origin can call another origin freely, so a server with no CORS headers looks green until a browser at `http://localhost:3000` calls `http://localhost:8081`. Every P1-P4 task declared "no CORS" and the Playwright e2e never called the API, so this was the first real browser-to-server call.
+
+**FIX** Register `@fastify/cors` in `apps/server/src/app.ts` `buildApp` before every route, including `/health/*`, with an explicit origin allowlist parsed from `CORS_ORIGINS` (comma separated, trimmed, default `http://localhost:3000`), `credentials: false`, methods `GET, POST, OPTIONS`, allowed header `Content-Type` and `maxAge: 600`. Add `CORS_ORIGINS` to both `apps/server/.env.example` and the root `.env.example`, plus the local untracked `apps/server/.env` per §2.3. Test a real `OPTIONS` preflight and GET responses through `app.inject` with an explicit `Origin` header, including a foreign origin and an unknown path.
+
+**NEVER** Widen the allowlist to `*` or enable credentials to make a failing browser call pass, and never treat a jsdom test with mocked `fetch` as evidence that browser CORS works.
+
+### 3.10  The dev server has no mock LLM fixtures, so every local build fails at research
+
+**SYMPTOM** Running the dev server, a session's build streams `queued → researching → failed` with payload `{"code":"RESEARCH_FAILED","message":"the RESEARCH_FAILED stage failed"}`, while the pipeline tests pass.
+
+**CAUSE** The dev composition root (`apps/server/src/index.ts`) constructed `new MockLlmProvider({})` with an empty fixture registry. Every test supplies its own fixture registry, so the gap between “the pipeline works” and “the server has fixtures” never showed up.
+
+**FIX** Supply deterministic dev fixtures from the composition root: `apps/server/src/platform/llm/dev-fixtures.ts` exports `DEV_LLM_FIXTURES` for all six LLM kinds (`research`, `plan`, `compose`, `direct`, `tutor`, `notes`), and `index.ts` passes it to `new MockLlmProvider(DEV_LLM_FIXTURES)`. Do not add defaults inside `MockLlmProvider` (`P2-mock-fixtures`); the mock still ships no fixtures and tests still pass their own registry.
+
+**NEVER** Assume a green pipeline test proves the dev server has fixtures: the test builds its own registry, so an empty composition-root registry passes every test and fails every local build.
+
+### 3.11  Firefox reports a `file:///` Security Error loading source maps under Turbopack dev
+
+**SYMPTOM** In Firefox, clicking Resume from `/sessions/<id>` logs `Security Error: Content at http://localhost:3000/sessions/<id> may not load or link to file:///` in the console, which looks like the page link is broken.
+
+**CAUSE** Firefox DevTools with source maps enabled fetches the `sources` listed in Turbopack's dev `.js.map` files under `apps/web/.next/dev/static/chunks/`, which contain `"sources":["file:///<repo-root>/..."]`. The page itself has no `file:` link: the Resume anchor is `/player?at=0`, and Chromium navigates to `http://localhost:3000/player?at=0` cleanly. The warning names the page URL, not the URL DevTools tried to fetch, so it reads like a page bug when it is a source-map fetch.
+
+**FIX** Run `apps/web` dev through webpack: `"dev": "next dev --webpack --port 3000"` in `apps/web/package.json`; leave `build` and `start` on the default bundler. Webpack's dev tool is inline `eval-source-map` with `webpack-internal://` sources and embedded `sourcesContent`, so no `file:///` map sources are served. `next build --webpack` compiles cleanly with `cacheComponents` and `partialPrefetching` enabled, and a webpack dev server checked on port 3011 served `/player?at=0` with HTTP 200, zero `file:///` matches, zero `.map` files under `.next/dev/static/chunks`, and `webpack-internal` present in the chunks.
+
+**NEVER** Silence the console warning, disable source maps globally, or assume an app link bug without checking the actual `href` and the dev source maps.
+
+### 3.12  THREE.Clock deprecation warning from @react-three/fiber's Canvas
+
+**SYMPTOM** Loading `/player` logs `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.` with the stack rooted at `ReferenceScene` (`apps/web/src/features/player/scene.tsx`) inside `<Canvas>`.
+
+**CAUSE** `@react-three/fiber@9.8.2` constructs `new THREE.Clock()` internally in `createStore`, and `three@0.187.0` deprecates `Clock` from r183 in favour of `Timer` (`Clock.js` warns). R3F exposes no Canvas or store option to inject a different clock.
+
+**FIX** Pin `three` and `@types/three` in `apps/web` to exact `0.182.0`, the last release before the r183 deprecation (`"three": "0.182.0"`, `"@types/three": "0.182.0"`); R3F's peer range is `three >=0.156`. With the pin, a Playwright Chromium run against the built `/player?at=0` captured every console message across load and the Resume hand-over and saw no `THREE.Clock` or `This module has been deprecated` message. The pin is temporary; revisit it when an `@react-three/fiber` release stops creating `THREE.Clock`.
+
+**NEVER** Hide the warning by filtering `console.warn` or patching `THREE.Clock`.
+
+### 3.13  Content clipped or blank in /player after the stage became 16:9
+
+**SYMPTOM** After T57 gave `/player` a 16:9 stage, the reference scene looked cut off in the canvas: at `/player?at=1000` only top-edge slices of the board and Earth were visible at the top of the frame, and at `/player?at=4600` the frame was mostly white with a clipped dark board strip at the right, while other framings looked partly correct.
+
+**CAUSE** The camera poses framed placeholder teacher anchors, not the visible content: `wideSideProfile` targeted `teacher.root` (y = 0, the feet) and `closeUpFace` sat close enough to `teacher.eyes` that the 2.4 m board plane and the 1.2 m Earth sphere projected far outside the canvas, and `Teacher` renders no meshes while the visible board (y 0.4–2.8) and Earth (y 0.6–1.8) sit at eye level. Projected into the 1232x693 canvas in NDC, the board and Earth corners fell outside ±1, so only their edges showed.
+
+**FIX** Reframe the pose values in `apps/web/src/features/player/scene-description.ts`: `wideSideProfile` targets `teacher.eyes`, `closeUpFace` uses a farther eye-level pose (`positionM: [-3.4, 1.8, 2.8]`, `fovDeg: 38`), and `mediumFront` and `overShoulderBoard` were adjusted (`[0, 1.7, 4.2]` fov 42 and `[3, 1.9, 2.6]` fov 42) while `wideHighAngle` already fitted. `scene-description.test.ts` adds the `camera frame fit` test projecting the board corners and Earth extremes into NDC for all five framings (|x|, |y| <= 0.95), and both goldens were regenerated.
+
+**NEVER** Tune a camera pose by eyeballing one golden alone; project the scene bounds into NDC and check both goldens.
+
+### 3.14 A raw screenshot right after rAF catches an unpainted WebGL frame
+
+**SYMPTOM** `player.spec.ts` test 3 failed in CI with `expect(Buffer.compare(firstBuffer, secondBuffer)).not.toBe(0)` seeing two identical buffers, while tests 1 and 2 matched the distinct goldens and the test passed locally twice under `CI=1`.
+
+**CAUSE** Test 3 called `page.screenshot()` straight after `assertWebGlCanvas` and two `requestAnimationFrame` ticks. On the slower CI SwiftShader run the WebGL canvas had not painted yet, so both raw screenshots were blank and identical. `expect(page).toHaveScreenshot(...)` in tests 1 and 2 hides the same race by retrying until the painted frame matches its golden.
+
+**FIX** In test 3, await `expect(page).toHaveScreenshot('player-at-1000.png')` and `expect(page).toHaveScreenshot('player-at-4600.png')` before capturing each raw buffer. The matcher retries until the painted frame is stable, so the two buffers differ because the goldens differ.
+
+**NEVER** Treat a raw `page.screenshot()` taken right after `waitForPaint` as painted-frame evidence; wait for the golden matcher or another painted-frame condition first.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Vector3, PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraFramingSchema, type CameraFraming } from '@sce/contracts';
 import type { WorldState } from '@sce/timeline';
@@ -66,6 +67,66 @@ describe('cameraPose', () => {
   it('invents no framing for a world without a camera cue', () => {
     expect(cameraPose(null)).toBeNull();
   });
+});
+
+describe('camera frame fit', () => {
+  // The reference scene's visible content is the 2.4 m board plane at
+  // `board.surface` and the 1.2 m Earth sphere at `earth`; the teacher anchors
+  // are transform-only placeholders. A pose that fits only its target anchor
+  // can still push both surfaces off the 16:9 canvas, which is the bug this
+  // projects for.
+  const CANVAS_ASPECT = 1232 / 693;
+  const NDC_LIMIT = 0.95;
+
+  const boardCentreM = ANCHOR_POSITIONS_M['board.surface'];
+  const boardHalfEdgeM = 1.2;
+  const boardCornersM = [
+    [boardCentreM[0] - boardHalfEdgeM, 0.4, boardCentreM[2]],
+    [boardCentreM[0] + boardHalfEdgeM, 0.4, boardCentreM[2]],
+    [boardCentreM[0] - boardHalfEdgeM, 2.8, boardCentreM[2]],
+    [boardCentreM[0] + boardHalfEdgeM, 2.8, boardCentreM[2]],
+  ] as const;
+
+  const earthCentreM = ANCHOR_POSITIONS_M.earth;
+  const earthRadiusM = 0.6;
+  const earthExtremesM = [-1, 1].flatMap((sign) =>
+    [0, 1, 2].map((axis) => {
+      const point: [number, number, number] = [...earthCentreM];
+      point[axis] = (earthCentreM[axis] ?? 0) + sign * earthRadiusM;
+      return point;
+    }),
+  );
+
+  function projectedNdc(
+    pose: (typeof CAMERA_POSES)[CameraFraming],
+    pointM: readonly [number, number, number],
+  ): Vector3 {
+    const camera = new PerspectiveCamera(pose.fovDeg, CANVAS_ASPECT, 0.1, 1000);
+    camera.position.set(...pose.positionM);
+    camera.lookAt(...ANCHOR_POSITIONS_M[pose.target]);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    return new Vector3(...pointM).project(camera);
+  }
+
+  const samplePointsM = [
+    ...boardCornersM.map((point) => ['board', point] as const),
+    ...earthExtremesM.map((point) => ['earth', point] as const),
+  ];
+
+  it.each(CameraFramingSchema.options)(
+    'keeps the board plane and Earth sphere inside the 16:9 NDC frame for %s',
+    (framing) => {
+      const pose = CAMERA_POSES[framing];
+      for (const [surface, pointM] of samplePointsM) {
+        const ndc = projectedNdc(pose, pointM);
+        const label = `${framing}: ${surface} point [${pointM.join(', ')}] projects to NDC (${ndc.x.toFixed(3)}, ${ndc.y.toFixed(3)}, ${ndc.z.toFixed(3)})`;
+        expect(Math.abs(ndc.x), `${label} x out of frame`).toBeLessThanOrEqual(NDC_LIMIT);
+        expect(Math.abs(ndc.y), `${label} y out of frame`).toBeLessThanOrEqual(NDC_LIMIT);
+        expect(Math.abs(ndc.z), `${label} z out of range`).toBeLessThan(1);
+      }
+    },
+  );
 });
 
 describe('sunLight', () => {
