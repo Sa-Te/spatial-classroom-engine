@@ -72,7 +72,7 @@ function errorEnvelope(code: string) {
   return ApiErrorSchema.parse({
     error: {
       code,
-      message: `The server refused the request with ${code}.`,
+      message: 'The server refused the request.',
       requestId: 'req-fixture-1',
       retryable: false,
     },
