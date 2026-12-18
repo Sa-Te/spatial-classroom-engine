@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## In Review
 
-(nothing)
+- T59 — Style the /start surface — `feat(web): style the /start surface with the learner tokens` (local branch `feat/p4v-t59-start-surface` cut from `c7713d9`; commits `5472a63` TASKS record, `a5dfbdd` feature, `1f2c490` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `apps/web/src/features/learner/learner-entry.module.css` (new), `learner-entry.tsx` (class names and wrappers only), `apps/web/src/app/start/page.tsx` (class names only), `apps/web/e2e/start-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md` (four P4V frozen rows appended).
+  - **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including `P4V-surface-css`, `P4V-layout-spec`, `P4V-native-controls`, `P4V-test-integrity`. No change to `packages/contracts`.
+  - **Done when:** single column at 375px / two-column field grid at ≥768px, labels above controls, ~65ch measure; every colour a `var(--…)` token with raw-colour source scan; class-only selectors with bare-element scan; native controls untouched (no `appearance: none`, no role/type rewrite, no `aria-hidden`); focus ring token, ≥24×24 targets, disabled submit distinguishable without colour; status/alert distinct and never hidden; roles and names unchanged and all 236 web tests pass with no test edit; `start-layout.spec.ts` at 1280×720 and 375×812 asserts overflow/clipping/zero-width and layout rules; goldens byte-identical; `globals.css` and player untouched; no dependency/lockfile/contract/server change; §19 new-state rows with the three T37 statuses.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 

@@ -11,6 +11,7 @@ import {
   fetchTeachers,
   type TeacherOption,
 } from './learner-api';
+import styles from './learner-entry.module.css';
 
 // The learner entry form (docs/TECHNICAL_DESIGN.md §14, §19, P4-entry-*). Native
 // labelled controls only. The checkbox gate is convenience; the submit handler
@@ -99,11 +100,14 @@ export function LearnerEntry() {
   }
 
   return (
-    <div>
-      <form onSubmit={handleSubmit} aria-label="Learner entry">
-        <div>
-          <label htmlFor="entry-topic">Topic</label>
+    <div className={styles.entry}>
+      <form className={styles.form} onSubmit={handleSubmit} aria-label="Learner entry">
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="entry-topic">
+            Topic
+          </label>
           <input
+            className={styles.control}
             id="entry-topic"
             type="text"
             value={topic}
@@ -111,52 +115,72 @@ export function LearnerEntry() {
           />
         </div>
 
-        <fieldset>
-          <legend>Audience</legend>
-          <p>{`Age band: ${AGE_BAND}. This service is for learners aged ${AGE_BAND} only.`}</p>
-          <div>
-            <label htmlFor="entry-reading-level">Reading level</label>
-            <select
-              id="entry-reading-level"
-              value={readingLevel}
-              onChange={selectHandler(READING_LEVEL_OPTIONS, setReadingLevel)}
-            >
-              {READING_LEVEL_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="entry-prior-knowledge">Prior knowledge</label>
-            <select
-              id="entry-prior-knowledge"
-              value={priorKnowledge}
-              onChange={selectHandler(PRIOR_KNOWLEDGE_OPTIONS, setPriorKnowledge)}
-            >
-              {PRIOR_KNOWLEDGE_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="entry-pace">Pace</label>
-            <select id="entry-pace" value={pace} onChange={selectHandler(PACE_OPTIONS, setPace)}>
-              {PACE_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
+        <fieldset className={styles.group}>
+          <legend className={styles.legend}>Audience</legend>
+          <p
+            className={styles.statement}
+          >{`Age band: ${AGE_BAND}. This service is for learners aged ${AGE_BAND} only.`}</p>
+          <div className={styles.fieldGrid}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="entry-reading-level">
+                Reading level
+              </label>
+              <select
+                className={styles.control}
+                id="entry-reading-level"
+                value={readingLevel}
+                onChange={selectHandler(READING_LEVEL_OPTIONS, setReadingLevel)}
+              >
+                {READING_LEVEL_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="entry-prior-knowledge">
+                Prior knowledge
+              </label>
+              <select
+                className={styles.control}
+                id="entry-prior-knowledge"
+                value={priorKnowledge}
+                onChange={selectHandler(PRIOR_KNOWLEDGE_OPTIONS, setPriorKnowledge)}
+              >
+                {PRIOR_KNOWLEDGE_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="entry-pace">
+                Pace
+              </label>
+              <select
+                className={styles.control}
+                id="entry-pace"
+                value={pace}
+                onChange={selectHandler(PACE_OPTIONS, setPace)}
+              >
+                {PACE_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </fieldset>
 
-        <div>
-          <label htmlFor="entry-teacher">Teacher (optional)</label>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="entry-teacher">
+            Teacher (optional)
+          </label>
           <select
+            className={styles.control}
             id="entry-teacher"
             value={teacherId}
             onChange={(event) => setTeacherId(event.target.value)}
@@ -170,14 +194,16 @@ export function LearnerEntry() {
           </select>
         </div>
 
-        <AgeGate accepted={gateAccepted} onChange={setGateAccepted} />
+        <div className={styles.gate}>
+          <AgeGate accepted={gateAccepted} onChange={setGateAccepted} />
+        </div>
 
-        <button type="submit" disabled={!gateAccepted}>
+        <button className={styles.submit} type="submit" disabled={!gateAccepted}>
           Start session
         </button>
       </form>
 
-      <div role="status" aria-live="polite">
+      <div className={styles.status} role="status" aria-live="polite">
         {session === null ? (
           ''
         ) : (
@@ -189,7 +215,7 @@ export function LearnerEntry() {
       </div>
 
       {submitError !== null ? (
-        <p role="alert">
+        <p className={styles.alert} role="alert">
           {submitError.code !== null ? `${submitError.code}: ` : ''}
           {submitError.message}
         </p>

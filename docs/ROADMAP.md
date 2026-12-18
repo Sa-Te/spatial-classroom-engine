@@ -472,6 +472,10 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 | P4V-scope-cut | Cut the share page styling first, then quiet and secondary states; never cut focus visibility, contrast, or the no-overflow check. |
 | P4V-tasks | P4V is four tasks: T58 tokens and the learner shell, T59 /start, T60 /sessions/[sessionId], T61 /notes/[noteId]. P5 numbering starts at T62. |
 | P4V-deferred-design | A full visual design phase (P8 — Visual design and asset pass) is intended after P7: branding, illustration, iconography, motion, scene appearance and persona visual identity. Recorded here so it has a home; not signed, and no P8 task may enter docs/TASKS.md. |
+| P4V-surface-css | Each learner surface gets a co-located CSS module that consumes the :root tokens from learner.css. No layout rule is added to globals.css, so the player route cannot be reached by accident. Colour in a surface module comes only from var(--…) tokens; a source scan rejects any raw hex, rgb or hsl literal in the module. |
+| P4V-layout-spec | One Playwright spec per learner surface. T59 adds the /start spec, asserting at 1280×720 and 375×812 that scrollWidth <= clientWidth and that every control's bounding box lies within the viewport width. No API is needed: the surface renders with the teacher fallback and its own status and alert regions. |
+| P4V-native-controls | Controls stay native. No appearance: none on the checkbox or the selects, no custom-drawn control that replaces one. Layout, spacing and token colour only; a styled-out native control keeps passing role and name assertions while losing the visible affordance. |
+| P4V-test-integrity | A surface task changes class names only. Every existing web test passes unchanged; a test edit to accommodate styling is a fail. If a layout need forces a wrapper element, it is allowed as long as every role and accessible name stays the same. |
 
 ## P5 — Evaluation and quality gates
 
