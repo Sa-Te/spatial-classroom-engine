@@ -14,7 +14,25 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T53 — Web age gate and learner entry — `feat(web): add the 16+ gate and the learner entry form` (branch `feat/p4-t53-learner-entry`).
+  - **Objective:** add the `/start` learner entry page and its client form under `features/learner/`: a topic input, three audience selects from the closed `@sce/contracts` options, a fixed `16+` statement, an optional teacher select from `GET /api/v1/teachers` with the `teacher.maya` fallback, the age-gate checkbox gate, one submit button, a `POST /api/v1/sessions` call carrying literal `ageGateAccepted: true`, a 201 status region, and role="alert" error rendering parsed by `ApiErrorSchema`, with accessible names and §19 evidence rows.
+  - **Files:** `apps/web/src/app/start/page.tsx`, `apps/web/src/features/learner/age-gate.tsx`, `apps/web/src/features/learner/learner-entry.tsx`, `apps/web/src/features/learner/learner-api.ts`, `apps/web/src/features/learner/learner-entry.test.tsx`, `docs/TECHNICAL_DESIGN.md` §14 and §19, `docs/TASKS.md` (architect only; the coder does not edit it). The seven `P4-entry-*` decisions (`P4-entry-route`, `P4-entry-client-gate`, `P4-entry-audience`, `P4-entry-teacher`, `P4-entry-result`, `P4-entry-errors`, `P4-entry-a11y`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/lesson.ts` `AudienceProfileSchema` (`ageBand: '16+'`, `readingLevel: intro|intermediate|advanced`, `priorKnowledge: none|some|strong`, `pace: slower|standard|brisker`) — option lists derived from the contract (apps/web already declares `@sce/contracts`); `SessionViewSchema` for the 201 body; `TeacherViewSchema` for `GET /api/v1/teachers`; `ApiErrorSchema` for error envelopes; existing API base fallback `process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8081'`; `apps/web/src/app/page.tsx` style/pattern; `docs/TECHNICAL_DESIGN.md` §14/§19; `docs/ROADMAP.md` seven `P4-entry-*` rows; `docs/GOTCHAS.md` §7.4/§7.7 delegation rule.
+  - **Done when:**
+    - `/start` renders a form with: a topic text input, three audience selects (`readingLevel`, `priorKnowledge`, `pace`) with the closed contract options, a fixed `16+` ageBand statement that is not a control, an optional teacher select, the age-gate checkbox with a visible label, and one submit button.
+    - The submit button is disabled until the age-gate checkbox is checked, asserted on the disabled attribute; a test proves no request is made while it is unchecked.
+    - The submitted body is `{ topic, audience: { ageBand: '16+', readingLevel, priorKnowledge, pace }, ageGateAccepted: true }` plus `teacherId` only when a teacher was selected. `ageGateAccepted` is the literal `true` and there is no path that sends `false` or omits the field.
+    - The request goes to `${NEXT_PUBLIC_API_BASE_URL}/api/v1/sessions` with the app's existing base-URL fallback, never 8080. Tests stub fetch; no key, no real network.
+    - The teacher select is populated from `GET /api/v1/teachers`; if that call fails or returns nothing, the form still submits with the default `teacher.maya` and the select shows that default.
+    - A 201 renders the returned session id and state in a status region. There is no `/build` call and no link to any route that does not exist.
+    - A server error renders its code in a `role="alert"` region: `AGE_GATE_REQUIRED`, `VALIDATION_FAILED` and `SESSION_NOT_FOUND` each asserted; an unparseable body renders a generic message and the form remains usable.
+    - Every control has a role and accessible name asserted by role and name, not by tag name; there is no `aria-hidden` on any interactive element. No new dependency and no lockfile change: the option lists come from `@sce/contracts` because apps/web already declares it.
+    - No flag, env var or prop can skip the checkbox; a source scan asserts no `NEXT_PUBLIC_` flag relating to the age gate exists.
+    - §14 documents `/start` and its API calls; §19's evidence table gets rows for the new controls with the same three statuses T37 established.
+  - **Out of scope:** the ask panel (T54), notes view (T54), moderation controls (T55), any player mount, a build trigger, a lesson route, auth, a cookie, any other task. No lockfile change.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check`
+  - **Skill:** frontend-ui-engineering, then test-driven-development.
+  - **Estimated:** about 200 non-test lines plus tests. If your extraction puts it over 300, split the form from the API-call/error layer and say so before writing code.
 
 ## Deferred housekeeping
 
