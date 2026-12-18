@@ -218,6 +218,16 @@ Then use the key that version documents. Record the answer here once verified. I
 
 **FIX** Anchor the pattern as `/build/` so it only matches the repository-root output directory. `git add -f` is a workaround, not a fix: the next new file in the module is hidden again. Re-run `git check-ignore -v <path>` after narrowing the pattern to prove the path is no longer ignored.
 
+### 3.9  `jsdom` fetch mocks hide a missing CORS allowlist
+
+**SYMPTOM** The first real browser call to the server fails at preflight (`OPTIONS`) or the browser blocks a response with no `Access-Control-Allow-Origin`, while every JS test passed because the tests mocked `fetch` in jsdom.
+
+**CAUSE** jsdom and a mocked `fetch` never apply a browser origin policy. A test from one origin can call another origin freely, so a server with no CORS headers looks green until a browser at `http://localhost:3000` calls `http://localhost:8081`. Every P1-P4 task declared "no CORS" and the Playwright e2e never called the API, so this was the first real browser-to-server call.
+
+**FIX** Register `@fastify/cors` in `apps/server/src/app.ts` `buildApp` before every route, including `/health/*`, with an explicit origin allowlist parsed from `CORS_ORIGINS` (comma separated, trimmed, default `http://localhost:3000`), `credentials: false`, methods `GET, POST, OPTIONS`, allowed header `Content-Type` and `maxAge: 600`. Add `CORS_ORIGINS` to both `apps/server/.env.example` and the root `.env.example`, plus the local untracked `apps/server/.env` per §2.3. Test a real `OPTIONS` preflight and GET responses through `app.inject` with an explicit `Origin` header, including a foreign origin and an unknown path.
+
+**NEVER** Widen the allowlist to `*` or enable credentials to make a failing browser call pass, and never treat a jsdom test with mocked `fetch` as evidence that browser CORS works.
+
 ## 4  Database
 
 ### 4.1  Drizzle’s migration journal lands in a non-public schema
