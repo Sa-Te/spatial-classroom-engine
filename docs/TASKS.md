@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## In Review
 
-(nothing)
+- T65 — Mechanical tiers 0, 1 and 2 over the HTTP API — `test(evals): add the mechanical tiers 0 to 2 and the evals CI database` (local branch `feat/p5-t65-mechanical-tiers` cut from `710fe70`; commits `91137da` TASKS record, `78b53c2` feature, `6671b96` docs). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `evals/sce_evals/tiers/{__init__,contract,determinism,physics}.py`, `evals/sce_evals/canonical.py`, `checks.py`, `cli.py`, `http_client.py`, `evals/fixtures/tier012/*.json`, `evals/tests/{test_tiers012,test_cli,test_http_client,test_ci_contract}.py`, `.github/workflows/ci.yml` (evals job only), `evals/.env.example`, `evals/README.md`, `docs/ROADMAP.md` (7 frozen rows + P5-evals-ci-no-db amended), `docs/TECHNICAL_DESIGN.md` §16.3, `docs/SETUP_AND_VERIFY.md`.
+  - **Contract:** P5 frozen decisions `P5-evals-ci-db`, `P5-evals-http-only`, `P5-evals-stateful-guard`, `P5-tier0-scope`, `P5-tier1-canonical`, `P5-tier2-physics`, `P5-evals-ci-pytest`; `P5-evals-ci-no-db` superseded in place. No contract change.
+  - **Done when:** tiers 0/1/2 registered in order health,0,1,2 with `--tier all`; stateful guard exit 2 zero HTTP; tier 0 route-level contract fixture table + positives; tier 1 two builds exact SSE order + canonical payload equality + derived lessonDurationMs/scenes/cues; tier 2 physics oracle/anchors/framings/manipulables; pure MockTransport tests no skips; negative controls; P5-scope header; evals CI job Postgres sce_eval + migrate + envs + pytest before CLI, timeout 10, no filters, other jobs unchanged; SETUP local sce_eval instructions + warning; TD §16.3; README `--tier all`; no new dependency/psycopg/lockfile.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then the PR CI run.
 
 ## Deferred housekeeping
 
