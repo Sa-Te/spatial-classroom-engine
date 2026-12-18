@@ -14,7 +14,22 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T52 — Audience propagation evidence — `test(audience): prove audience propagation across the four generation stages` (branch `feat/p4-t52-audience`).
+  - **Objective:** add the test-only cross-stage evidence that plan, compose, tutor and notes each carry all four `AudienceProfile` values in their captured outgoing requests, and that the three variable fields (`readingLevel`, `priorKnowledge`, `pace`) actually change the request text when substituted; record the single-valued `ageBand` limitation and make no content-quality or mock-output claim beyond what is observable.
+  - **Files:** `apps/server/src/modules/audience/audience.test.ts` (chosen because no existing test requires a non-test file in every `modules/` directory: the platform boundary scan ignores `*.test.ts`, and the session no-bypass scan only forbids gate-flag tokens), `docs/TECHNICAL_DESIGN.md` §7, `docs/TASKS.md` (architect only; the coder does not edit it). The three `P4-audience-*` decisions (`P4-audience-claim`, `P4-audience-mock`, `P4-audience-research`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/lesson.ts` `AudienceProfileSchema`/`AudienceProfile` — `ageBand: '16+'` only, `readingLevel: 'intro' | 'intermediate' | 'advanced'`, `priorKnowledge: 'none' | 'some' | 'strong'`, `pace: 'slower' | 'standard' | 'brisker'`; real stage modules with their structural LLM dependencies: `runPlanner` (`PlannerLlm`), `runComposer` (`ComposerLlm`), `runTutor` (`TutorLlm`), `runNotes` (`NotesLlm`); `MockLlmProvider` kind-keyed fixture registry (not changed); existing presence assertions in `plan.test.ts`, `compose.test.ts`, `tutor.test.ts`, `notes.test.ts` (complement, do not duplicate); `docs/TECHNICAL_DESIGN.md` §7; `docs/ROADMAP.md` three `P4-audience-*` decisions; `docs/GOTCHAS.md` §7.4/§7.7 delegation rule.
+  - **Done when:**
+    - One test captures the outgoing request for each of the four generation stages — plan, compose, tutor and notes — through the real stage module with its structural LLM dependency, and asserts all four `AudienceProfile` values appear in that request.
+    - Variation, not presence: for each of `readingLevel`, `priorKnowledge` and `pace`, substituting another legal value changes the captured request text. A constant passed through by the stage fails.
+    - `ageBand` has a single legal value, so it is asserted present and the limitation recorded in the test header and §7 rather than worked around.
+    - Distinct audiences produce distinct captured requests, asserted per stage rather than once.
+    - No mock-output claim is made unless it is genuinely observable; the test header states plainly that content quality is P5's Tier 4 and is not claimed here.
+    - If a stage does not carry all four values, that is a gap: fix it in the production module in this PR and report it as a finding, not as a test adjustment.
+    - No new dependency, no lockfile change, no contract or schema change.
+  - **Out of scope:** production changes unless a genuine propagation gap is discovered, a mock fixture-registry contract change, content-quality claims, T53 or any other task. No lockfile change.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/audience src/modules/planner src/modules/composer && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 130 changed lines, all tests. If the extraction puts it over 200, stop and report.
 
 ## Deferred housekeeping
 
@@ -62,7 +77,7 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 - **Conversation history is explicitly out of scope for P4:** one HTTPS turn per question, no prior answer read. A TTS ledger kind still lands with the first real TTS adapter.
 - **T47 carried reviewer lows:** duplicate `VALIDATION_FAILED` literal scopes; the rollback trigger test needs a comment on its 500. Non-blocking; not fixed in T48.
 - **The notes route and share read are T49:** T48 ships only the pure notes module and the deterministic Markdown renderer; the route that persists a note row and the share read are T49's and are not folded into T48.
-- **T49 context-loader duplication:** `notes.service.ts` mirrors `tutor.service.ts`'s private `loadAttachedPacket` and `loadSessionVoice` queries (the stored `lessons.evidence_packet_id` packet join and the `sessions.audience_profile`/`sessions.teacher_id` voice join) because tutor exports are out of T49 scope. T52 should extract one shared ready-lesson/packet/session-voice context loader for the tutor and notes services. `getLessonView` was reused as the newest-ready-lesson reader, so that query is not duplicated.
+- **T49 context-loader duplication (re-targeted 2026-12-18):** `notes.service.ts` mirrors `tutor.service.ts`'s private `loadAttachedPacket` and `loadSessionVoice` queries (the stored `lessons.evidence_packet_id` packet join and the `sessions.audience_profile`/`sessions.teacher_id` voice join) because tutor exports are out of T49 scope. T49 named T52 for extraction, but T52's own record is test-only, so the extraction is re-targeted to its own small chore PR and must not be smuggled into a test-only task. `getLessonView` was reused as the newest-ready-lesson reader, so that query is not duplicated.
 - **T51 moderation queries are local to the service:** escalation and previous-level queries live in the moderation service; if T52's audience evidence needs a shared context loader, the moderation service is not part of it.
 - **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
 - **Delegation mechanism aligned at the human's direction (2026-12-17):** every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool, never spawned with `opencode run` in a shell; the standalone `opencode run --agent reviewer|judge ...` process is retained only as the one recorded fallback attempt for that review when a native reviewer or judge invocation returns shell denials (`docs/GOTCHAS.md` §7.4), never a default and never silent; if native delegation fails or is unavailable, stop and report (`docs/GOTCHAS.md` §7.7).
