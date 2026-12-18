@@ -353,6 +353,12 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 | P4-ladder-contract | decide returns a ModerationDecision parsed by ModerationDecisionSchema from @sce/contracts, so the ladder cannot produce a value its own contract rejects; reversible is always the literal true and no action outside none, warn, mute or pause is constructible. |
 | P4-ladder-monotone | For every input the returned level is at or above the previous level in the order clear < warned < muted < paused. There is no de-escalation: pause is terminal for autonomous decisions, and P4 provides no way to request a decrease. |
 | P4-ladder-policy | These severity mappings are a product policy adopted by instruction, not derived from the design. The table is one module-level constant, so changing the policy is a data edit and one test-table edit. |
+| P4-mod-previous | The previous level is the highest-ranked level ever recorded in moderation_events for the session, or clear when there are no rows. It is NOT the newest row by created_at: two signals in one millisecond would have no deterministic tie-break, and P4-ladder-monotone guarantees the level never decreases, so the maximum equals the latest. The reader is one small query in the moderation service. |
+| P4-mod-response | POST /api/v1/sessions/:id/signals returns 200 with a body parsed by ModerationDecisionSchema: { level, action, reversible: true }. It is not an addressable created resource, so it is not a 201. |
+| P4-mod-learner-state | The learner-facing effect is the persisted level, not the response: a second signal escalates from the level the first one stored, proved through the route. Applying mute and pause to playback is T55's, via the existing player controls. No migration and no new GET route in T51. |
+| P4-mod-sensitivity | sessions.sensitivity is read tolerantly: flags when the jsonb carries a string array, otherwise empty. The column is a placeholder written at T20 until moderation owns its content, so a defensive read is recorded rather than a new constraint. |
+| P4-mod-no-ledger | Moderation writes no cost_entries row: it is not an LLM artefact, and P4-dod-7 enumerates tutor_answer and note only. |
+| P4-mod-no-log | The signal route logs no transcript, no media and no learner input; the moderation_events row carries kind, severity and detectorVersion only, which is the contract shape already frozen at T41. |
 
 **In scope**
 - Tutor answer and resume directive from the attached packet. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2, §14]
