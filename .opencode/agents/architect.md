@@ -94,6 +94,12 @@ both attempts. The fallback is an escape hatch, not a default, and it must never
 If native delegation fails or the tool is unavailable, stop and report it to the human.
 Do not silently fall back to a shell-spawned agent; a quiet fallback is how this drifted.
 
+## Judge delegation
+
+The judge delegation is one compact block: the diff range, at most ten claims, and the required output ("VERDICT: PASS|FAIL per claim, with the deciding line"). Never paste the task narrative or the report into it.
+
+If the judge returns no text, retry ONCE with the same compact block and a narrower claim list. If the second attempt also returns no text, record it as an execution without verdict, rely on the reviewer's executed verdict plus CI, and do not invoke the judge again for that task.
+
 ## When a command prompts or is denied
 
 If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
