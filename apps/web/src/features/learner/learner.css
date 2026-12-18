@@ -1,0 +1,143 @@
+/* Learner design tokens and shell (docs/TECHNICAL_DESIGN.md §19, P4V-tokens,
+   P4V-goldens). Imported only by the LearnerShell module, never by the player
+   route; every element rule is scoped under .learner-shell so the signed
+   player goldens cannot be reached. Contrast ratios are WCAG relative
+   luminance computed from the hex values and asserted in tokens.test.ts. */
+
+:root {
+  --learner-color-background: #f5f4ef;
+  --learner-color-surface: #ffffff;
+  --learner-color-text: #1c1b18; /* on background 15.64:1; on surface 17.22:1 */
+  --learner-color-muted: #57554d; /* on background 6.78:1; on surface 7.47:1 */
+  --learner-color-accent: #0b5a8e; /* on background 6.65:1; on surface 7.32:1 */
+  --learner-color-border: #737069; /* on background 4.49:1; on surface 4.94:1 */
+  --learner-color-focus: #08466f; /* on background 9.01:1; on surface 9.92:1 */
+
+  --learner-font-size-1: 0.875rem;
+  --learner-line-height-1: 1.5;
+  --learner-font-size-2: 1rem;
+  --learner-line-height-2: 1.5;
+  --learner-font-size-3: 1.25rem;
+  --learner-line-height-3: 1.4;
+  --learner-font-size-4: 1.75rem;
+  --learner-line-height-4: 1.25;
+
+  --learner-space-1: 0.25rem;
+  --learner-space-2: 0.5rem;
+  --learner-space-3: 1rem;
+  --learner-space-4: 1.5rem;
+  --learner-space-5: 2rem;
+
+  --learner-radius: 6px;
+  --learner-focus-ring: 2px solid var(--learner-color-focus);
+}
+
+.learner-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-4);
+  min-height: 100vh;
+  padding: var(--learner-space-4);
+  color: var(--learner-color-text);
+  background: var(--learner-color-background);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: var(--learner-font-size-2);
+  line-height: var(--learner-line-height-2);
+}
+
+.learner-shell .learner-shell__heading,
+.learner-shell .learner-shell__body {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.learner-shell .learner-shell__heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-2);
+}
+
+.learner-shell .learner-shell__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--learner-space-3);
+  min-width: 0;
+}
+
+.learner-shell h1 {
+  font-size: var(--learner-font-size-4);
+  line-height: var(--learner-line-height-4);
+}
+
+.learner-shell h2 {
+  font-size: var(--learner-font-size-3);
+  line-height: var(--learner-line-height-3);
+}
+
+.learner-shell h3,
+.learner-shell h4 {
+  font-size: var(--learner-font-size-2);
+  line-height: var(--learner-line-height-2);
+}
+
+.learner-shell p,
+.learner-shell li {
+  font-size: var(--learner-font-size-2);
+  line-height: var(--learner-line-height-2);
+}
+
+.learner-shell a {
+  color: var(--learner-color-accent);
+  text-decoration: underline;
+}
+
+.learner-shell a,
+.learner-shell button,
+.learner-shell input,
+.learner-shell select,
+.learner-shell textarea {
+  font: inherit;
+  border-radius: var(--learner-radius);
+}
+
+.learner-shell button,
+.learner-shell input,
+.learner-shell select,
+.learner-shell textarea {
+  min-height: 2.75rem;
+  padding: var(--learner-space-1) var(--learner-space-2);
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+}
+
+.learner-shell input[type='checkbox'] {
+  min-height: 1.5rem;
+  width: 1.5rem;
+  padding: 0;
+}
+
+.learner-shell label {
+  font-size: var(--learner-font-size-1);
+  line-height: var(--learner-line-height-1);
+}
+
+.learner-shell pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--learner-space-3);
+  color: var(--learner-color-text);
+  background-color: var(--learner-color-surface);
+  border: 1px solid var(--learner-color-border);
+  border-radius: var(--learner-radius);
+}
+
+.learner-shell :focus-visible {
+  outline: var(--learner-focus-ring);
+  outline-offset: 2px;
+}

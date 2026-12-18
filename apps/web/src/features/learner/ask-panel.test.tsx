@@ -519,12 +519,14 @@ describe('ask panel source', () => {
   });
 
   it('adds no dependency to the new files and imports only the existing modules', () => {
+    // T58 adds the LearnerShell wrapper to the session page.
     const allowed = new Set([
       'react',
       '@sce/contracts',
       './learner-api',
       '@/features/learner/ask-panel',
       '@/features/learner/learner-api',
+      '@/features/learner/learner-shell',
       '@/features/learner/moderation-controls',
       '@/features/learner/notes-view',
     ]);
