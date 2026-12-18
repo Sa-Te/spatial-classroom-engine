@@ -283,6 +283,8 @@ pnpm check                       # format check + lint + typecheck
 pnpm test                        # unit and component tests
 pnpm build                       # production build for both apps
 pnpm verify                      # check + test + build — the one command that means "is this good?"
+cd evals && uv sync --frozen && uv run pytest   # run the Python evaluation harness tests
+cd evals && uv run python -m sce_evals.cli --tier health   # run the evaluation harness CLI
 ```
 
 **Ports:** web 3000, server 8081, Postgres 5432. Port 8080 is deliberately unused — another local service owns it.

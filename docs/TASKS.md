@@ -20,11 +20,17 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## In Review
 
-(nothing)
+- T63 — evals scaffold and HTTP client — `feat(evals): add the evals scaffold, HTTP client and CLI` (local branch `feat/p5-t63-evals-scaffold` cut from `ea6fbd4`; commits `89afb32` TASKS record, `5727097` feature, `f5a123f` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `evals/pyproject.toml`, `evals/uv.lock`, `evals/.python-version`, `evals/.env.example`, `evals/README.md`, `evals/sce_evals/{__init__,http_client,cli,checks}.py`, `evals/tests/{test_cli,test_http_client}.py`, `evals/fixtures/README.md`, `.gitignore`, `.prettierignore`, `AGENTS.md` §1.9 (shell insertion, disclosed), `docs/ROADMAP.md` (six P5 frozen rows).
+  - **Contract:** P5 frozen decisions including `P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-env`, `P5-evals-http`, `P5-evals-unreachable-test`, `P5-evals-python-pin`. No contract change.
+  - **Done when:** `.python-version` 3.12; pyproject requires-python >=3.12, httpx only runtime, pytest only dev, testpaths tests; committed uv.lock and clean `uv sync --frozen`; `uv run pytest` green offline with MockTransport; CLI `--tier`/`--base-url` default env then localhost, registry `health`, JSON lines + summary; four asserted exit codes (0/1/2/3) and unknown tier names known set; explicit 10s/30s timeouts, no retries, typed transport error; non-vacuous source scan (no TS imports, no pnpm/npx/node shell-out, env only SCE_EVAL_BASE_URL, no secrets/credentials); pure-addition ignore edits; root `pnpm verify` exit 0; `.env.example`; fixtures README ground-truth rule; AGENTS §1.9 two eval commands with disclosure.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then root `pnpm verify`.
 
 ## Deferred housekeeping
 
 **Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
+
+- **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit. **Re-targeted 2026-12-05:** the first P3 task that adds a real web test is T31; that PR removes the flag in the same change.
 - The P3 planning brief marked OPEN-11 (the 30 fps reference device) as a P3 item; the architect corrected it to P6, and the human accepted the correction on 2026-12-05. OPEN-11 stays P6; do not re-derive it as a P3 decision.

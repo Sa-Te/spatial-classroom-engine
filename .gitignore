@@ -43,3 +43,9 @@ docs/~$*
 
 # graphify code graph output
 graphify-out/
+
+# Python evaluation harness (T63)
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
