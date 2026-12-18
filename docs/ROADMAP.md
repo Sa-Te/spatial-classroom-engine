@@ -359,6 +359,9 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 | P4-mod-sensitivity | sessions.sensitivity is read tolerantly: flags when the jsonb carries a string array, otherwise empty. The column is a placeholder written at T20 until moderation owns its content, so a defensive read is recorded rather than a new constraint. |
 | P4-mod-no-ledger | Moderation writes no cost_entries row: it is not an LLM artefact, and P4-dod-7 enumerates tutor_answer and note only. |
 | P4-mod-no-log | The signal route logs no transcript, no media and no learner input; the moderation_events row carries kind, severity and detectorVersion only, which is the contract shape already frozen at T41. |
+| P4-audience-claim | The observable P4 claim is request-payload variation. readingLevel, priorKnowledge and pace each take an alternative legal value and the captured request changes. ageBand has a single legal value, 16+, under ADR 0010, so it is proved present in the payload, not varied; the single-member enum is not widened to make a test look complete, and the limitation is recorded in the test header and §7. |
+| P4-audience-mock | "Distinct audience fixtures produce distinct mock outputs" is not achievable with the kind-keyed mock provider without changing its contract. The honest evidence in P4 is distinct captured request payloads; whether content actually differs is P5's Tier 4 with real models and is not claimed here. If a mock-side way to show distinct output exists without changing the production mock contract, the task may use it and say so. |
+| P4-audience-research | Research carries no AudienceProfile and is outside the four-stage claim: it gathers evidence, not content. The four stages are plan, compose, tutor and notes. |
 
 **In scope**
 - Tutor answer and resume directive from the attached packet. [DERIVED: docs/TECHNICAL_DESIGN.md §3.2, §14]
