@@ -14,7 +14,25 @@ Phase definition of done: `docs/ROADMAP.md` P4, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+- T50 — Moderation ladder as a pure function — `feat(moderation): add the moderation ladder as a pure function` (branch `feat/p4-t50-moderation-ladder`).
+  - **Objective:** add the pure `decide(previous, signal, sensitivity)` moderation ladder returning a contract-parsed `ModerationDecision`, with the escalation table as one data constant, sensitivity flag escalation, the two kind rules, exhaustive monotonicity and a hand-authored 120-case matrix, so autonomous moderation can only warn, mute or pause and never remove.
+  - **Files:** `apps/server/src/modules/moderation/ladder.ts`, `apps/server/src/modules/moderation/ladder.test.ts`, `docs/TECHNICAL_DESIGN.md` §14 and §20.1, `docs/TASKS.md` (architect only; the coder does not edit it). The six `P4-ladder-*` decisions (`P4-ladder-table`, `P4-ladder-sensitivity`, `P4-ladder-kinds`, `P4-ladder-contract`, `P4-ladder-monotone`, `P4-ladder-policy`) are appended to `docs/ROADMAP.md` P4 frozen table in the same PR docs delta, not a separate decisions PR.
+  - **Contract:** `packages/contracts/src/moderation.ts` — `ModerationLevelSchema` (`clear`, `warned`, `muted`, `paused`), `ModerationActionSchema` (`none`, `warn`, `mute`, `pause`), `ModerationKindSchema` (`profanity`, `harassment`, `sexual_content`, `self_harm`, `off_topic`), `ModerationSeveritySchema` (`low`, `medium`, `high`), strict `ModerationDecisionSchema` (`level`, `action`, `reversible: z.literal(true)`), and their inferred types — read-only, exact members, do not restate the unions locally; `docs/TECHNICAL_DESIGN.md` §14/§20.1; `docs/GOTCHAS.md` §7.4/§7.7 delegation rule (coder, reviewer, delta review and judge all through the native subagent tool).
+  - **Done when:**
+    - `decide(previous, signal, sensitivity)` takes a `ModerationLevel`, a `ModerationSignal` and `{ flags: readonly string[] }`, and returns a `ModerationDecision` parsed by `ModerationDecisionSchema`. It never throws, never returns `undefined`, and cannot return a value the contract rejects.
+    - The escalation table matches `P4-ladder-table` exactly, and it lives in one module-level constant that `decide` reads. `decide`'s own body contains no severity or kind string literal comparison other than the two kind rules in `P4-ladder-kinds`; a source scan asserts that.
+    - Any non-empty `sensitivity.flags` adds one step, capped at paused. Empty flags add nothing. Two different non-empty flag sets produce identical results.
+    - `self_harm` always yields pause. `off_topic` caps the result at warned after every other rule.
+    - Monotonicity: for every input combination the returned level index is >= the previous level index, asserted exhaustively.
+    - Exhaustive matrix: 4 levels × 5 kinds × 3 severities × 2 sensitivity states = 120 cases, each asserted against an explicit expected table in the test, not computed from the implementation. The matrix also asserts no case yields an action outside `none`, `warn`, `mute`, `pause` and that `reversible` is true everywhere.
+    - Determinism: the whole matrix run twice produces deep-equal results.
+    - Pure: no database, no drizzle, no clock, no I/O, no ledger. A source scan asserts no `db`, `drizzle`, `schema`, `test-database`, `ledger`, `Date` or `performance` import or token.
+    - Runtime export surface is exactly `['decide']`, asserted by `Object.keys`. The table constant is not exported.
+    - §14 records the table, the sensitivity rule, the two kind rules and that the severity mapping is adopted policy; §20.1's vocabulary section points at it.
+  - **Out of scope:** the signals route (T51), a `moderation_events` write, a de-escalation path, a detector, any persistence, any other task. No lockfile change.
+  - **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/moderation && pnpm typecheck && pnpm format:check`
+  - **Skill:** test-driven-development.
+  - **Estimated:** about 150 non-test lines plus tests. If your extraction puts it over 280, stop and report before writing code.
 
 ## Deferred housekeeping
 
