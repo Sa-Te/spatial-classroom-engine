@@ -16,33 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-### T63 — evals scaffold and HTTP client
-
-- **Status:** ready
-- **Files:** `evals/pyproject.toml`, `evals/uv.lock`, `evals/.python-version`, `evals/.env.example`, `evals/README.md`, `evals/sce_evals/__init__.py`, `evals/sce_evals/http_client.py`, `evals/sce_evals/cli.py`, `evals/sce_evals/checks.py`, `evals/tests/test_cli.py`, `evals/tests/test_http_client.py`, `evals/fixtures/README.md`, `.gitignore`, `.prettierignore`, `AGENTS.md` §1.9, `docs/ROADMAP.md`, `docs/TASKS.md`.
-- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the six rows this task appends (`P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-env`, `P5-evals-http`, `P5-evals-unreachable-test`, `P5-evals-python-pin`) and `P5-harness`, `P5-mechanism`, `P5-toolchain-hygiene`. No change to `packages/contracts`.
-- **Objective:** create the top-level `evals/` Python scaffold, committed `uv.lock`, single `httpx` HTTP client with explicit timeouts, the CLI with a `health` check and four asserted exit codes, and the toolchain-hygiene edits.
-- **Done when:**
-  - `evals/.python-version` contains `3.12`; `pyproject.toml` declares `requires-python >=3.12`, `httpx` as the only runtime dependency, `pytest` as the only dev dependency, and `pytest` `testpaths = ["tests"]`.
-  - A committed `evals/uv.lock` exists and `uv sync --frozen` succeeds from a clean state: the coder deletes `evals/.venv`, re-runs `uv sync --frozen`, and pastes both runs.
-  - `cd evals && uv run pytest` is green with no network, no database and no running server: every HTTP test uses `httpx.MockTransport`.
-  - The CLI supports `--tier` (comma-separated) and `--base-url` (default `SCE_EVAL_BASE_URL`, then `http://127.0.0.1:8081`), registers the single check name `health`, and prints one machine-readable line per check plus a final summary.
-  - Four exit codes asserted: `health` against a `MockTransport` 200 `{status: ok}` exits 0; a registered check that reports failure exits 1; an unknown tier name exits 2 and names the known set; a `MockTransport` raising `httpx.ConnectError` exits 3.
-  - `http_client.py` sets explicit connect and read timeouts (10 s and 30 s), performs no retries, never prints headers or environment values, and raises a typed transport error.
-  - Source scan over `evals/`: no import of TypeScript files or packages, no subprocess call to pnpm/npx/node, no `os.environ` read other than `SCE_EVAL_BASE_URL`, no secret-looking literal, and no committed credential read; positive controls prove the scan non-vacuous (`import subprocess`, `os.environ["LLM_API_KEY"]`).
-  - `.gitignore` gains `.venv/`, `__pycache__/`, `.pytest_cache/` and `*.pyc`, appended without touching any existing line; `.prettierignore` gains an `evals` line so `format:check` stops trying to parse Python.
-  - Root `pnpm verify` still exits 0 after those ignore changes.
-  - `evals/.env.example` carries `SCE_EVAL_BASE_URL=http://127.0.0.1:8081` with a comment explaining it is the only variable the harness reads in P5.
-  - `evals/fixtures/README.md` states the `P5-ground-truth` rule: structural expectations derived from the code and owned by tests, pedagogical labels owned by the named human, at least ten labelled examples per rubric dimension before any tier may be called an evaluation.
-  - `AGENTS.md` §1.9's command table gains the two eval commands; AGENTS.md is edit-denied to agents, so it is applied through the shell, the before and after are quoted in the PR body, and the report states the edit-tool deny was bypassed for a human-authorized deletion-free insertion.
-- **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then from the repository root: `pnpm verify`
-- **Skill:** `ci-cd-and-automation`, then `test-driven-development`.
-- **Estimated:** about 180 non-test lines. If extraction puts it over 260, stop and report.
-- **Out of scope:** any CI job (T64), tiers 0–3 (T65/T66), labelled fixtures (T67), any database access, any dependency beyond `httpx` and `pytest`, any change to `apps/` or `packages/`, any task beyond T63.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T63 — evals scaffold and HTTP client — `feat(evals): add the evals scaffold, HTTP client and CLI` (local branch `feat/p5-t63-evals-scaffold` cut from `ea6fbd4`; commits `89afb32` TASKS record, `5727097` feature, `f5a123f` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `evals/pyproject.toml`, `evals/uv.lock`, `evals/.python-version`, `evals/.env.example`, `evals/README.md`, `evals/sce_evals/{__init__,http_client,cli,checks}.py`, `evals/tests/{test_cli,test_http_client}.py`, `evals/fixtures/README.md`, `.gitignore`, `.prettierignore`, `AGENTS.md` §1.9 (shell insertion, disclosed), `docs/ROADMAP.md` (six P5 frozen rows).
+  - **Contract:** P5 frozen decisions including `P5-evals-cli`, `P5-evals-exit-codes`, `P5-evals-env`, `P5-evals-http`, `P5-evals-unreachable-test`, `P5-evals-python-pin`. No contract change.
+  - **Done when:** `.python-version` 3.12; pyproject requires-python >=3.12, httpx only runtime, pytest only dev, testpaths tests; committed uv.lock and clean `uv sync --frozen`; `uv run pytest` green offline with MockTransport; CLI `--tier`/`--base-url` default env then localhost, registry `health`, JSON lines + summary; four asserted exit codes (0/1/2/3) and unknown tier names known set; explicit 10s/30s timeouts, no retries, typed transport error; non-vacuous source scan (no TS imports, no pnpm/npx/node shell-out, env only SCE_EVAL_BASE_URL, no secrets/credentials); pure-addition ignore edits; root `pnpm verify` exit 0; `.env.example`; fixtures README ground-truth rule; AGENTS §1.9 two eval commands with disclosure.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest` then root `pnpm verify`.
 
 ## Deferred housekeeping
 
