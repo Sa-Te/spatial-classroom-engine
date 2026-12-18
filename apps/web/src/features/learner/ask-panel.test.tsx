@@ -282,14 +282,22 @@ describe('AskPanel', () => {
     expect(link).toHaveAttribute('href', `/player?at=${RESUME_AT_MS}`);
     expect(link.getAttribute('href')).not.toBe('/player');
 
-    const questionIndex = text.indexOf(QUESTION);
-    const answerIndex = text.indexOf(ANSWER_TEXT);
-    const claimIndex = text.indexOf(CLAIM_IDS[0] ?? '');
-    const linkIndex = text.indexOf(link.textContent ?? '');
-    expect(questionIndex).toBeGreaterThanOrEqual(0);
-    expect(answerIndex).toBeGreaterThan(questionIndex);
-    expect(claimIndex).toBeGreaterThan(answerIndex);
-    expect(linkIndex).toBeGreaterThan(claimIndex);
+    const children = Array.from(item.children);
+    expect(children.map((child) => child.tagName)).toEqual(['P', 'P', 'P', 'A']);
+    const [questionPara, answerPara, claimsPara, resumeLink] = children;
+    if (
+      questionPara === undefined ||
+      answerPara === undefined ||
+      claimsPara === undefined ||
+      resumeLink === undefined
+    ) {
+      throw new Error('the transcript list item has fewer than four direct children');
+    }
+    expect(questionPara.textContent).toBe(`Question: ${QUESTION}`);
+    expect(answerPara.textContent).toBe(`Answer: ${ANSWER_TEXT}`);
+    expect(claimsPara.textContent).toBe(`Claims: ${CLAIM_IDS.join(', ')}`);
+    expect(resumeLink).toBe(link);
+    expect(resumeLink.textContent).toBe(`Resume lesson at ${RESUME_AT_MS} ms`);
 
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
