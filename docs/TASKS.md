@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## In Review
 
-(nothing)
+- T58 — Design tokens and the learner shell — `feat(web): add the learner design tokens and the shared learner shell` (local branch `feat/p4v-t58-tokens-shell` cut from `07f7ed5`; commits `eaaf740` TASKS record, `b616b2c` feature, `33f0a8a` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `apps/web/src/features/learner/learner.css`, `learner-shell.tsx`, `learner-shell.test.tsx`, `tokens.test.ts`, `apps/web/src/app/start/page.tsx`, `apps/web/src/app/sessions/[sessionId]/page.tsx`, `apps/web/src/app/notes/[noteId]/page.tsx`, `docs/TECHNICAL_DESIGN.md` §19, plus the human-authorized one-line import allowlist entry in `apps/web/src/features/learner/ask-panel.test.tsx`.
+  - **Contract:** P4V frozen decisions (`P4V-purpose`, `P4V-scope`, `P4V-goldens`, `P4V-tokens`, `P4V-a11y`, `P4V-layout-checks`, `P4V-scope-cut`, `P4V-tasks`, `P4V-deferred-design`) in `docs/ROADMAP.md`. No change to `packages/contracts`.
+  - **Done when:** `learner.css` defines the `:root` colour/type/spacing/radius/focus-ring tokens with computed contrast comments; `tokens.test.ts` parses the CSS and computes contrast ratios (>= 4.5 text, >= 3.0 UI); every element rule is scoped under `.learner-shell` with a source scan and a positive control; `globals.css` untouched and no learner stylesheet imported by the player route; `LearnerShell` renders `<main className="learner-shell">` with heading area and wraps all three learner pages; no dependency/lockfile change; existing web tests pass unchanged; goldens byte-identical; Playwright passes without regenerating.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 

@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { LearnerShell } from '@/features/learner/learner-shell';
 import { NoteShare } from '@/features/learner/note-share';
 
 // The /notes/[noteId] route (docs/TECHNICAL_DESIGN.md §14, §19,
@@ -18,11 +19,10 @@ async function NoteRoute({ params }: NotePageProps) {
 
 export default function NotePage(props: NotePageProps) {
   return (
-    <main style={{ fontFamily: 'system-ui', padding: 48, maxWidth: 720 }}>
-      <h1>Spatial Classroom Engine — shared note</h1>
+    <LearnerShell heading={<h1>Spatial Classroom Engine — shared note</h1>}>
       <Suspense fallback={<p>Loading the shared note…</p>}>
         <NoteRoute {...props} />
       </Suspense>
-    </main>
+    </LearnerShell>
   );
 }

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { AskPanel } from '@/features/learner/ask-panel';
 import { parseAtMs } from '@/features/learner/learner-api';
+import { LearnerShell } from '@/features/learner/learner-shell';
 import { ModerationControls } from '@/features/learner/moderation-controls';
 import { NotesView } from '@/features/learner/notes-view';
 
@@ -33,11 +34,10 @@ async function SessionRoute({ params, searchParams }: SessionPageProps) {
 
 export default function SessionPage(props: SessionPageProps) {
   return (
-    <main style={{ fontFamily: 'system-ui', padding: 48, maxWidth: 720 }}>
-      <h1>Spatial Classroom Engine — ask about the lesson</h1>
+    <LearnerShell heading={<h1>Spatial Classroom Engine — ask about the lesson</h1>}>
       <Suspense fallback={<p>Loading the session…</p>}>
         <SessionRoute {...props} />
       </Suspense>
-    </main>
+    </LearnerShell>
   );
 }
