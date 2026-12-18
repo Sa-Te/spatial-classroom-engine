@@ -476,6 +476,9 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 | P4V-layout-spec | One Playwright spec per learner surface. T59 adds the /start spec, asserting at 1280×720 and 375×812 that scrollWidth <= clientWidth and that every control's bounding box lies within the viewport width. No API is needed: the surface renders with the teacher fallback and its own status and alert regions. |
 | P4V-native-controls | Controls stay native. No appearance: none on the checkbox or the selects, no custom-drawn control that replaces one. Layout, spacing and token colour only; a styled-out native control keeps passing role and name assertions while losing the visible affordance. |
 | P4V-test-integrity | A surface task changes class names only. Every existing web test passes unchanged; a test edit to accommodate styling is a fail. If a layout need forces a wrapper element, it is allowed as long as every role and accessible name stays the same. |
+| P4V-note-document-css | The note rendering gets its own module, note-document.module.css, imported by notes-view.tsx now and by the /notes/[noteId] surface at T61, so the same document is never styled twice. |
+| P4V-no-new-tokens | T60 and T61 add no new colour token. Every colour comes from the tokens T58 defined and whose contrast tokens.test.ts computes; a surface that needs a colour which does not exist stops and reports rather than extending the contrast table mid-phase. |
+| P4V-session-api-stub | The session-surface Playwright spec stubs the API with page.route so the transcript and the note document actually render and are measured. Measuring only error states would assert no-overflow on empty regions, which is the vacuous-pass trap. |
 
 ## P5 — Evaluation and quality gates
 
