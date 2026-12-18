@@ -16,31 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P4V, with the frozen decisions recor
 
 ## Ready
 
-### T60 — Style the /sessions/[sessionId] surface
-
-- **Status:** ready
-- **Files:** `apps/web/src/features/learner/session.module.css` (new), `apps/web/src/features/learner/note-document.module.css` (new), `apps/web/src/features/learner/ask-panel.tsx`, `apps/web/src/features/learner/notes-view.tsx`, `apps/web/src/features/learner/moderation-controls.tsx`, `apps/web/src/app/sessions/[sessionId]/page.tsx` (class names and wrappers only), `apps/web/e2e/session-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md`, `docs/TASKS.md`.
-- **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including the three rows this task appends (`P4V-note-document-css`, `P4V-no-new-tokens`, `P4V-session-api-stub`). No change to `packages/contracts`.
-- **Objective:** style the session surface with the learner tokens in two co-located CSS modules, keeping controls native, headings and roles unchanged, and prove layout at both viewports in Playwright with the API stubbed so real content renders.
-- **Done when:**
-  - The session page lays out as one column at 375px and a two-column grid at 768px and above, with bounded prose measure (at most ~72ch) on the transcript entries, the note body and any helper text.
-  - Every colour in both new modules is a `var(--learner-*)` token. A source scan over the two modules rejects any hex, rgb, rgba, hsl or named-colour literal, with a positive control showing the scan catches a planted `#333`, `rgba(...)` and `hsl(...)`.
-  - Neither module contains a bare element selector outside a class, with its own positive control, as T59 did.
-  - Native controls are untouched in kind: no `appearance: none`, no `aria-hidden` on an interactive element, no rewritten role or input type on the question textbox, the Report textbox, the buttons or the links.
-  - All 236 existing web tests pass with NO test file edited. Roles and accessible names are unchanged; name any test touched and why — touching one to accommodate styling is a fail.
-  - Heading levels are unchanged: the page h1, then h2 per section (Ask, Notes, Moderation), then h3 title, then h4 section heading. Record the actual hierarchy in §19.
-  - `apps/web/e2e/session-layout.spec.ts` asserts, at both 1280×720 and 375×812, with the API stubbed by `page.route` so a transcript entry and a full note document render: `scrollWidth === clientWidth`; every control's bounding box lies within the viewport width; no element with `clientWidth` 0 among the session-surface controls; and the note document's prose container does not exceed the bounded measure.
-  - The two signed player goldens are byte-identical after the change; Playwright passes without regeneration; the report quotes both byte sizes before and after.
-  - `globals.css`, `apps/web/src/app/player/**`, `apps/web/src/features/player/**` and `learner.css` are untouched (empty `git diff`). No new token, no dependency, no lockfile change.
-  - §19 gains rows for any new visual state introduced (transcript entry, note document block, moderation state) with the same three T37 statuses; existing rows keep their wording.
-- **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`
-- **Skill:** `frontend-ui-engineering`, then `test-driven-development`.
-- **Estimated:** about 230 non-test lines (CSS plus class-name edits). If extraction puts it over 300, stop and report before writing code. Pre-approved split: T60A (session page and ask panel), T60B (notes view and moderation controls).
-- **Out of scope:** any other learner surface, `/notes/[noteId]` page styling, `/player` styling, `globals.css`, a new colour token, dependency/CSS framework, iconography, motion, contract/server changes, existing test edits.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T60 — Style the /sessions/[sessionId] surface — `feat(web): style the session surface with the learner tokens` (local branch `feat/p4v-t60-session-surface` cut from `a9e0dc3`; commits `d0ec430` TASKS record, `88e2113` feature, `dd9154b` docs). Awaiting native reviewer and judge verdicts.
+  - **Files:** `session.module.css` (new), `note-document.module.css` (new), `ask-panel.tsx`, `notes-view.tsx`, `moderation-controls.tsx`, `sessions/[sessionId]/page.tsx` (classes/wrappers only), `e2e/session-layout.spec.ts` (new), `docs/TECHNICAL_DESIGN.md` §19, `docs/ROADMAP.md` (three P4V frozen rows appended), plus the human-authorized allowlist entries in `ask-panel.test.tsx` and `moderation-detector.test.ts`.
+  - **Contract:** P4V frozen decisions in `docs/ROADMAP.md`, including `P4V-note-document-css`, `P4V-no-new-tokens`, `P4V-session-api-stub`. No change to `packages/contracts`.
+  - **Done when:** single column at 375px / two-column grid at ≥768px; ≤72ch prose measure; token-only colours in both modules with raw-colour scan and positive controls; class-only selectors with positive controls; native controls untouched; all 236 web tests pass with only the two authorized allowlist lines; heading levels/texts unchanged and recorded in §19; `session-layout.spec.ts` at 1280×720 and 375×812 with `page.route` stub and non-vacuity guards asserting overflow, clipping, zero-width and measure; goldens byte-identical; `globals.css`/player/`learner.css` untouched; no new token/dependency/lockfile; §19 new-state rows with the three T37 statuses.
+  - **Proving command:** `pnpm --filter @sce/web test && pnpm build && pnpm typecheck && pnpm format:check && pnpm --filter @sce/web exec playwright test`.
 
 ## Deferred housekeeping
 
