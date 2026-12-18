@@ -178,7 +178,14 @@ export function LearnerEntry() {
       </form>
 
       <div role="status" aria-live="polite">
-        {session === null ? '' : `Session ${session.id} (state: ${session.state})`}
+        {session === null ? (
+          ''
+        ) : (
+          <>
+            {`Session ${session.id} (state: ${session.state})`}{' '}
+            <a href={`/sessions/${session.id}`}>Open session</a>
+          </>
+        )}
       </div>
 
       {submitError !== null ? (

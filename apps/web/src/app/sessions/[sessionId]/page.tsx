@@ -1,12 +1,13 @@
 import { Suspense } from 'react';
 import { AskPanel } from '@/features/learner/ask-panel';
 import { parseAtMs } from '@/features/learner/learner-api';
+import { NotesView } from '@/features/learner/notes-view';
 
 // The /sessions/[sessionId] route (docs/TECHNICAL_DESIGN.md §14, §19,
-// P4-web-ask-route). This page is a thin server component: the panel is a
-// client component, so nothing requests the questions endpoint during
-// prerender (docs/GOTCHAS.md §3.5). The transcript is client state only
-// (P4-web-ask-transcript).
+// P4-web-ask-route, P4-web-notes-route). This page is a thin server component:
+// both panels are client components, so nothing requests the questions or
+// notes endpoints during prerender (docs/GOTCHAS.md §3.5). The transcript is
+// client state only (P4-web-ask-transcript).
 
 interface SessionPageProps {
   params: Promise<{ sessionId: string }>;
@@ -17,7 +18,12 @@ async function SessionRoute({ params, searchParams }: SessionPageProps) {
   const { sessionId } = await params;
   const query = await searchParams;
   const atMs = parseAtMs(query.atMs);
-  return <AskPanel sessionId={sessionId} atMs={atMs} />;
+  return (
+    <>
+      <AskPanel sessionId={sessionId} atMs={atMs} />
+      <NotesView sessionId={sessionId} />
+    </>
+  );
 }
 
 export default function SessionPage(props: SessionPageProps) {
