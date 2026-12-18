@@ -1008,11 +1008,11 @@ ADR 0009 records the decisions; the harness and the suites below are planned and
 
 | **Tier / suite** | **Suite** | **Command** | **Measures** |
 | --- | --- | --- | --- |
-| 0 Contract | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest evals/tests/test_tiers012.py` | contract error codes for malformed artefacts, unknown primitives, missing anchors and parameter bounds |
-| 1 Determinism | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest evals/tests/test_tiers012.py` | byte-identical replay and drift/ordering divergence |
-| 2 Physics | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest evals/tests/test_tiers012.py` | shadow/angle invariants, orbit positions and geometry from stored fixtures |
-| 3 Grounding | `evals/tests/test_tier3.py` | `cd evals && uv run pytest evals/tests/test_tier3.py` | citation-gate refusals with zero rows and one cost-ledger row per artefact (model, promptVersion, estimatedCost); retrieval quality (V2) is deferred |
-| Instrument self-test (no quality claim) | `evals/tests/test_judge_instrument.py` | `cd evals && uv run pytest evals/tests/test_judge_instrument.py` | agreement between a deterministic stub instrument and human-owned labelled fixtures; no real model is called and it makes no quality claim |
+| 0 Contract | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | contract error codes for malformed artefacts, unknown primitives, missing anchors and parameter bounds |
+| 1 Determinism | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | byte-identical replay and drift/ordering divergence |
+| 2 Physics | `evals/tests/test_tiers012.py` | `cd evals && uv run pytest tests/test_tiers012.py` | shadow/angle invariants, orbit positions and geometry from stored fixtures |
+| 3 Grounding | `evals/tests/test_tier3.py` | `cd evals && uv run pytest tests/test_tier3.py` | citation-gate refusals with zero rows and one cost-ledger row per artefact (model, promptVersion, estimatedCost); retrieval quality (V2) is deferred |
+| Instrument self-test (no quality claim) | `evals/tests/test_judge_instrument.py` | `cd evals && uv run pytest tests/test_judge_instrument.py` | agreement between a deterministic stub instrument and human-owned labelled fixtures; no real model is called and it makes no quality claim |
 
 The `evals` job wraps these mechanical suites with a 10-minute budget on `pull_request` and `push` to `main`, with the Postgres service available; it starts visible and unrequired like `e2e` (ADR 0009). Semantic Tiers 4–7 are deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling; no API key is required in P5.
 
