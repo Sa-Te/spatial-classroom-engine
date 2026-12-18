@@ -492,7 +492,11 @@ describe('ask panel source', () => {
   it('calls no build, moderation or history endpoint and keeps fetch only in learner-api', () => {
     for (const [path, source] of shippedSources()) {
       expect(source, path).not.toContain('/build');
-      expect(source, path).not.toMatch(/\/signals\b/);
+      // T55 adds the signals endpoint to learner-api; the ask panel itself
+      // still calls no moderation endpoint.
+      if (path !== 'src/features/learner/learner-api.ts') {
+        expect(source, path).not.toMatch(/\/signals\b/);
+      }
       expect(source, path).not.toMatch(/\/history\b/);
       if (path !== 'src/features/learner/learner-api.ts') {
         expect(source, path).not.toMatch(/\bfetch\s*\(/);
@@ -521,6 +525,7 @@ describe('ask panel source', () => {
       './learner-api',
       '@/features/learner/ask-panel',
       '@/features/learner/learner-api',
+      '@/features/learner/moderation-controls',
       '@/features/learner/notes-view',
     ]);
     for (const [path, source] of shippedSources()) {

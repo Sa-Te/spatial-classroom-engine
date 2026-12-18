@@ -1,12 +1,16 @@
 import {
   ApiErrorSchema,
   AudienceProfileSchema,
+  ModerationDecisionSchema,
+  ModerationSignalSchema,
   NoteViewSchema,
   SessionViewSchema,
   TeacherViewSchema,
   TutorAnswerSchema,
   TutorQuestionSchema,
   type AudienceProfile,
+  type ModerationDecision,
+  type ModerationSignal,
   type NoteView,
   type SessionView,
   type TutorAnswer,
@@ -265,5 +269,44 @@ export async function generateNotes(sessionId: string): Promise<NoteOutcome> {
 export async function getNote(noteId: string): Promise<NoteOutcome> {
   return noteOutcome(
     await exchangeJson(`${API_BASE}/api/v1/notes/${noteId}`, { method: 'GET', cache: 'no-store' }),
+  );
+}
+
+export type SignalOutcome =
+  | { readonly ok: true; readonly decision: ModerationDecision }
+  | { readonly ok: false; readonly code: string | null; readonly message: string };
+
+/** Generic copy for a failed signal POST or a response the contracts cannot read. */
+export const GENERIC_MODERATION_ERROR = 'The report could not be sent. Try again.';
+
+function signalOutcome(exchange: JsonExchange | null): SignalOutcome {
+  if (exchange === null) {
+    return { ok: false, code: null, message: GENERIC_MODERATION_ERROR };
+  }
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
+      return { ok: false, code: null, message: GENERIC_MODERATION_ERROR };
+    }
+    return { ok: false, code: error.code, message: error.message };
+  }
+  const decision = ModerationDecisionSchema.safeParse(exchange.payload);
+  if (!decision.success) {
+    return { ok: false, code: null, message: GENERIC_MODERATION_ERROR };
+  }
+  return { ok: true, decision: decision.data };
+}
+
+/** POST /api/v1/sessions/:id/signals. The signal is strict: no media field can pass. */
+export async function postSignal(
+  sessionId: string,
+  signal: ModerationSignal,
+): Promise<SignalOutcome> {
+  const parsed = ModerationSignalSchema.safeParse(signal);
+  if (!parsed.success) {
+    return { ok: false, code: null, message: GENERIC_MODERATION_ERROR };
+  }
+  return signalOutcome(
+    await postJson(`${API_BASE}/api/v1/sessions/${sessionId}/signals`, parsed.data),
   );
 }
