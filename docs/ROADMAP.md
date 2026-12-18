@@ -439,8 +439,8 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 
 ## P4V — Minimal learner visual foundation
 
-**Status:** agreed  
-**Agreed:** human, 2026-12-18  
+**Status:** complete  
+**Agreed:** human, 2026-12-18; closed 2026-12-18  
 **Objective:** make the learner loop verifiable by eye. Readable layout, consistent type and spacing, visible focus, adequate contrast and no clipped controls on the learner surfaces — nothing more. A full visual design phase (P8) is intended after P7 and is not signed here.
 
 **In scope:** the learner surfaces `/start`, `/sessions/[sessionId]` and `/notes/[noteId]`, plus one shared shell and one token set they import.
@@ -481,6 +481,19 @@ P4 closed on 2026-12-18 with twenty task records (T39 to T57, including T54A and
 | P4V-session-api-stub | The session-surface Playwright spec stubs the API with page.route so the transcript and the note document actually render and are measured. Measuring only error states would assert no-overflow on empty regions, which is the vacuous-pass trap. |
 | P4V-judge-reliability | The judge always emits a written verdict, even when its budget is exhausted: `VERDICT: NO VERDICT — budget exhausted after deciding C1–Cn`. Its delegation is one compact block (diff range, at most ten claims, required output format) and never the task narrative. One retry on silence; a second silence is recorded as an execution without verdict and the reviewer plus CI carry the decision. The judge is a pro model, so silent invocations are a cost bug. |
 | P4V-share-css | The /notes/[noteId] share surface gets its own note-share.module.css for the page shell only (layout, loading text, error alert) and reuses note-document.module.css for the note document. Restating a document rule in the share module would fork the one module that exists to be shared. |
+
+### Exit evidence (human, 2026-12-18)
+
+P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all complete and merged: T58 tokens and the learner shell (`4107f63`, PR #134), T59 `/start` (`000b396`, PR #136), T60 `/sessions/[sessionId]` (`d1c622a`, PR #138), and T61 `/notes/[noteId]` (`077bb4f`, PR #141).
+
+| # | Definition of done | Evidence |
+| --- | --- | --- |
+| 1 | Every learner surface renders with the shared tokens; no interactive control uses browser-default styling. | `apps/web/src/features/learner/learner.css` `:root` token set with `.learner-shell` scoping: `tokens.test.ts` computes every pair from parsed hex (text 15.64:1/17.22:1, muted 6.78:1/7.47:1, accent 6.65:1/7.32:1, border 4.49:1/4.94:1, focus 9.01:1/9.92:1) and its scoping scan rejects a bare `button { … }` with positive control. The four surface modules consume only those tokens and carry no raw colour or bare element selector: `learner-entry.module.css` (T59), `session.module.css` and `note-document.module.css` (T60), `note-share.module.css` (T61). T58–T61 Done entries. |
+| 2 | No horizontal overflow and no clipped control at 1280x720 and 375x812 on all three routes, asserted in Playwright. | Playwright 47 passed: 6 player + 14 start layout + 3 start scans + 10 session layout + 4 session scans + 6 note layout + 4 note scans. `scrollWidth === clientWidth === 1280` at 1280x720 and `375` at 375x812 on `/start`, `/sessions/[sessionId]` and `/notes/[noteId]`; every control and rendered link inside the viewport; zero-width-element count `0` at both viewports in T59, T60 and T61; `/notes/[noteId]` also proves a stubbed 404 alert with zero overflow. |
+| 3 | Every interactive element has a visible focus ring and a target of at least 24x24 CSS px, and every foreground/background token pair meets 4.5:1 for text or 3:1 for UI, computed in a test from the token values. | Token ratios computed in `tokens.test.ts` (above): text/muted/accent >= 4.5, border/focus >= 3.0. Focus-visible rules use `var(--learner-focus-ring)` and are asserted in Playwright on `/start` controls and the submit button; T59 labels are 24px high, the checkbox 24x24 and controls 44px; T60 controls are 44px with 24px labels; checklist minimums asserted in the `/start` and session layout specs. |
+| 4 | The two signed player goldens are byte-identical after the phase and `pnpm verify` exits 0. | `player-at-1000.png` 20,628 bytes (sha256 `1cadc04efe54f2b51b33c4bd2789d7df4832cb5822b560404d3dfec2ee384a8b`) and `player-at-4600.png` 20,365 bytes (sha256 `e333f3927ba171d4ffbbfb26f77926ea13553d1fb0cb53761c84f2e48c40daa9`) unchanged through T58–T61; Playwright passes without regeneration. `pnpm verify` exit 0 at the close commit: contracts 12 files / 252 tests, scene 4 / 34, timeline 14 / 177, web 21 / 236, server 30 / 415. |
+
+**Deliberately not closed by P4V:** the eight `requires human sign-off` WCAG 2.2 AA rows in `docs/TECHNICAL_DESIGN.md` §19, plus the T59–T61 new-state contrast rows, remain the human's to close; the `e2e` job is green but is still not a required status check in GitHub settings; P8 (visual design and asset pass) remains recorded in the frozen decisions and unsigned.
 
 ## P5 — Evaluation and quality gates
 
