@@ -16,7 +16,23 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T62 — Resolve P5's signing decisions in ADR 0009 and the docs
+
+- **Status:** ready
+- **Files:** `docs/adr/0009-typescript-app-python-eval-harness.md`, `docs/SPEC.md`, `docs/TECHNICAL_DESIGN.md` §16, `docs/ROADMAP.md`, `docs/TASKS.md`.
+- **Contract:** P5 frozen decisions in `docs/ROADMAP.md` (`P5-scope`, `P5-real-model`, `P5-harness`, `P5-mechanism`, `P5-ci`, `P5-ground-truth`, `P5-db`, `P5-toolchain-hygiene`, `P5-dod-amend`, `P5-tasks`). No change to `packages/contracts`.
+- **Objective:** rewrite ADR 0009 from a placeholding "decision plus open questions" into the record that answers the four open items with the signed values, and align SPEC and TECHNICAL_DESIGN §16 with it.
+- **Done when:**
+  - ADR 0009 is rewritten from "decision plus Open questions" into a record that answers the four things it left open: why Python rather than TypeScript (recorded rationale, the choice itself is not reopened), where the harness lives and with what tooling, how CI runs it, and the measurable-with-mocks versus requires-real-model split. It keeps the existing decision and `Status: Accepted`.
+  - It records `sce_eval` isolation and the ground-truth ownership rule, and states plainly that no real provider is signed in P5 and that semantic Tiers 4–7 are deferred to a separately signed real-provider ADR.
+  - `docs/SPEC.md` OPEN-9, OPEN-10 and OPEN-14 each carry a Resolved line pointing at the ADR; no other OPEN row changes.
+  - `docs/TECHNICAL_DESIGN.md` §16 names, per shipped tier, its suite and command and what it measures; the semantic tiers are marked deferred, not deleted.
+  - `docs/ROADMAP.md` P5's DoD wording matches the `P5-dod-amend` row.
+  - No heading line is retyped: the diff is pure insertion or in-place line edits, verified with `git diff` showing no removed-and-re-added `###` line.
+- **Proving command:** `bash -ic 'pnpm exec prettier --check docs/adr/0009-typescript-app-python-eval-harness.md docs/SPEC.md docs/TECHNICAL_DESIGN.md docs/ROADMAP.md docs/TASKS.md'`
+- **Skill:** `documentation-and-adrs`.
+- **Estimated:** about 90 changed lines. If extraction puts it over 200, stop and report.
+- **Out of scope:** creating `evals/`, adding a CI job, writing any Python, adding a dependency, any task beyond T62, any change to `packages/contracts` or source.
 
 ## In Review
 
