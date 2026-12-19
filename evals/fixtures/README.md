@@ -1,7 +1,9 @@
 # Evaluation fixtures
 
-Ground truth lives here as JSON with explicit expected values once T67 adds
-data files. No fixture data files exist yet.
+Ground truth lives here as JSON with explicit expected values. Structural
+fixtures for tiers 0-3 exist, and `labelled/rubric_labels.json` holds the
+labelled examples (10 per dimension) owned by named human calibration owner TJ
+and approved 2026-12-19.
 
 P5 ground-truth rule:
 
