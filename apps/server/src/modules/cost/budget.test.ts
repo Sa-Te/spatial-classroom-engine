@@ -29,7 +29,9 @@ const AUDIENCE = {
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 const BUDGET_MODULE = 'apps/server/src/modules/cost/budget.ts';
-const COST_LITERAL = /(?<![\d.])0\.75(?!\d)/;
+// Matches 0.75 plus the zero-padded forms a six-decimal numeric text produces
+// (0.750, 0.7500, 0.75000, 0.750000), but not 10.75 or 0.750001.
+const COST_LITERAL = /(?<![\d.])0\.75(?:0{1,4})?(?!\d)/;
 
 let db: NodePgDatabase<typeof schema>;
 let pool: Awaited<ReturnType<typeof prepareTestDatabase>>['pool'];
@@ -112,6 +114,18 @@ function formatMicros(micros: bigint): string {
   return `${whole.toString()}.${fraction}`;
 }
 
+class RejectingFakeLedger {
+  async execute(): Promise<{ rows: readonly FakeBudgetRow[] }> {
+    throw new Error('connection terminated');
+  }
+}
+
+const FAIL_CLOSED = {
+  ok: false,
+  code: 'COST_CEILING_REACHED',
+  spentUsd: '0.000000',
+} as const;
+
 describe('checkSessionBudget against a priced fake ledger', () => {
   it('allows a priced total below the ceiling and reports the exact numeric string', async () => {
     const fake = new PricedFakeLedger(['0.100000', '0.200000', '0.449999']);
@@ -137,6 +151,48 @@ describe('checkSessionBudget against a priced fake ledger', () => {
     const decision = await checkSessionBudget(fake, '00000000-0000-4000-8000-000000000000');
 
     expect(decision).toEqual({ ok: true, spentUsd: '0.000000' });
+  });
+
+  it('returns a fail-closed refusal instead of throwing when the ledger rejects', async () => {
+    const decision = await checkSessionBudget(
+      new RejectingFakeLedger(),
+      '00000000-0000-4000-8000-000000000000',
+    );
+
+    expect(decision).toBeDefined();
+    expect(decision).toEqual(FAIL_CLOSED);
+  });
+
+  it.each<[string, readonly unknown[]]>([
+    ['no aggregate row', []],
+    ['a row missing spentUsd', [{ ceilingReached: false }]],
+    ['a non-numeric spentUsd', [{ spentUsd: 'not-money', ceilingReached: false }]],
+    ['a non-boolean ceilingReached', [{ spentUsd: '0.000000', ceilingReached: 'no' }]],
+  ])('fails closed on a malformed aggregate row: %s', async (_label, rows) => {
+    const decision = await checkSessionBudget(
+      { execute: async () => ({ rows }) },
+      '00000000-0000-4000-8000-000000000000',
+    );
+
+    expect(decision).toBeDefined();
+    expect(decision).toEqual(FAIL_CLOSED);
+  });
+
+  it('fails closed when reading the aggregate row throws', async () => {
+    const throwingRow = {
+      get spentUsd(): string {
+        throw new Error('corrupt aggregate row');
+      },
+      ceilingReached: false,
+    };
+
+    const decision = await checkSessionBudget(
+      { execute: async () => ({ rows: [throwingRow] }) },
+      '00000000-0000-4000-8000-000000000000',
+    );
+
+    expect(decision).toBeDefined();
+    expect(decision).toEqual(FAIL_CLOSED);
   });
 });
 
@@ -264,17 +320,27 @@ describe('cost ceiling literal source scan', () => {
     expect(budgetSource).toContain(PER_SESSION_COST_CEILING_USD);
   });
 
-  it('positive control: catches a planted 0.75 in a temp file and removes it', () => {
+  it('positive control: catches a planted 0.75 and 0.750000 in temp files and removes them', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sce-cost-scan-'));
     try {
       const planted = join(dir, 'planted.ts');
       writeFileSync(planted, 'export const CEILING = 0.75;\n');
       expect(scanCostLiteral([planted])).toEqual([{ file: planted, line: 1 }]);
 
+      // The six-decimal numeric text a SQL sum returns is the same ceiling.
+      const padded = join(dir, 'padded.ts');
+      writeFileSync(padded, 'export const CEILING = 0.750000;\n');
+      expect(scanCostLiteral([padded])).toEqual([{ file: padded, line: 1 }]);
+
       // A larger number that merely contains the digits is not a match.
       const unrelated = join(dir, 'unrelated.ts');
       writeFileSync(unrelated, 'export const VERSION = 10.75;\n');
       expect(scanCostLiteral([unrelated])).toEqual([]);
+
+      // Nor is a different value just above the ceiling.
+      const above = join(dir, 'above.ts');
+      writeFileSync(above, 'export const CEILING = 0.750001;\n');
+      expect(scanCostLiteral([above])).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

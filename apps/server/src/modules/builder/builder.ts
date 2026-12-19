@@ -145,7 +145,22 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     await recordBuildEvent(db, sessionId, 'composing');
     const composeBudget = await refuseIfOverBudget(db, sessionId);
     if (composeBudget !== null) return composeBudget;
-    const composed = await runComposer(planned.plan, audience, { llm, model, promptVersion });
+    // runComposer calls the provider once per scene brief, so the stage-entry
+    // check alone leaves every brief after the first unchecked. The wrapper
+    // re-checks before each brief and throws a private refusal to stop compose.
+    const composeProvider: ComposerLlm = llm;
+    const checkedComposeLlm: ComposerLlm = {
+      async complete(request, schema) {
+        const budget = await checkSessionBudget(db, sessionId);
+        if (!budget.ok) throw new BudgetRefusal(budget.spentUsd);
+        return composeProvider.complete(request, schema);
+      },
+    };
+    const composed = await runComposer(planned.plan, audience, {
+      llm: checkedComposeLlm,
+      model,
+      promptVersion,
+    });
     if (!composed.ok) return fail(db, sessionId, stage, composed.refusal.message);
     const scenes: SceneWork[] = [];
     for (const [index, spec] of composed.scenes.entries()) {
@@ -245,7 +260,10 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       .where(eq(schema.lessons.id, lesson.id));
     await recordBuildEvent(db, sessionId, 'ready');
     return { ok: true, lessonId: lesson.id, sceneIds: scenes.map((scene) => scene.id) };
-  } catch {
+  } catch (error) {
+    if (error instanceof BudgetRefusal) {
+      return fail(db, sessionId, 'COST_CEILING_REACHED', ceilingMessage(sessionId, error.spentUsd));
+    }
     return fail(db, sessionId, stage, `the ${stage} stage failed`); // never error.message
   }
 }
@@ -289,6 +307,28 @@ async function fail(
 }
 
 /**
+ * A private refusal thrown by the compose wrapper to abort runComposer between
+ * briefs. runComposer rethrows it unchanged; runBuild's catch turns it into the
+ * typed COST_CEILING_REACHED failure rather than the generic stage copy.
+ */
+class BudgetRefusal extends Error {
+  readonly spentUsd: string;
+
+  constructor(spentUsd: string) {
+    super(`session spend $${spentUsd} reached the cost ceiling`);
+    this.name = 'BudgetRefusal';
+    this.spentUsd = spentUsd;
+  }
+}
+
+function ceilingMessage(sessionId: string, spentUsd: string): string {
+  return (
+    `Session \`${sessionId}\` has spent $${spentUsd}, meeting the ` +
+    `$${PER_SESSION_COST_CEILING_USD} per-session cost ceiling.`
+  );
+}
+
+/**
  * The shared pre-provider-call guard (§17): at or above the ceiling the build
  * stops with the typed refusal and no provider call happens for this stage.
  */
@@ -297,10 +337,5 @@ async function refuseIfOverBudget(db: Database, sessionId: string): Promise<Buil
   if (budget.ok) {
     return null;
   }
-  return fail(
-    db,
-    sessionId,
-    'COST_CEILING_REACHED',
-    `Session \`${sessionId}\` has spent $${budget.spentUsd}, meeting the $${PER_SESSION_COST_CEILING_USD} per-session cost ceiling.`,
-  );
+  return fail(db, sessionId, 'COST_CEILING_REACHED', ceilingMessage(sessionId, budget.spentUsd));
 }
