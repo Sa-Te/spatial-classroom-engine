@@ -162,7 +162,7 @@ V1 covers the session-to-lesson pipeline, deterministic playback, manipulable de
 
 ## 8. Open questions
 
-OPEN-1, OPEN-2, OPEN-7 and OPEN-8 are resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No other item below is answered here.
+OPEN-1, OPEN-2, OPEN-3, OPEN-5, OPEN-7, OPEN-8, OPEN-9, OPEN-10, OPEN-11, OPEN-12, OPEN-13 and OPEN-14 are resolved. Every other item carries the phase it was deferred to, so a later session does not ask again. No other item below is answered here.
 
 | ID | Question | Provenance |
 |---|---|---|

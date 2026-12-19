@@ -590,7 +590,7 @@ A green `evals` job is a structural result, not a quality score.
 1. The eight `requires human sign-off` WCAG 2.2 AA rows in `docs/TECHNICAL_DESIGN.md` §19 (1.4.1, 1.4.3, 1.4.11, 2.4.6, 2.4.7, 2.5.8, 3.2.2, 3.3.1) plus the T59–T61 new-state contrast rows remain the human's to close.
 2. P8 (visual design and asset pass) remains recorded in the frozen decisions and unsigned.
 3. The real-provider ADR is unsigned; semantic Tiers 4–7 remain deferred.
-4. The P6 cost ceiling is unset, so the cost ledger records cost but enforces no limit.
+4. The P6 cost ceiling is frozen at $0.75 in P6's frozen decisions but not yet enforced, so the cost ledger records cost and enforces no limit.
 
 ## P6 — Hardening: security, privacy, cost, accessibility, performance
 
@@ -619,7 +619,7 @@ A green `evals` job is a structural result, not a quality score.
 | P6-tasks | P6 is nine tasks: T68 to T76. |
 
 **In scope**
-- Secret handling, SSRF allowlist, log-content rules, and cross-session ownership. [DERIVED: docs/TECHNICAL_DESIGN.md §20; AGENTS.md §1.13]
+- Secret handling, SSRF allowlist, log-content rules, and the no-auth boundary claim recorded in P6-no-auth. [DERIVED: docs/TECHNICAL_DESIGN.md §20; AGENTS.md §1.13]
 - Per-session cost ceiling, repair retry bound, and cost ledger. [DERIVED: docs/TECHNICAL_DESIGN.md §17]
 - Performance budgets and reference-device measurement. [DERIVED: docs/TECHNICAL_DESIGN.md §18]
 - Accessibility contract and WCAG 2.2 AA review. [DERIVED: docs/TECHNICAL_DESIGN.md §19; AGENTS.md §1.12]
