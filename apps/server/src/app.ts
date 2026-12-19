@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { HealthResponse } from '@sce/contracts';
 
 import * as schema from './db/schema.js';
+import { createLogger, type Logger } from './logging.js';
 import { registerBuildRoutes } from './modules/build/build.routes.js';
 import type { BuildDeps } from './modules/builder/builder.js';
 import { registerLessonRoutes } from './modules/lesson/lesson.routes.js';
@@ -38,6 +39,11 @@ export interface BuildAppOptions {
    * generous positive values from one helper rather than disabling a check.
    */
   limits?: RequestLimits;
+  /**
+   * Request logger (P6-log). Defaults to `createLogger()` on stdout; tests
+   * inject a logger built with a captured sink and a fixed clock.
+   */
+  logger?: Logger;
 }
 
 const SERVICE_NAME = 'sce-server';
@@ -149,7 +155,9 @@ export function buildApp({
   db,
   buildDeps,
   limits = PRODUCTION_LIMITS,
+  logger,
 }: BuildAppOptions): FastifyInstance {
+  const log = logger ?? createLogger();
   const app = Fastify({
     logger: false,
     bodyLimit: limits.bodyLimitBytes,
@@ -162,6 +170,21 @@ export function buildApp({
   app.setErrorHandler((error, request, reply) => {
     const mapped = mapRequestError(error);
     return reply.code(mapped.statusCode).send(errorEnvelope(request.id, mapped));
+  });
+
+  // One line per completed request (P6-log). `routeOptions.url` is the route
+  // pattern, never `request.url` (a query string can carry anything); an
+  // unmatched 404 has no pattern and logs an empty route, still with all keys.
+  app.addHook('onResponse', (request, reply, done) => {
+    log.info({
+      msg: 'request completed',
+      requestId: request.id,
+      method: request.method,
+      route: request.routeOptions.url ?? '',
+      status: reply.statusCode,
+      durationMs: Math.max(0, reply.elapsedTime),
+    });
+    done();
   });
 
   // SSE is exempt from the handler timeout once hijacked; `sseMaxMs` is the
