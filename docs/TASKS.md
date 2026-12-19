@@ -1,10 +1,10 @@
 # TASKS
 
-Phase: **P5 — evaluation and quality gates (complete, closed 2026-12-19)**
+Phase: **P6 — hardening: security, privacy, cost, accessibility, performance (agreed, T68 first)**
 
-Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-18)". P2's, P3's, P4's and P4V's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-19)". P5's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P5's six tasks (T62 to T67) are done and P5 is closed (2026-12-19). P6 remains unsigned and its task numbering starts at T68.**
+**P6 is nine tasks (T68 to T76); T68 is the first task. P5 is closed (2026-12-19).**
 
 **P2 is complete (human, 2026-12-05).**
 
