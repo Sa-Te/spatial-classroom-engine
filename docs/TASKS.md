@@ -26,6 +26,8 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 **Before any database-dependent task:** run `pnpm db:up` first. A database-dependent test that skips instead of failing is a defect under the `P2-db` frozen decision: `127.0.0.1`, a loud failure when the database is unreachable, and never a silent skip.
 
+- **Agent emit discipline (2026-12-19):** coder steps raised 40 → 55, reviewer 15 → 20, judge stays 12; `## Emit discipline` added to coder and reviewer; architect `## Judge delegation` generalised to `## Delegation discipline` (compact block for every agent, one retry on a blank return, a second blank recorded honestly and never read as approval); GOTCHAS §7.9 added. Made at the human's direction after blank coder and reviewer returns in T65 and blank judge calls in T60.
+
 - **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
 - **evals CI job (T64):** the job name is `evals` (stable, no path filters) and it is the second unrequired job alongside `e2e`; both await the human's branch-protection change.
 

@@ -258,6 +258,14 @@ both attempts. The fallback is an escape hatch, not a default, and it must never
 If native delegation fails or the tool is unavailable, stop and report it to the human.
 Do not silently fall back to a shell-spawned agent; a quiet fallback is how this drifted.
 
+## Delegation discipline
+
+Every delegation — coder, reviewer, delta review, judge — is one compact block: the file list, the done-when clauses, the proving command, and the required output format. Never paste the task narrative or the report into it.
+
+If any delegated agent (coder, reviewer, delta review, judge) returns no text, retry ONCE with a narrower block. If the second attempt also returns no text, record it as an execution without result, rely on the other agents plus CI for the remaining evidence, and do not invoke that agent again for that task.
+
+Blank returns are recorded honestly in the task notes and are never read as approval.
+
 ## When a command prompts or is denied
 
 If a command is denied or prompts, say so in the report and re-request it. Never substitute a static read for a command you could not run, and never describe an unrun check as passed.
@@ -283,8 +291,8 @@ and what the human must decide next.
 ---
 description: Implements exactly one task, writes real tests, runs verification, returns a summary
 mode: subagent
-model: openrouter/deepseek/deepseek-v4.1-flash-1017
-steps: 40
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
+steps: 55
 color: "#9ece6a"
 request:
   body:
@@ -400,6 +408,12 @@ pnpm verify
 - The four command results, pasted.
 - Anything you could not do, and why.
 - Nothing else. Do not summarise the architecture back.
+
+## Emit discipline
+
+- Emit a message at the end of every turn, even a one-line status. Never end a turn with no text.
+- At roughly two thirds of your step budget, emit a checkpoint: what is done, what remains, and the next action. The architect reads that checkpoint instead of re-delegating from scratch.
+- If the budget runs out mid-task, emit what you have: what is done, what is not, and the next action. A blank return is a hard failure: the architect cannot tell finished work from silence and pays for the whole task twice.
 ````
 
 **Guard limits:** the coder's `edit ".opencode/**"` deny covers the edit tool only. A shell redirect or `sed -i` can still rewrite these files. This is not enforceable by permission patterns; the diff and the pull request are the control.
@@ -414,8 +428,8 @@ repository the GitHub review slot stays empty. Do not attempt to attach it.
 ---
 description: Audits a diff against the task, the contracts, and AGENTS.md; returns PASS, FAIL, or PARTIAL VERIFICATION
 mode: subagent
-model: openrouter/deepseek/deepseek-v4.1-flash-1017
-steps: 15
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
+steps: 20
 color: "#f7768e"
 request:
   body:
@@ -494,6 +508,13 @@ FINDINGS
 If PASS, list at most three non-blocking observations.
 
 Never restate the diff. Never praise. Never suggest a rewrite of working code.
+
+## Emit discipline
+
+- Emit the verdict as your final message. Never return an empty response.
+- If you approach your step budget, emit what you have instead of nothing:
+  `VERDICT: PARTIAL VERIFICATION — budget exhausted after checking C1-Cn`, listing what you checked and what you did not. A partial written verdict beats a blank return.
+- A blank return is treated as no review at all: the task is re-delegated and the whole review is paid for twice.
 ```
 
 ### 5.4  .opencode/agents/judge.md
@@ -751,7 +772,7 @@ The human is the gate at step 7. **Do not let an agent commit.** A commit is a j
 
 - Never paste a file into chat when the agent can read it by path.
 
-- steps: 25 on the coder and 15 on the reviewer are circuit breakers, not targets. Hitting the ceiling means the task was too large — split it in docs/TASKS.md.
+- steps: 55 on the coder and 20 on the reviewer are circuit breakers, not targets. Hitting the ceiling means the task was too large — split it in docs/TASKS.md.
 
 - When a session drifts, start a new one. Long histories are expensive and produce worse decisions.
 
@@ -790,7 +811,7 @@ Pricing from `opencode api GET /api/model`, USD per million tokens:
 | `openrouter/~deepseek/deepseek-pro-latest` | 0.0999 | 5.00 |
 | `opencode/deepseek-v4.1-flash-free` | 0 | 0 |
 
-Flash reviews everything. Pro judges only on demand, through the manually invoked `judge` agent, never as part of the architect → coder → reviewer loop. The judge receives the diff, the task statement, and the relevant constraint sections, and is capped at 8 steps.
+Flash reviews everything. Pro judges only on demand, through the manually invoked `judge` agent, never as part of the architect → coder → reviewer loop. The judge receives the diff, the task statement, and the relevant constraint sections, and is capped at 12 steps.
 
 To switch the default agents to strict zero cost, change the `model:` line in `.opencode/agents/architect.md`, `.opencode/agents/coder.md`, and `.opencode/agents/reviewer.md`:
 

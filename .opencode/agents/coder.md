@@ -2,7 +2,7 @@
 description: Implements exactly one task, writes real tests, runs verification, returns a summary
 mode: subagent
 model: openrouter/deepseek/deepseek-v4.1-flash-1214
-steps: 40
+steps: 55
 color: "#9ece6a"
 request:
   body:
@@ -118,3 +118,9 @@ pnpm verify
 - The four command results, pasted.
 - Anything you could not do, and why.
 - Nothing else. Do not summarise the architecture back.
+
+## Emit discipline
+
+- Emit a message at the end of every turn, even a one-line status. Never end a turn with no text.
+- At roughly two thirds of your step budget, emit a checkpoint: what is done, what remains, and the next action. The architect reads that checkpoint instead of re-delegating from scratch.
+- If the budget runs out mid-task, emit what you have: what is done, what is not, and the next action. A blank return is a hard failure: the architect cannot tell finished work from silence and pays for the whole task twice.

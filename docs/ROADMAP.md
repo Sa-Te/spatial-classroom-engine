@@ -533,6 +533,7 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 | P5-tier1-canonical | Determinism is compared after canonicalisation: every UUID-shaped string is replaced by a positional placeholder in encounter order and every ISO timestamp is replaced by a placeholder, then the two payloads are compared byte-for-byte; the seven-state SSE sequence is compared exactly. Ids and timestamps legitimately differ between runs; everything else must not. |
 | P5-tier2-physics | The physics tier re-derives shadowLengthM = 1 / tan(radians(clamp(elevation, 1, 90))) at the documented 1 m reference height as an independent oracle rather than calling the app's helper, and asserts monotonic decrease with elevation and exactly 0 at 90. |
 | P5-evals-ci-pytest | The evals job gains a uv run pytest step: the harness's own tests have never run in CI, because the job only ran the CLI. |
+| P5-agent-emit-discipline | Every agent emits a written message at the end of every turn; the coder and reviewer emit a partial result when their budget runs out. Coder steps 55, reviewer steps 20, judge steps 12. The architect delegates every agent in one compact block and retries ONCE on a blank return; a second blank is recorded as an execution without result and the remaining evidence is the other agents plus CI. A blank return is never read as approval. |
 
 **In scope**
 - Tier 0 contract, Tier 1 determinism, and Tier 2 physics on every commit. [DERIVED: docs/TECHNICAL_DESIGN.md §16]

@@ -2,7 +2,7 @@
 description: Audits a diff against the task, the contracts, and AGENTS.md; returns PASS, FAIL, or PARTIAL VERIFICATION
 mode: subagent
 model: openrouter/deepseek/deepseek-v4.1-flash-1214
-steps: 15
+steps: 20
 color: "#f7768e"
 request:
   body:
@@ -81,3 +81,10 @@ FINDINGS
 If PASS, list at most three non-blocking observations.
 
 Never restate the diff. Never praise. Never suggest a rewrite of working code.
+
+## Emit discipline
+
+- Emit the verdict as your final message. Never return an empty response.
+- If you approach your step budget, emit what you have instead of nothing:
+  `VERDICT: PARTIAL VERIFICATION — budget exhausted after checking C1-Cn`, listing what you checked and what you did not. A partial written verdict beats a blank return.
+- A blank return is treated as no review at all: the task is re-delegated and the whole review is paid for twice.
