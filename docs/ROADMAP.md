@@ -1,8 +1,8 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1 is complete (human, 2026-12-01) and P2 is agreed (human, 2026-12-01); every phase beyond P2 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P5 are complete; P6 is agreed (human, 2026-12-19); P7 is `status: not-started`, `agreed: pending-human`.
 
-Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18) and P5 remains unsigned, so P5 task numbering therefore starts at T62.
+Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68.
 
 ## P0 — Foundation
 
