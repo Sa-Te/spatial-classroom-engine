@@ -89,18 +89,21 @@ def test_python_pin_and_pyproject_constraints():
     data = tomllib.loads((EVALS_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["requires-python"] == ">=3.12"
     deps = data["project"]["dependencies"]
-    assert len(deps) == 1 and deps[0].lower().startswith("httpx")
+    assert len(deps) == 2
+    assert deps[0].lower().startswith("httpx")
+    assert deps[1].lower().startswith("psycopg[binary]")
     dev = data["dependency-groups"]["dev"]
     assert len(dev) == 1 and dev[0].lower().startswith("pytest")
     assert data["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
 
 
-def test_registry_registers_health_and_mechanical_tiers_0_1_2():
-    assert list(TIER_REGISTRY) == ["health", "0", "1", "2"]
+def test_registry_registers_health_and_mechanical_tiers_0_1_2_3():
+    assert list(TIER_REGISTRY) == ["health", "0", "1", "2", "3"]
     assert [check.name for check in TIER_REGISTRY["health"]] == ["health"]
     assert [check.name for check in TIER_REGISTRY["0"]] == ["tier0.contract"]
     assert [check.name for check in TIER_REGISTRY["1"]] == ["tier1.determinism"]
     assert [check.name for check in TIER_REGISTRY["2"]] == ["tier2.physics"]
+    assert [check.name for check in TIER_REGISTRY["3"]] == ["tier3.grounding"]
 
 
 def test_health_passes_exits_0_and_prints_json_lines(capsys):
@@ -158,7 +161,7 @@ def test_unknown_tier_exits_2_and_names_known_set(capsys):
     assert rc == 2
     captured = capsys.readouterr()
     assert "nope" in captured.err
-    assert "known tiers: 0, 1, 2, health" in captured.err
+    assert "known tiers: 0, 1, 2, 3, health" in captured.err
     assert captured.out == ""
     assert calls == []
 
@@ -317,8 +320,8 @@ def test_stub_server_failing_health_fails_all_tier_with_exit_1(monkeypatch, caps
     assert rc == 1
     lines = _json_lines(captured.out)
     assert lines[0]["status"] == "fail"
-    assert lines[-1]["tiers"] == ["health", "0", "1", "2"]
-    assert lines[-1]["failed"] == 4
+    assert lines[-1]["tiers"] == ["health", "0", "1", "2", "3"]
+    assert lines[-1]["failed"] == 5
     probe = socket.socket()
     try:
         assert probe.connect_ex(("127.0.0.1", port)) != 0
