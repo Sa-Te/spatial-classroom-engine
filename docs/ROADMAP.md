@@ -629,6 +629,13 @@ A green `evals` job is a structural result, not a quality score.
 | P6-log-config | The logger factory takes sink and now as constructor parameters, defaulting to process.stdout.write and () => new Date(). There is no LOG_LEVEL or other env var: a control is injected config, not an env switch, following P6-limits. |
 | P6-log-console | No console.* call remains in apps/server/src non-test code; the two startup messages in index.ts go through the logger. A source scan enforces it with a positive control. |
 | P6-log-web-scan | The client-side absence scan lives in apps/web as its own test: the only environment read in apps/web/src is NEXT_PUBLIC_API_BASE_URL, and no *_API_KEY or NEXT_PUBLIC_*_API_KEY literal exists. A source allowlist scan needs no build output, so it runs in the test job where .next does not exist. |
+| P6-ssrf-scheme | Outbound URLs are https only. http, file, ftp, data, javascript and every other scheme are refused with the scheme named. A local http adapter needs its own signed change rather than being silently allowed. |
+| P6-ssrf-allowlist | The host allowlist is an explicit parameter and denies by default: an empty allowlist refuses every host. No vendor host is baked into the module. |
+| P6-ssrf-addresses | A host that is an IP literal is range-checked directly. Every resolved address is checked: IPv4 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4; IPv6 ::/128, ::1/128, fc00::/7, fe80::/10, 2001:db8::/32; and an IPv4-mapped IPv6 address (::ffff:0:0/96) is unwrapped and checked as the IPv4 address it carries. |
+| P6-ssrf-redirects | Redirects are never followed automatically. Each hop is re-validated against the same scheme, allowlist and address rules, at most 3 hops, and a failing hop refuses the whole call naming the hop index. |
+| P6-ssrf-timeout | The guard applies one outbound timeout, 10 000 ms by default, via an AbortSignal passed to the injected fetch. A timeout is a typed refusal, not a rejected library error. |
+| P6-ssrf-fetch-injection | The fetch implementation is injected, so every test runs with a fake and no network. The rest of the server is still forbidden a raw fetch by the platform boundary test. |
+| P6-ssrf-unwired-pin | A test asserts that nothing outside apps/server/src/platform imports the outbound guard today. The pin fails the moment a real adapter wires it, which is the signal to update the P6-ssrf record and DoD item 2's deferral rather than delete the test. |
 
 **In scope**
 - Secret handling, SSRF allowlist, log-content rules, and the no-auth boundary claim recorded in P6-no-auth. [DERIVED: docs/TECHNICAL_DESIGN.md §20; AGENTS.md §1.13]
