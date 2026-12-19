@@ -16,7 +16,28 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T67 — Label-led instrument self-test (no quality claim)
+
+- **Status:** ready
+- **Files:** `evals/sce_evals/judge_instrument.py`, `evals/sce_evals/checks.py`, `evals/fixtures/labelled/rubric_labels.json`, `evals/tests/test_judge_instrument.py`, `evals/.env.example`, `docs/ROADMAP.md`, `docs/TECHNICAL_DESIGN.md` §16.1, `docs/TASKS.md`.
+- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the five rows this task appends (`P5-t67-labels`, `P5-t67-rubric`, `P5-t67-agreement`, `P5-t67-stub`, `P5-t67-no-quality`) and `P5-ground-truth`, `P5-scope`. No change to `packages/contracts`.
+- **Objective:** ship the label-led instrument self-test: deterministic stub instrument, labelled fixtures for two rubric dimensions drafted for human approval, raw agreement and Cohen's kappa with an explicit degenerate case, no-quality sentence, non-stateful `instrument` tier.
+- **Done when:**
+  - `judge_instrument.py` holds a deterministic stub instrument (pure, no network, no psycopg, no clock, no randomness — a documented keyword rule per dimension) and the agreement metrics: raw agreement proportion and Cohen's kappa for binary labels, with the formula written out in the module docstring and in §16.1.
+  - The degenerate case is handled: a dimension whose chance-agreement term is 1 reports kappa as `None` with an explicit message, never 0.0 and never NaN, and a test covers it.
+  - `evals/fixtures/labelled/rubric_labels.json` carries exactly two dimensions, `grounding` and `level_appropriateness`, each with at least ten labelled examples; every example has a short text, a binary human label, the stub's expected label and a one-line rationale. The coder drafts them and the report prints all twenty verbatim for the human's approval before merge.
+  - The check computes per-dimension and overall raw agreement and kappa between the stub's labels and the human labels, and its CLI output line names the dimensions, n, raw agreement and kappa.
+  - The output contains the literal sentence: `No real model was called; this is a labelled-fixture instrument self-test and makes no quality claim.` A test asserts it.
+  - Negative control: flipping one human label changes both raw agreement and kappa for its dimension, asserted by a test that names the flipped item.
+  - `TIER_REGISTRY` gains `"instrument"` after `"3"`; it is NOT added to `STATEFUL_TIERS` because it opens no database and calls no server; `--tier all` includes it; the `evals` CI job runs it unchanged.
+  - Purity: a source scan over `judge_instrument.py` asserts no network, no psycopg, no clock and no randomness, with a positive control that catches a planted import.
+  - §16.1 names the agreement formula, the two dimensions, the ten-per-dimension rule, the named human calibration owner, and states in writing that no quality claim is made and Tiers 4 to 7 wait for a real-provider ADR. The named human calibration owner is recorded in §16.1 and in `docs/TASKS.md`.
+  - The carried one-comment follow-up lands: `evals/.env.example` names tiers 0, 1, 2 and 3 as the stateful tiers that create sessions.
+  - No dependency change: `evals/uv.lock` and `pnpm-lock.yaml` unchanged.
+- **Proving command:** `cd evals && uv sync --frozen && uv run pytest tests/test_judge_instrument.py && uv run pytest`
+- **Skill:** `test-driven-development`, then `documentation-and-adrs` for §16.1.
+- **Estimated:** about 170 non-test lines. If extraction puts it over 260, stop and report before writing code.
+- **Out of scope:** any dependency, real model, judge, semantic tier, network call, or Runbook change to Tiers 4 to 7, any contract/server/apps change, branch-protection change, any task beyond T67.
 
 ## In Review
 
