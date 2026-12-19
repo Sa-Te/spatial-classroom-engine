@@ -509,6 +509,18 @@ A cyclic `cause` would hang an unbounded walk, and a chain longer than four is a
 
 **FIX** Emit-first rule (steps 12, `VERDICT: NO VERDICT — budget exhausted after deciding C1–Cn` on budget exhaustion), compact delegation block (diff range, at most ten claims, required output, never the narrative), one retry maximum on silence; a second silence is recorded as an execution without verdict.
 
+### 7.9  A subagent returned no text instead of a result
+
+**SYMPTOM** A coder, reviewer or judge invocation returned blank text, at or near the step cap.
+
+**COST** The task is re-delegated and the work is paid for twice; the architect cannot tell finished work from silence.
+
+**CAUSE** The step cap was reached with no instruction to emit anything, and delegation blocks that had grown to include the narrative.
+
+**FIX** Emit-first rule, higher step caps (coder 55, reviewer 20, judge 12), compact delegation blocks, one retry maximum.
+
+**NEVER** Never read a blank return as approval, and never loop past one retry.
+
 ## 8  Process
 
 ### 8.1  “It works” without the command is not a report
