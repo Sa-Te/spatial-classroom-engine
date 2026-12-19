@@ -16,32 +16,15 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## Ready
 
-### T66 — Tier 3 citation-gate and cost-ledger harness
-
-- **Status:** ready
-- **Files:** `evals/sce_evals/tiers/grounding.py`, `evals/sce_evals/db.py`, `evals/sce_evals/checks.py`, `evals/sce_evals/cli.py`, `evals/fixtures/tier3/*.json`, `evals/tests/test_tier3.py`, `evals/pyproject.toml`, `evals/uv.lock`, `evals/README.md`, `docs/ROADMAP.md`, `docs/TECHNICAL_DESIGN.md` §16.3, `docs/TASKS.md`.
-- **Contract:** P5 frozen decisions in `docs/ROADMAP.md`, including the three rows this task appends (`P5-tier3-db`, `P5-tier3-seeding`, `P5-tier3-offline`) and `P5-evals-stateful-guard`, `P5-scope`. No change to `packages/contracts`.
-- **Objective:** ship Tier 3 over the HTTP API plus narrow SQL assertion helpers: tutor and notes positive paths with cost-ledger rows, both citation refusals via a tampered stored packet, and the `SCE_EVAL_DATABASE_URL` guard extended to tier 3.
-- **Done when:**
-  - `TIER_REGISTRY` gains `"3"` and `STATEFUL_TIERS` includes it, so the existing `SCE_EVAL_DATABASE_URL` guard covers it and `--tier 3` without the variable exits 2 with zero HTTP calls.
-  - `db.py` connects only from `SCE_EVAL_DATABASE_URL`, re-asserts the `/sce_eval` suffix before opening, and exposes narrow helpers: `count(table, session id)`, `ledger_rows(session id, artefact kind)`, `read_packet(lesson id)` and `tamper_packet(lesson id, removed claim ids)`. It never constructs a URL from `DATABASE_URL` and has no write path beyond the tamper helper.
-  - Positive tutor path: create a session over HTTP, POST /build, wait for ready, GET /lesson, POST /questions. The 200 answer has at least one `groundedClaimId` and every id exists in the union of `evidenceClaimIds` across the plan's scene briefs. SQL asserts exactly one `cost_entries` row with `artefact_kind 'tutor_answer'`, `artefact_id` equal to the `tutor_answers` row id, `provider 'mock'`, `estimated_cost '0.000000'`, and non-empty `model` and `prompt_version`.
-  - Positive notes path: POST /notes returns 201; SQL asserts one `notes` row and exactly one `cost_entries` row with `artefact_kind 'note'` and `artefact_id` equal to the `notes` row id.
-  - Tutor refusal: tamper the stored packet so a cited claim is absent, re-POST /questions, assert 422 with code `TUTOR_CITATION_UNRESOLVED` naming the missing id, plus zero new `tutor_answers` and zero new `cost_entries` rows.
-  - Notes refusal: the same with POST /notes, asserting 422 `NOTE_CITATION_UNRESOLVED` and zero new `notes` and `cost_entries` rows.
-  - Every assertion has a negative control: a changed expected code fails the tier, and a wrong expected count fails it (demonstrated and pasted).
-  - All unit tests pass offline: no server, no database, `httpx.MockTransport` plus a fake db object. The suite runs under `uv run pytest` with nothing listening on 8081.
-  - `evals/pyproject.toml` gains `psycopg[binary]`; `evals/uv.lock` is committed and `uv sync --frozen` succeeds from a clean `.venv`. No new npm dependency and `pnpm-lock.yaml` unchanged.
-  - §16.3 names tier 3's suite and command and what it measures; §16.3 records the `psycopg` exception and the tamper-fixture technique.
-  - Authorized stale assertion updates in `evals/tests/test_cli.py` and `evals/tests/test_tiers012.py` only (registry list/order now health,0,1,2,3; dependency list allows httpx + psycopg; known-set message; `all` order), positive controls preserved.
-- **Proving command:** `cd evals && uv sync --frozen && uv run pytest tests/test_tier3.py`
-- **Skill:** `test-driven-development`, then `security-and-hardening`.
-- **Estimated:** about 220 non-test lines. If extraction puts it over 300, stop and report before writing code; pre-approved split: T66A (`db.py`, guard, ledger assertions) and T66B (the two citation refusals).
-- **Out of scope:** labelled fixtures (T67), any contract/server/apps change, any npm dependency, branch-protection change, any task beyond T66.
+(nothing)
 
 ## In Review
 
-(nothing)
+- T66 — Tier 3 citation-gate and cost-ledger harness — `test(evals): add the Tier 3 citation-gate and cost-ledger harness` (local branch `feat/p5-t66-tier3` cut from `eabcd77`; commits `dc14d45` TASKS record, `db60d0f` feature, `1bf9cf6` docs). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `evals/sce_evals/{db.py,tiers/grounding.py,checks.py,cli.py}`, `evals/fixtures/tier3/grounding_expected.json`, `evals/tests/{test_tier3.py,test_cli.py,test_tiers012.py}`, `evals/pyproject.toml`, `evals/uv.lock`, `evals/README.md`, `docs/ROADMAP.md`, `docs/TECHNICAL_DESIGN.md` §16.3.
+  - **Contract:** P5 frozen decisions `P5-tier3-db`, `P5-tier3-seeding`, `P5-tier3-offline`, `P5-evals-stateful-guard`, `P5-scope`. No contract change.
+  - **Done when:** tier `3` registered and guarded (exit 2 zero HTTP); db.py SCE_EVAL_DATABASE_URL only + /sce_eval re-check + four narrow helpers + tamper-only write; positive tutor/notes ledger rows with artefact_id/provider/estimated_cost/model/prompt_version; both refusals via tamper naming missing claim with zero new rows and untampered control; negative controls for code and count; offline MockTransport+fake db suite; psycopg[binary] dependency and committed uv.lock; §16.3 + README; authorized stale test updates.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest tests/test_tier3.py` then PR CI run.
 
 ## Deferred housekeeping
 
