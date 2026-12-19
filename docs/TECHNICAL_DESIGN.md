@@ -987,6 +987,18 @@ A judge model will confidently reward plausible garbage. Therefore:
 
 - a judge-only gate is never the sole evidence for a release claim
 
+T67 ships the labelled-fixture instrument self-test (`evals/sce_evals/judge_instrument.py`, fixtures in `evals/fixtures/labelled/rubric_labels.json`) with no quality claim: no real model is called, and a deterministic keyword stub is compared with human-owned labels drafted for the named human calibration owner TJ and approved on the pull request. It covers two rubric dimensions, `grounding` (explicit packet or citation support vs unsupported) and `level_appropriateness` (plain language matched to the learner level vs jargon), and requires at least ten labelled examples per dimension before any tier may be called an evaluation (`P5-ground-truth`).
+
+Agreement is reported as the raw agreement proportion and Cohen's kappa for binary labels:
+
+- `p_o = (# items where stub label == human label) / n`
+
+- `p_e = p_stub_positive * p_human_positive + p_stub_negative * p_human_negative`
+
+- `kappa = (p_o - p_e) / (1 - p_e)`
+
+When `p_e == 1` (every label in a dimension identical on both sides), kappa is reported as `None` with an explicit message, never 0.0 and never NaN. The self-test makes no quality claim; Tiers 4 to 7 remain deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling.
+
 ### 16.2  Operable metrics
 
 | **Dimension** | **Measured by** |
