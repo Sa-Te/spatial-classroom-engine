@@ -1266,6 +1266,7 @@ Kubernetes, multi-region, and self-hosted models are **not** on the roadmap. The
 | 0016 | Cue params are a discriminated union keyed on the primitive id |
 | 0018 | SceneBrief carries the words the teacher says |
 | 0019 | P4 contract set |
+| 0020 | P6 hardening boundary |
 
 ## 23  Change control
 

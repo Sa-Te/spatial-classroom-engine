@@ -69,7 +69,7 @@ The repair retry bound is **at most one repair and then a typed failure**, shipp
 
 Sessions and every session-owned row are retained for **30 days from session creation**. `expires_at` is set at creation from the **injected clock** (`created_at` + 30 days). A **query-time filter** makes expired sessions and their lessons, notes, questions and builds return their **typed 404** immediately. A **deterministic purge command** deletes expired sessions and **cascades to every session-owned table**. Scheduling the purge is P7's; P6 owns the query-bottom and a tested deletion path. Deletion is **irreversible** and V1 has **no user-facing withdrawal or export flow**, recorded plainly.
 
-The purge is a repository command, **`pnpm db:purge-expired`**, added to the root scripts and to AGENTS.md §1.9's command table by a human-authorised shell edit with the before and after disclosed (`P6-purge-command`).
+The purge is a repository command, **`pnpm db:purge-expired`**, to be added to the root scripts and to AGENTS.md §1.9's command table by a human-authorised shell edit with the before and after disclosed when its task lands (`P6-purge-command`).
 
 ### Reference device and fps (`OPEN-11`, `P6-perf`)
 
