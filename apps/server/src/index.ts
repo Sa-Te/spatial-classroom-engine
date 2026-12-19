@@ -2,16 +2,18 @@ import 'dotenv/config';
 
 import { buildApp } from './app.js';
 import { createDb, pingDatabase } from './db/client.js';
+import { createLogger } from './logging.js';
 import type { BuildDeps } from './modules/builder/builder.js';
 import { DEV_LLM_FIXTURES } from './platform/llm/dev-fixtures.js';
 import { MockLlmProvider } from './platform/llm/mock.js';
 import { MockTtsProvider } from './platform/tts/mock.js';
 
+const logger = createLogger();
 const port = Number(process.env.PORT ?? 8081);
 const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString) {
-  console.warn('DATABASE_URL is not set; readiness will report the database as down.');
+  logger.warn({ msg: 'DATABASE_URL is not set; readiness will report the database as down.' });
 }
 
 const { db, pool } = createDb(
@@ -46,8 +48,8 @@ process.on('SIGTERM', shutdown);
 
 try {
   await app.listen({ port, host: '0.0.0.0' });
-} catch (error) {
-  app.log.error(error);
+} catch {
+  logger.error({ msg: 'The server failed to listen; exiting.' });
   await pool.end();
   process.exit(1);
 }

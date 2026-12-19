@@ -16,7 +16,26 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T70 — Log policy, correlation ids and the secret and log-content scan
+
+- **Status:** ready
+- **Files:** apps/server/src/logging.ts (new), apps/server/src/logging.test.ts (new), apps/server/src/app.ts, apps/server/src/index.ts, apps/web/src/env-scan.test.ts (new), docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §20, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 frozen rows P6-log, P6-log-mechanism, P6-log-fields, P6-log-correlation, P6-log-config, P6-log-console and P6-log-web-scan (do not change); ApiError envelope in packages/contracts/src/errors.ts (pattern-only codes, no contract change).
+- **Done when:**
+  - logging.ts exports createLogger({ sink, now }) returning { info, warn, error }. Each call writes exactly one newline-terminated JSON object. Defaults: sink process.stdout.write, now () => new Date(). It reads no environment variable.
+  - buildApp registers an onResponse hook writing exactly one request line per completed request whose Object.keys sorted equals ['durationMs','level','method','msg','requestId','route','status','time']. method is the HTTP method, route is request.routeOptions.url, status the response code, durationMs a non-negative number from reply.elapsedTime, time an ISO string from the injected now, requestId request.id.
+  - Sentinel proofs, all asserting zero occurrences of the sentinel in every captured line: a POST /api/v1/sessions whose topic and audience contain the sentinel; a POST /questions whose text is the sentinel (after a build); a 400 refusal whose body contains the sentinel; and a GET /api/v1/sessions/:id?debug=<sentinel> proving the query string is not logged.
+  - Correlation proof: for the 404 request, the parsed error envelope's error.requestId equals the captured log line's requestId.
+  - No header is logged: a request with an Authorization header and a Cookie header carrying the sentinel produces a line with no sentinel and no header key in it.
+  - No console.* in apps/server/src non-test code: a source scan with a positive control that catches a planted console.log. The startup messages in index.ts use the logger.
+  - Server secret scan with a positive control: no *_API_KEY literal, no read of a provider key variable, and no sk- style key literal in apps/server/src non-test code.
+  - apps/web/src/env-scan.test.ts asserts every environment read in apps/web/src is NEXT_PUBLIC_API_BASE_URL and that no *_API_KEY or NEXT_PUBLIC_*_API_KEY literal exists, with a positive control that catches a planted NEXT_PUBLIC_LLM_API_KEY.
+  - §20 records the log policy (the closed field list, the pattern-not-URL rule, the correlation id, the no-env-var rule) and states that with no provider adapter the key scan proves absence only.
+  - No new dependency, no lockfile change, no contract change, no T71 or later work.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/logging.test.ts && pnpm --filter @sce/web test && pnpm verify`
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 170 non-test lines. If your extraction puts it over 260, stop and report.
+- **Out of scope:** pino, a log aggregator, a LOG_LEVEL variable, the outbound-fetch guard (T71), the cost ceiling (T72), retention (T74), any OpenTelemetry layer.
 
 ## In Review
 
@@ -81,6 +100,8 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **Delegation mechanism aligned at the human's direction (2026-12-17):** every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool, never spawned with `opencode run` in a shell; the standalone `opencode run --agent reviewer|judge ...` process is retained only as the one recorded fallback attempt for that review when a native reviewer or judge invocation returns shell denials (`docs/GOTCHAS.md` §7.4), never a default and never silent; if native delegation fails or is unavailable, stop and report (`docs/GOTCHAS.md` §7.7).
 - **T69 shared generous-limits helper:** `apps/server/src/test-helpers/limits.ts` (or the closest existing test-support location) exports the ONE shared generous-limits values passed by every server test that calls `buildApp`; the production-defaults test in `app.limits.test.ts` alone exercises `PRODUCTION_LIMITS`.
 - **T69 per-route fail() duplication is out of scope:** the route modules keep their own local `fail()` helpers; T69 does not extract them to a shared error-envelope helper. The shared `setErrorHandler` covers Fastify/plugin errors only (`PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `REQUEST_TIMEOUT`).
+- **T69 judge NO VERDICT (recorded 2026-12-19):** T69's judge returned `VERDICT: NO VERDICT — budget exhausted after deciding C1, C6, C7, C9, C10 (TASKS/ROADMAP rows only); C2, C3, C4, C5, C8 (404 claim), C10 red/green undecided` after two infrastructure/credit errors; recorded as an execution without verdict in the T69 entry; not read as approval or failure.
+- **T70 built-bundle grep is out of scope:** the test job has no `.next`; the client-side absence control is the source allowlist scan in `apps/web/src/env-scan.test.ts`, not a built-bundle grep.
 
 ## Done
 
