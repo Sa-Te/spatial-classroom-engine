@@ -170,8 +170,8 @@ def _json_lines(output: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in output.strip().splitlines()]
 
 
-def test_registry_order_is_health_then_tiers_0_1_2_3():
-    assert list(TIER_REGISTRY) == ["health", "0", "1", "2", "3"]
+def test_registry_order_is_health_then_tiers_0_1_2_3_then_instrument():
+    assert list(TIER_REGISTRY) == ["health", "0", "1", "2", "3", "instrument"]
 
 
 def test_tier0_fixture_covers_every_required_contract_case():
@@ -300,22 +300,29 @@ def test_tier1_negative_out_of_order_sse_states_fails():
     assert any("expected states" in failure for failure in failures)
 
 
-def test_cli_all_alias_expands_to_health_0_1_2_3_in_registry_order(monkeypatch, capsys):
+def test_cli_all_alias_expands_to_health_0_1_2_3_and_instrument_in_registry_order(monkeypatch, capsys):
     monkeypatch.setenv("SCE_EVAL_DATABASE_URL", "postgres://sce:sce_dev_password@localhost:5432/sce_eval")
-    # Tier 3's own tests live in test_tier3.py with a fake db; this test keeps
-    # the alias-order positive control about the registry shape only.
+    # Tier 3's own tests live in test_tier3.py with a fake db and the instrument
+    # self-test lives in test_judge_instrument.py; this test keeps the
+    # alias-order positive control about the registry shape only, with the
+    # instrument tier stubbed so it needs no fixture or server.
     monkeypatch.setitem(
         TIER_REGISTRY,
         "3",
         (Check("tier3.stub", lambda client: CheckResult("tier3.stub", True, "stub")),),
+    )
+    monkeypatch.setitem(
+        TIER_REGISTRY,
+        "instrument",
+        (Check("instrument.stub", lambda client: CheckResult("instrument.stub", True, "stub")),),
     )
     rc = cli.main(
         ["--tier", "all", "--base-url", "http://eval.test"], transport=_stateful_transport()
     )
     assert rc == 0
     lines = _json_lines(capsys.readouterr().out)
-    assert lines[-1]["tiers"] == ["health", "0", "1", "2", "3"]
-    assert lines[-1]["checks"] == 5
+    assert lines[-1]["tiers"] == ["health", "0", "1", "2", "3", "instrument"]
+    assert lines[-1]["checks"] == 6
     assert lines[-1]["failed"] == 0
 
 
