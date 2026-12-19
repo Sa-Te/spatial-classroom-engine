@@ -20,7 +20,11 @@ Phase definition of done: `docs/ROADMAP.md` P5, with the frozen decisions record
 
 ## In Review
 
-(nothing)
+- T66 — Tier 3 citation-gate and cost-ledger harness — `test(evals): add the Tier 3 citation-gate and cost-ledger harness` (local branch `feat/p5-t66-tier3` cut from `eabcd77`; commits `dc14d45` TASKS record, `db60d0f` feature, `1bf9cf6` docs). Awaiting CI run, native reviewer and judge verdicts.
+  - **Files:** `evals/sce_evals/{db.py,tiers/grounding.py,checks.py,cli.py}`, `evals/fixtures/tier3/grounding_expected.json`, `evals/tests/{test_tier3.py,test_cli.py,test_tiers012.py}`, `evals/pyproject.toml`, `evals/uv.lock`, `evals/README.md`, `docs/ROADMAP.md`, `docs/TECHNICAL_DESIGN.md` §16.3.
+  - **Contract:** P5 frozen decisions `P5-tier3-db`, `P5-tier3-seeding`, `P5-tier3-offline`, `P5-evals-stateful-guard`, `P5-scope`. No contract change.
+  - **Done when:** tier `3` registered and guarded (exit 2 zero HTTP); db.py SCE_EVAL_DATABASE_URL only + /sce_eval re-check + four narrow helpers + tamper-only write; positive tutor/notes ledger rows with artefact_id/provider/estimated_cost/model/prompt_version; both refusals via tamper naming missing claim with zero new rows and untampered control; negative controls for code and count; offline MockTransport+fake db suite; psycopg[binary] dependency and committed uv.lock; §16.3 + README; authorized stale test updates.
+  - **Proving command:** `cd evals && uv sync --frozen && uv run pytest tests/test_tier3.py` then PR CI run.
 
 ## Deferred housekeeping
 

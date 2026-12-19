@@ -1,0 +1,26 @@
+{
+  "question": {
+    "text": "Why does Earth have seasons?",
+    "atMs": 0
+  },
+  "missingClaimId": "c1",
+  "expectedStatuses": {
+    "tutorPositive": 200,
+    "notesPositive": 201,
+    "tutorRefusal": 422,
+    "notesRefusal": 422
+  },
+  "expectedCodes": {
+    "tutorRefusal": "TUTOR_CITATION_UNRESOLVED",
+    "notesRefusal": "NOTE_CITATION_UNRESOLVED"
+  },
+  "expectedProvider": "mock",
+  "expectedEstimatedCost": "0.000000",
+  "expectedPositiveCounts": {
+    "tutorAnswers": 1,
+    "notes": 1,
+    "tutorAnswerLedgerRows": 1,
+    "noteLedgerRows": 1
+  },
+  "expectedRefusalNewRows": 0
+}

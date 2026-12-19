@@ -6,6 +6,7 @@ final summary JSON line; errors go to stderr.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -15,10 +16,11 @@ from urllib.parse import urlparse
 import httpx
 
 from sce_evals.checks import TIER_REGISTRY
+from sce_evals.db import EvalDatabase, EvalDatabaseError
 from sce_evals.http_client import EvalsHttpClient, EvalsTransportError, resolve_base_url
 
 ALL_TIERS_ALIAS = "all"
-STATEFUL_TIERS = frozenset({"0", "1", "2"})
+STATEFUL_TIERS = frozenset({"0", "1", "2", "3"})
 EVAL_DATABASE_SUFFIX = "/sce_eval"
 
 
@@ -52,7 +54,12 @@ def _valid_base_url(value: str) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
-def main(argv: Sequence[str] | None = None, *, transport: httpx.BaseTransport | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    database: object | None = None,
+) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -99,12 +106,23 @@ def main(argv: Sequence[str] | None = None, *, transport: httpx.BaseTransport | 
         print("error: stateful tiers require SCE_EVAL_DATABASE_URL ending in /sce_eval (the dedicated evaluation database)", file=sys.stderr)
         return 2
 
+    needs_database = any(
+        check.run_with_db is not None for tier in tiers for check in TIER_REGISTRY[tier]
+    )
+    if needs_database and database is None:
+        try:
+            database = EvalDatabase.from_env()
+        except EvalDatabaseError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    db_context = database if isinstance(database, EvalDatabase) else contextlib.nullcontext(database)
+
     total = passed = failed = 0
-    with EvalsHttpClient(base_url, transport=transport) as client:
+    with EvalsHttpClient(base_url, transport=transport) as client, db_context as db:
         for tier in tiers:
             for check in TIER_REGISTRY[tier]:
                 try:
-                    result = check.run(client)
+                    result = check.execute(client, db)
                 except EvalsTransportError as exc:
                     print(f"error: transport failure in tier {tier}: {exc}", file=sys.stderr)
                     return 3
