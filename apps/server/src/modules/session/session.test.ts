@@ -19,6 +19,7 @@ import {
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { registerSessionRoutes } from './session.routes.js';
 
 const AUDIENCE: AudienceProfile = {
@@ -39,7 +40,7 @@ let db: NodePgDatabase<typeof schema>;
 beforeAll(async () => {
   const prepared = await prepareTestDatabase();
   db = prepared.db;
-  app = buildApp({ isReady: async () => true, db });
+  app = buildApp({ isReady: async () => true, db, limits: GENEROUS_TEST_LIMITS });
 });
 
 afterAll(async () => {

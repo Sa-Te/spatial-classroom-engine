@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app.js';
 import * as schema from './db/schema.js';
+import { GENEROUS_TEST_LIMITS } from './test-helpers/limits.js';
 
 const DEFAULT_ORIGIN = 'http://localhost:3000';
 const SECOND_ORIGIN = 'https://app.example';
@@ -57,7 +58,11 @@ function fakeTeachersDb(): NodePgDatabase<typeof schema> {
 }
 
 function teachersApp(): FastifyInstance {
-  return buildApp({ isReady: async () => true, db: fakeTeachersDb() });
+  return buildApp({
+    isReady: async () => true,
+    db: fakeTeachersDb(),
+    limits: GENEROUS_TEST_LIMITS,
+  });
 }
 
 function headerValue(response: LightMyRequestResponse, name: string): string | undefined {

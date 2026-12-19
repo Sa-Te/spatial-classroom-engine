@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
+import { GENEROUS_TEST_LIMITS } from './test-helpers/limits.js';
 
 describe('health routes', () => {
   it('returns 200 from liveness', async () => {
-    const app = buildApp({ isReady: async () => true });
+    const app = buildApp({ isReady: async () => true, limits: GENEROUS_TEST_LIMITS });
 
     try {
       const response = await app.inject({ method: 'GET', url: '/health/live' });
@@ -20,7 +21,7 @@ describe('health routes', () => {
   });
 
   it('returns 200 from readiness when the check passes', async () => {
-    const app = buildApp({ isReady: async () => true });
+    const app = buildApp({ isReady: async () => true, limits: GENEROUS_TEST_LIMITS });
 
     try {
       const response = await app.inject({ method: 'GET', url: '/health/ready' });
@@ -33,7 +34,7 @@ describe('health routes', () => {
   });
 
   it('returns 503 from readiness when the check returns false', async () => {
-    const app = buildApp({ isReady: async () => false });
+    const app = buildApp({ isReady: async () => false, limits: GENEROUS_TEST_LIMITS });
 
     try {
       const response = await app.inject({ method: 'GET', url: '/health/ready' });
@@ -50,6 +51,7 @@ describe('health routes', () => {
       isReady: async () => {
         throw new Error('database unavailable');
       },
+      limits: GENEROUS_TEST_LIMITS,
     });
 
     try {

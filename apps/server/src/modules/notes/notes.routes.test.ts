@@ -20,6 +20,7 @@ import {
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { MockLlmProvider } from '../../platform/llm/mock.js';
 import type { LlmProvider, LlmRequest } from '../../platform/llm/provider.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
@@ -179,7 +180,11 @@ function appFor(
     voiceId: VOICE_ID,
     now,
   };
-  return { app: buildApp({ isReady: async () => true, db, buildDeps }), llm: inner, recorded };
+  return {
+    app: buildApp({ isReady: async () => true, db, buildDeps, limits: GENEROUS_TEST_LIMITS }),
+    llm: inner,
+    recorded,
+  };
 }
 
 /** Seeds session, topic, frozen packet and one ready lesson (no scenes needed by notes). */

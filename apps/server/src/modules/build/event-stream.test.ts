@@ -7,6 +7,7 @@ import { BUILD_EVENT_STATES, BuildEventViewSchema, type BuildEventView } from '@
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { MockLlmProvider } from '../../platform/llm/mock.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import { recordBuildEvent, type BuildDeps } from '../builder/builder.js';
@@ -38,7 +39,7 @@ beforeAll(async () => {
   };
   // The build routes need `buildDeps`; this file only exercises the GET stream,
   // so an empty registry is enough to register both and seed events directly.
-  app = buildApp({ isReady: async () => true, db, buildDeps });
+  app = buildApp({ isReady: async () => true, db, buildDeps, limits: GENEROUS_TEST_LIMITS });
   baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
 });
 

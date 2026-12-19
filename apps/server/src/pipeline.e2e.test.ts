@@ -15,6 +15,7 @@ import {
 import { buildApp } from './app.js';
 import * as schema from './db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from './db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from './test-helpers/limits.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from './platform/llm/mock.js';
 import { MockTtsProvider } from './platform/tts/mock.js';
 import type { BuildDeps } from './modules/builder/builder.js';
@@ -246,7 +247,7 @@ function depsFor(llm: MockLlmProvider, tts: MockTtsProvider): BuildDeps {
 }
 
 async function startApp(buildDeps: BuildDeps): Promise<{ app: FastifyInstance; baseUrl: string }> {
-  const app = buildApp({ isReady: async () => true, db, buildDeps });
+  const app = buildApp({ isReady: async () => true, db, buildDeps, limits: GENEROUS_TEST_LIMITS });
   const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
   return { app, baseUrl };
 }

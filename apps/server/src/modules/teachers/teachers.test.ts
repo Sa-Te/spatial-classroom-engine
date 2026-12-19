@@ -10,6 +10,7 @@ import { TeacherViewSchema, type TeacherView } from '@sce/contracts';
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 
 /** Signed persona set (`P4-personas`), in ascending id order. */
 const SIGNED_IDS = ['teacher.maya', 'teacher.nia', 'teacher.sol'];
@@ -70,7 +71,7 @@ let db: NodePgDatabase<typeof schema>;
 beforeAll(async () => {
   const prepared = await prepareTestDatabase();
   db = prepared.db;
-  app = buildApp({ isReady: async () => true, db });
+  app = buildApp({ isReady: async () => true, db, limits: GENEROUS_TEST_LIMITS });
 });
 
 afterAll(async () => {
