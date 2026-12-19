@@ -497,8 +497,8 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 
 ## P5 — Evaluation and quality gates
 
-**Status:** complete  
-**Agreed:** human, 2026-12-18; closed 2026-12-19  
+**Status:** complete
+**Agreed:** human, 2026-12-18; closed 2026-12-19
 **Objective:** make quality measurable before release through the documented evaluation tiers and human calibration.
 
 ### Frozen decisions (human, 2026-12-18)
