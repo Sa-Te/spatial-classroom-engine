@@ -7,7 +7,9 @@ out to pnpm. Pure-package unit tests stay in vitest.
 ## Tooling
 
 Python 3.12 pinned by `.python-version`; `uv` with a committed `uv.lock`;
-`pytest` as the only dev dependency; `httpx` as the only runtime dependency.
+`pytest` as the only dev dependency; runtime dependencies are `httpx` plus
+`psycopg[binary]`. `psycopg[binary]` is the recorded `P5-tier3-db` exception to
+the httpx-plus-pytest rule, added only for the narrow Tier 3 SQL helpers.
 
 ```bash
 cd evals
@@ -25,18 +27,18 @@ uv run python -m sce_evals.cli --tier health
 - `--tier` is a required comma-separated list of registry names. T65 registers
   `health`, `0` (contract), `1` (determinism) and `2` (physics); T66 adds `3`.
 - The reserved alias `all` expands to every registered tier in registry order
-  (`health, 0, 1, 2` at T65). An `all` over an empty registry exits 2 rather
-  than passing silently.
+  (`health, 0, 1, 2, 3`). An `all` over an empty registry exits 2 rather than
+  passing silently.
 - `--base-url` defaults to `SCE_EVAL_BASE_URL`, then `http://127.0.0.1:8081`.
   The CLI reads two environment variables: `SCE_EVAL_BASE_URL` and
   `SCE_EVAL_DATABASE_URL`. The harness never reads a `.env` file (see
   `.env.example`) and never prints environment values.
-- Tiers 0, 1 and 2 create sessions. The CLI requires `SCE_EVAL_DATABASE_URL`
-  to end in `/sce_eval` before it constructs the HTTP client; absent or
-  different, it exits 2 with a message naming the variable and the expected
-  database suffix, and makes zero HTTP calls. That guard is a tripwire against
-  running stateful tiers against a server on `sce_dev`, not a proof of
-  isolation.
+- Tiers 0, 1, 2 and 3 create sessions. The CLI requires
+  `SCE_EVAL_DATABASE_URL` to end in `/sce_eval` before it constructs the HTTP
+  client; absent or different, it exits 2 with a message naming the variable
+  and the expected database suffix, and makes zero HTTP calls. That guard is a
+  tripwire against running stateful tiers against a server on `sce_dev`, not a
+  proof of isolation.
 - Output is one JSON object per check on stdout:
   `{"check":"health","detail":"HTTP 200 status ok","status":"pass"}`
   followed by one summary line:
@@ -56,10 +58,11 @@ The `health` check issues `GET {base}/health/live` and passes on HTTP 200 with a
 JSON body whose `status` is `"ok"`. `/health/live` is chosen over
 `/health/ready` because it needs no database.
 
-## Tiers 0-2
+## Tiers 0-3
 
-These tiers measure structure, determinism and geometry only; they make no
-content-quality claim (`P5-scope`). Semantic Tiers 4-7 are deferred.
+These tiers measure structure, determinism, geometry, citation gates and cost
+ledger rows only; they make no content-quality claim (`P5-scope`). Semantic
+Tiers 4-7 are deferred.
 
 - Tier 0 (`0`, contract) walks the route-level fixture table: missing
   `ageGateAccepted` on POST /sessions, an unknown body key on POST /sessions,
@@ -100,8 +103,11 @@ environment values.
 ## Tests
 
 HTTP tests use `httpx.MockTransport`; the suite needs no network, no database
-and no running server. `tests/test_tiers012.py` exercises tiers 0-2 against a
-stateful `MockTransport`; `tests/test_cli.py` also starts a loopback stub server
+and no running server. `tests/test_tier3.py` exercises Tier 3 offline with
+`httpx.MockTransport` and a fake db object implementing `count`, `ledger_rows`,
+`read_packet` and `tamper_packet`, plus guard and negative-control cases;
+`tests/test_tiers012.py` exercises tiers 0-2 against a stateful `MockTransport`;
+`tests/test_cli.py` also starts a loopback stub server
 on `127.0.0.1` for the failure-proof tests. `test_cli.py` scans the harness
 source for forbidden TypeScript imports, subprocess/package-manager shell-outs,
 environment reads other than `SCE_EVAL_BASE_URL` and `SCE_EVAL_DATABASE_URL`,
@@ -112,6 +118,9 @@ prove the scanner is not vacuous.
 
 `fixtures/tier012/` holds the structural fixtures for tiers 0-2: contract cases,
 the physics expected elevation sequence, and a valid lesson shape used by the
-MockTransport tests. They are derived from the code and owned by the tests. No
-labelled fixtures exist yet; they arrive with T67. See `fixtures/README.md` for
-the ground-truth ownership rule.
+MockTransport tests. `fixtures/tier3/grounding_expected.json` holds Tier 3's
+question, expected refusal codes and statuses, expected positive counts,
+expected provider and estimated cost, and expected new-row count for refusals.
+They are derived from the code and owned by the tests. No labelled fixtures
+exist yet; they arrive with T67. See `fixtures/README.md` for the ground-truth
+ownership rule.
