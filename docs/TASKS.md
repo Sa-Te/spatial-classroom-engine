@@ -16,7 +16,23 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T68 — Record P6's hardening decisions in ADR 0020 and resolve OPEN-5, 11, 12 and 13
+
+- **Status:** ready
+- **Files:** docs/adr/0020-p6-hardening-boundary.md (new), docs/SPEC.md, docs/TECHNICAL_DESIGN.md sections 17, 18, 19 and 20, docs/ROADMAP.md, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 "Frozen decisions (human, 2026-12-19)" (do not change); ADR format per AGENTS.md §1.15.
+- **Done when:**
+  - ADR 0020 exists at the next free number, verified with ls docs/adr before choosing it, and records the signed P6 decisions: the no-auth honest claim, the named edge behaviours, the HTTP limit values and rate-limit shape with the in-memory and trustProxy limitations, the log policy, the SSRF split between a live boundary control and an unwired validator, the 0.75 dollar ceiling with its enforcement point and refusal semantics, the one-repair bound, the 30-day retention with query filter and purge, the reference-device profile, the time-to-playable targets, and the accessibility sign-off ownership. It carries no [OPEN] markers.
+  - docs/SPEC.md OPEN-5, OPEN-11, OPEN-12 and OPEN-13 each read Resolved with a pointer to ADR 0020 and the ROADMAP P6 frozen decisions; no other OPEN row changes.
+  - section 17 records the ceiling, the enforcement point, that budget_tokens is an unused placeholder, and the one-repair bound.
+  - section 18 records the time-to-playable metric and its measurement point, the reference-device profile, the asset-budget script obligation, and that fps is never a CI gate.
+  - section 19 records the human sign-off register and that captions and reduced motion are not-yet-applicable rather than passed.
+  - section 20 records the HTTP limits, the rate-limit shape, the trustProxy stance, the log policy, the no-auth claim and the SSRF split.
+  - No heading line is retyped: verify with git diff that no heading shows as removed and re-added, and that en-space heading bytes are intact.
+- **Proving command:** `bash -ic 'pnpm exec prettier --check docs/adr/0020-p6-hardening-boundary.md docs/SPEC.md docs/TECHNICAL_DESIGN.md docs/ROADMAP.md docs/TASKS.md'`
+- **Skill:** documentation-and-adrs.
+- **Estimated:** about 150 changed lines. If the extraction puts it over 260, stop and report.
+- **Out of scope:** any source file, dependency, CI job or test change; any task after T68 (do not start T69).
 
 ## In Review
 

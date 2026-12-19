@@ -1039,21 +1039,29 @@ The `evals` job runs `uv run python -m sce_evals.cli --tier all` from `evals/` w
 | Notes | $0.01–0.03 |
 | **Total** | **≈ $0.10–0.50** |
 
-Controls: one repair retry then hard failure; per-session token ceiling enforced server-side; cheap models for repair and critic; cost ledger row per artefact; evidence-packet cache keyed on a privacy-safe hash of the topic.
+Controls: one repair retry then hard failure; $0.75 per-session cost ceiling across all artefact kinds; cheap models for repair and critic; cost ledger row per artefact; evidence-packet cache keyed on a privacy-safe hash of the topic.
 
-The ledger stores the adapter-supplied price instead of computing one: P2 writes `'0.000000'` because the mock bills nothing and no price table exists. `units` records the provider calls, so the rows reconcile against an invoice even when the price is zero. The budget ceiling and any enforcement are P6's (`OPEN-13`); T26A adds neither.
+The ledger stores the adapter-supplied price instead of computing one: P2 writes `'0.000000'` because the mock bills nothing and no price table exists. `units` records the provider calls, so the rows reconcile against an invoice even when the price is zero. The per-session ceiling is $0.75 across all artefact kinds (`OPEN-13` resolved; P6-cost, ADR 0020). One shared guard is called before every provider call at builder stage boundaries and in the tutor and notes routes: it sums `cost_entries.estimated_cost` for the session and refuses at or above the ceiling with the typed code `COST_CEILING_REACHED`. No contract changes: the error-code schema is pattern-only. A refusal stops further provider calls, records a failed build event carrying that code, and writes no answer, note or ledger row for the refused call; there is no silent degradation to a cheaper model, because none exists. With every mock at `0.000000` the ceiling cannot be exercised by real spend: the proof is seeded non-zero ledger rows plus a priced fake adapter, and that proves the mechanism, not real-provider billing. `sessions.budget_tokens` stays a written-not-read placeholder, recorded as unused rather than left unexplained.
+
+The repair retry bound is at most one repair and then a typed failure, shipped as a small bounded wrapper in `platform/llm` with a scripted fake provider proving no third call. No production caller exists until the real-provider ADR lands, so it is a contract-level bound today (P6-repair, ADR 0020).
 
 ## 18  Performance budgets
 
 | **Budget** | **Target** | **Checked by** |
 | --- | --- | --- |
 | DOM shell interactive | before any heavy asset loads | manual + trace |
-| Classroom asset transfer | ≤ 10 MB compressed | asset budget script |
-| Teacher avatar | ≤ 5 MB | asset budget script |
-| Texture | ≤ 2K unless ADR’d | asset budget script |
-| Frame rate | ≥ 30 fps on the reference device | manual profile |
+| Classroom asset transfer | ≤ 10 MB compressed | asset budget script (P6 reports zero custom assets; not a pass) |
+| Teacher avatar | ≤ 5 MB | asset budget script (P6 reports zero custom assets; not a pass) |
+| Texture | ≤ 2K unless ADR’d | asset budget script (P6 reports zero custom assets; not a pass) |
+| Frame rate | ≥ 30 fps on the reference device (manual profile at release; no CI gate, P6 makes no fps claim) | manual profile (P7 release obligation) |
 | Timeline tick cost | ≤ 1 ms per frame | benchmark test |
-| Time to playable lesson | published target, measured per release | pipeline metric |
+| Time to playable lesson | p95 ≤ 60 s and p50 ≤ 30 s, measured per release with mock providers first | pipeline metric |
+
+Time-to-playable is p95 ≤ 60 s and p50 ≤ 30 s from `POST /api/v1/sessions/:id/build` to the first playable lesson frame, measured per release with mock providers first, where it is expected to be near-instant (`OPEN-12` resolved; ADR 0020).
+
+The reference device for the 30 fps floor is an Apple MacBook Air M1 (8 GB RAM) running Chromium stable at a 1280x720 viewport, profiled manually at release. If that machine is unavailable, the closest matching 2020-or-later laptop with integrated graphics is used and its exact model recorded with the profile. P6 ships the protocol and makes no fps claim: headless SwiftShader cannot stand in, fps is never a CI gate, and the measurement is a P7 release obligation (`OPEN-11` resolved; ADR 0020).
+
+P6 creates the asset-budget script and makes it measure real built asset sizes against the documented transfer, avatar and texture budgets, reporting zero custom assets rather than claiming a pass on placeholders. P6 also measures the existing 50 ms drift ceiling and time-to-playable (P6-perf, ADR 0020).
 
 ## 19  Accessibility contract
 
@@ -1196,18 +1204,30 @@ Level A and AA criteria not listed above do not apply to this DOM-only UI: it ha
 T54B's new controls and pages are in this same enumeration: the Generate notes button, the notes region, the share link, the share page region and its error alert region, and the `/start` session link; the notes view and the share page add no other data entry and no page-level navigation beyond those links.
 T55's new controls and regions join this same enumeration: the labelled report textarea is the third labelled data entry alongside T53's entry form and T54A's ask-panel form, plus the Report button, the moderation state region, the Pause lesson and Resume lesson buttons, the nothing-detected/status region, and the error alert region. Heading hierarchy stays consistent without skipping: session page h1 → panels use h2 headings, and ModerationControls adds an h2 `Moderation` heading under the page h1.
 
+P6 records the accessibility sign-off ownership and evidence boundary (P6-a11y, ADR 0020). The 19 requires-human-sign-off rows in the table above stay the human's: they are closed against a recorded, dated sign-off register or sheet, and no agent ticks them. Automated browser evidence P6 adds covers real Tab traversal and activation, no keyboard trap, focus order, 200% zoom and reflow, text spacing, absence of reduced-motion-gated motion, visible narration and transcript, and 44 px targets. Captions are recorded as not-yet-applicable because no audio ships, and reduced motion is recorded as no motion to disable rather than marked passed. P6 adds no automated accessibility dependency.
+
 ## 20  Security posture
 
 | **Threat** | **Control** |
 | --- | --- |
 | Injection via retrieved content | evidence is a data block; tools are allowlisted; no instruction interpolation |
 | Model output as executable | primitives only; no HTML, ever |
-| SSRF on search/fetch | scheme + host allowlist, private-range block, redirect re-validation, timeout |
-| Secret exposure | server-side only; no NEXT_PUBLIC_* key; masked in logs |
-| Cost exhaustion | per-session ceiling, rate limits, hard stops, ledger |
-| Cross-session access | unguessable ids; ownership check on every read and write |
+| SSRF on search/fetch | live platform boundary test forbids raw `fetch(` outside the platform module; tested but unwired allowlist guard (scheme + host allowlist, private/loopback/link-local IPv4 and IPv6 blocked, redirect re-validation, timeout) deferred to the first real provider adapter (ADR 0020) |
+| Secret exposure | server-side only; no NEXT_PUBLIC_*_API_KEY; one logger correlation id with method/route/status/duration only; source and client-bundle scan for `*_API_KEY` and `NEXT_PUBLIC_*_API_KEY` proves absence while no provider adapter exists (ADR 0020) |
+| Cost exhaustion | $0.75 per-session ceiling across all artefact kinds; shared pre-provider-call guard with `COST_CEILING_REACHED` refusal; rate limits (60 GET/min, 10 POST/min per route per IP); hard stops; ledger (ADR 0020) |
+| Cross-session access | no authentication, no accounts and no cross-session ownership: UUIDs are bearer capabilities; rate limits are availability and cost protection, not authorization (P6-no-auth, ADR 0020) |
+| Oversized or slow requests | 64 KiB body limit (413 over-size); 15 s request and handler timeout; 10 s connection timeout; SSE build-events route exempt from request timeout but bounded by its 5-minute stream deadline (ADR 0020) |
+| Request flood | per-route and per-IP in-memory rate limit: 60 GET/min and 10 POST/min; 429 with `Retry-After` and the standard API envelope (ADR 0020) |
 | Moderation false positives | ladder, reversibility, sensitivity profile, human-only permanent removal |
 | Supply chain | pinned deps, lockfile, advisory checks, dependency budget |
+
+**P6 hardening boundary (P6-no-auth, P6-boundary, ADR 0020).** P6 is a no-authentication phase: it claims no authentication, no accounts and no cross-session ownership. Session and note UUIDs are bearer capabilities; rate limits are availability and cost protection, not authorization. The earlier `unguessable ids; ownership check on every read and write` claim is withdrawn: no ownership check exists to claim. A future auth decision belongs to P7 or a separately signed phase and would touch every route and UI. P6 is controls, measurements and records, not new product capability: the edge behaviours it changes are 413 over-size, 429 over-rate, request timeout, cost-ceiling refusal, expired-session 404 and purge deletion.
+
+**HTTP limits and rate-limit shape (P6-limits).** Fastify gets explicit limits with production defaults in code: body limit 64 KiB (413 over-size), request and handler timeout 15 s (request timeout), and connection timeout 10 s. The SSE build-events route is exempt from the request timeout but bounded by its own 5-minute stream deadline. Rate limits are per route and per IP in memory: 60 GET/min and 10 POST/min, returning 429 with `Retry-After` and the standard API envelope. `@fastify/rate-limit` is the implementation — the same first-party family as `@fastify/cors` — and is configured per route. The limit configuration is injected into `buildApp` so tests pass generous limits rather than switching the check off, and at least one test exercises the production defaults. `trustProxy` stays off until P7 configures the edge; P7 must add edge enforcement too, with the in-app values as the contract. In-memory-per-process rate limiting is a recorded limitation for any future multi-instance deployment.
+
+**Log policy (P6-log).** One logger uses the request id as correlation id and records method, route, status and duration only. Learner text, topic text, generated content and any key never appear in a log, proved by a session-scoped sentinel test through the real logger. The source and client-bundle scan for `*_API_KEY` and `NEXT_PUBLIC_*_API_KEY` is a live control that proves absence today; with no provider adapter it can prove no more than absence, and the record says so.
+
+**SSRF split (P6-ssrf).** The outbound fetch allowlist ships as a tested guard inside the platform module: scheme and host allowlist, private, loopback and link-local IPv4 and IPv6 ranges blocked, redirect hops re-validated, and an enforced timeout. The platform boundary test that forbids raw `fetch(` outside the platform module is a live control today. The allowlist validator has no production caller until the first real provider adapter, recorded as a deferral: DoD item 2 is met as a live boundary control plus a tested but unwired guard, not as a production-exercised control (ADR 0020).
 
 ### 20.1  Moderation contract vocabulary (T41, ADR 0019)
 
