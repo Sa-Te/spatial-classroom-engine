@@ -16,7 +16,25 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T73 — Provider repair retry bound (tested, unwired)
+
+- **Status:** ready
+- **Files:** apps/server/src/platform/llm/repair.ts (new), apps/server/src/platform/llm/repair.test.ts (new), docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §17, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 frozen rows P6-repair, P6-repair-contract, P6-repair-accounting, P6-repair-fences and P6-repair-unwired-pin (do not change); `ProviderErrorCode`, `ProviderError`, `LlmProvider`, `LlmRequest` from apps/server/src/platform/llm/provider.ts (read and use the real types; do not restate the error union locally).
+- **Done when:**
+  - repair.ts exports completeWithRepair<T>(provider, request, schema) returning a discriminated result: { ok: true, value, attempts, units } or { ok: false, refusal: RepairRefusal }. It never throws for a schema failure and never returns undefined.
+  - Happy path: one provider call, value returned, attempts 1, units 1; the recording fake shows exactly one call with the original promptVersion.
+  - Schema mismatch then success: exactly two calls. The second request has the same kind and the same schema, a promptVersion ending ':repair', and a user string containing a failure summary whose length is capped in code and asserted in a test. Result ok, attempts 2, units 2.
+  - Schema mismatch twice: typed refusal with code REPAIR_EXHAUSTED naming attempts 2 and the underlying provider code, and the scripted fake proves the provider was called exactly twice — no third call.
+  - PROVIDER_ABORTED and PROVIDER_NO_FIXTURE are rethrown unchanged after exactly one call; the fake proves no repair was attempted for either.
+  - The unwired pin: a test asserts no file under apps/server/src outside platform/ imports repair.ts, with a positive control that catches a planted import; the platform boundary test still forbids node:fs, node:http, node:https and node:net under platform/.
+  - repair.ts imports only provider types and standard language features: a source scan asserts no db, drizzle, ledger, schema, fetch, clock or randomness, with a positive control; and asserts no ledger insert and no cost import — the wrapper writes no row.
+  - §17 records the bound, the repaired-versus-rethrown split, the accounting fields, the fence-strip ownership and the unwired status (DoD item 2's deferral stands).
+  - No dependency, no lockfile change, no contract change, no route, no real adapter, no T74 work.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/platform/llm && pnpm typecheck && pnpm format:check`
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 110 non-test lines. If your extraction puts it over 240, stop and report before writing code.
+- **Out of scope:** any dependency, lockfile, contract, route, real adapter, T74 work.
 
 ## In Review
 
@@ -88,6 +106,7 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **T70 reviewer lows carried, not fixed:** the 77-character commit subject (`feat(server): add the request log policy and the secret and log-content scans`, over AGENTS §1.16 72 limit); and the web env-scan regex matching only dotted/bracket-literal env reads, not bare/destructured `process.env`.
 - **T71 non-blocking lows carried, not fixed:** `FETCH_FAILED` catch swallows `AbortError` so the timeout wins by microtask ordering today; boundary fetch text patterns also match comments and strings.
 - **T72 evals tier 3 note:** the evals tier 3 suite creates sessions whose mock spend is `0.000000`, so the cost ceiling does not disturb it.
+- **P6-repair deferral stands:** the repair wrapper has no production caller until the real-provider ADR; the ledger does not yet record repair units because no production path uses the wrapper.
 
 ## Done
 
