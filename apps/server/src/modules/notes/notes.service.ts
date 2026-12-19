@@ -13,6 +13,7 @@ import {
 } from '@sce/contracts';
 
 import * as schema from '../../db/schema.js';
+import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
 import { recordCost } from '../cost/ledger.js';
 import { getLessonView } from '../lesson/lesson.js';
 import { renderNoteMarkdown } from './note-markdown.js';
@@ -24,7 +25,7 @@ type Database = NodePgDatabase<typeof schema>;
 const ZERO_COST = '0.000000';
 const RENDERED_FORMAT = 'markdown' as const;
 
-export type NoteFailureCode = 'LESSON_NOT_READY' | NotesRefusalCode;
+export type NoteFailureCode = 'LESSON_NOT_READY' | 'COST_CEILING_REACHED' | NotesRefusalCode;
 
 export interface CreateNoteDeps extends NotesDeps {
   /** Injected clock; the route supplies it and tests pin NOW through buildDeps.now. */
@@ -52,6 +53,18 @@ export async function createNote(
       ok: false,
       code: 'LESSON_NOT_READY',
       message: `Session \`${sessionId}\` has no ready lesson yet.`,
+    };
+  }
+
+  // §17: the shared guard runs before the provider call; a refusal writes nothing.
+  const budget = await checkSessionBudget(db, sessionId);
+  if (!budget.ok) {
+    return {
+      ok: false,
+      code: 'COST_CEILING_REACHED',
+      message:
+        `Session \`${sessionId}\` has spent $${budget.spentUsd}, meeting the ` +
+        `$${PER_SESSION_COST_CEILING_USD} per-session cost ceiling.`,
     };
   }
 

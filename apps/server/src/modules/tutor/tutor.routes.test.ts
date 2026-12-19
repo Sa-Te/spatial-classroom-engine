@@ -284,6 +284,16 @@ async function seedReadyLesson(): Promise<{ sessionId: string; lessonId: string 
   return { sessionId: session.id, lessonId: lesson.id };
 }
 
+/** Priced rows are seeded by SQL: every mock provider writes ZERO_COST '0.000000'. */
+async function seedSpentCost(sessionId: string, estimatedCost: string): Promise<void> {
+  await pool.query(
+    `insert into cost_entries
+       (session_id, provider, model, prompt_version, artefact_kind, artefact_id, units, estimated_cost)
+     values ($1, 'seed', $2, $3, 'lesson', $4, 1, $5)`,
+    [sessionId, MODEL, PROMPT_VERSION, '99999999-9999-4999-8999-999999999999', estimatedCost],
+  );
+}
+
 async function postQuestion(
   app: FastifyInstance,
   sessionId: string,
@@ -426,6 +436,66 @@ describe('POST /api/v1/sessions/:id/questions', () => {
 
       // No question text is stored anywhere in the persisted rows.
       expect(JSON.stringify(answerRows)).not.toContain(SENTINEL);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses 402 COST_CEILING_REACHED at the ceiling, with no provider call and unchanged ledger counts', async () => {
+    const { sessionId } = await seedReadyLesson();
+    await seedSpentCost(sessionId, '0.750000');
+    const { app, llm } = appFor(ANSWER_FIXTURE);
+    try {
+      const before = await tableCounts();
+      const callsBefore = llm.callCount;
+      const response = await postQuestion(app, sessionId, { text: 'Why?', atMs: 4000 });
+
+      expect(response.statusCode).toBe(402);
+      const envelope = ApiErrorSchema.parse(response.json());
+      expect(envelope.error.code).toBe('COST_CEILING_REACHED');
+      expect(envelope.error.retryable).toBe(false);
+      expect(envelope.error.requestId.length).toBeGreaterThan(0);
+      expect(envelope.error.message).toContain('0.750000');
+      expect(llm.callCount).toBe(callsBefore);
+
+      const after = await tableCounts();
+      expect(after).toEqual(before);
+      expect(Number(after.tutor_answers)).toBe(Number(before.tutor_answers));
+      expect(Number(after.notes)).toBe(Number(before.notes));
+      expect(Number(after.cost_entries)).toBe(Number(before.cost_entries));
+      expect(Number(after.build_events)).toBe(Number(before.build_events));
+
+      const answerRows = await db
+        .select({ id: schema.tutorAnswers.id })
+        .from(schema.tutorAnswers)
+        .where(eq(schema.tutorAnswers.sessionId, sessionId));
+      expect(answerRows).toEqual([]);
+      const costRows = await db
+        .select({ id: schema.costEntries.id })
+        .from(schema.costEntries)
+        .where(eq(schema.costEntries.sessionId, sessionId));
+      expect(costRows).toHaveLength(1); // only the seeded priced row
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still answers 200 and writes one ledger row at 0.749999, just below the ceiling', async () => {
+    const { sessionId } = await seedReadyLesson();
+    await seedSpentCost(sessionId, '0.749999');
+    const { app, llm } = appFor(ANSWER_FIXTURE);
+    try {
+      const before = await tableCounts();
+      const response = await postQuestion(app, sessionId, { text: 'Why?', atMs: 4000 });
+
+      expect(response.statusCode).toBe(200);
+      expect(TutorAnswerSchema.safeParse(response.json()).success).toBe(true);
+      expect(llm.callCount).toBe(1);
+      const after = await tableCounts();
+      expect(Number(after.tutor_answers)).toBe(Number(before.tutor_answers) + 1);
+      expect(Number(after.cost_entries)).toBe(Number(before.cost_entries) + 1);
+      expect(after.notes).toBe(before.notes);
+      expect(after.build_events).toBe(before.build_events);
     } finally {
       await app.close();
     }

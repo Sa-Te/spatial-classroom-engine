@@ -16,6 +16,7 @@ import {
 import { resolve, type UtteranceMeasurement } from '@sce/timeline';
 
 import * as schema from '../../db/schema.js';
+import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
 import { recordCost } from '../cost/ledger.js';
 import { getLessonView } from '../lesson/lesson.js';
 import { runTutor, type TutorDeps, type TutorRefusalCode } from './tutor.js';
@@ -25,7 +26,8 @@ type Database = NodePgDatabase<typeof schema>;
 /** P2/P4 mocks bill nothing; pricing belongs to the adapter (§13.1). */
 const ZERO_COST = '0.000000';
 
-export type TutorAnswerFailureCode = 'VALIDATION_FAILED' | 'LESSON_NOT_READY' | TutorRefusalCode;
+export type TutorAnswerFailureCode =
+  'VALIDATION_FAILED' | 'LESSON_NOT_READY' | 'COST_CEILING_REACHED' | TutorRefusalCode;
 
 export type TutorAnswerOutcome =
   | { readonly ok: true; readonly answer: TutorAnswer }
@@ -64,6 +66,18 @@ export async function answerTutorQuestion(
       message:
         `\`atMs\` ${question.atMs} is outside [0, ${lessonDurationMs}], ` +
         "the lesson's resolved duration in milliseconds.",
+    };
+  }
+
+  // §17: the shared guard runs before the provider call; a refusal writes nothing.
+  const budget = await checkSessionBudget(db, sessionId);
+  if (!budget.ok) {
+    return {
+      ok: false,
+      code: 'COST_CEILING_REACHED',
+      message:
+        `Session \`${sessionId}\` has spent $${budget.spentUsd}, meeting the ` +
+        `$${PER_SESSION_COST_CEILING_USD} per-session cost ceiling.`,
     };
   }
 

@@ -6,6 +6,7 @@ import { buildSceneGraph } from '@sce/scene/graph';
 
 import * as schema from '../../db/schema.js';
 import { runComposer, type ComposerLlm } from '../composer/compose.js';
+import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
 import { recordCost } from '../cost/ledger.js';
 import {
   runDirector,
@@ -46,7 +47,12 @@ type BuildState = keyof typeof STAGE_MESSAGES | 'failed';
 
 /** Closed: no provider code may enter the build vocabulary or an event payload. */
 type BuildFailureCode =
-  'RESEARCH_FAILED' | 'PLAN_FAILED' | 'COMPOSE_FAILED' | 'DIRECT_FAILED' | 'VALIDATION_FAILED';
+  | 'RESEARCH_FAILED'
+  | 'PLAN_FAILED'
+  | 'COMPOSE_FAILED'
+  | 'DIRECT_FAILED'
+  | 'VALIDATION_FAILED'
+  | 'COST_CEILING_REACHED';
 
 /**
  * P2's mocks bill nothing. The adapter owns pricing, so the builder supplies the
@@ -95,6 +101,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
   try {
     await recordBuildEvent(db, sessionId, 'queued');
     await recordBuildEvent(db, sessionId, 'researching');
+    const researchBudget = await refuseIfOverBudget(db, sessionId);
+    if (researchBudget !== null) return researchBudget;
     const research = await runResearch(topic, { llm, db, model, promptVersion, now: clock });
     // The packet row exists, so its id is a real artefact_id; the ledger never
     // invents an id and never prices a call.
@@ -108,6 +116,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
 
     stage = 'PLAN_FAILED';
     await recordBuildEvent(db, sessionId, 'planning');
+    const planBudget = await refuseIfOverBudget(db, sessionId);
+    if (planBudget !== null) return planBudget;
     const planned = await runPlanner(research.packet, audience, { llm, model, promptVersion });
     if (!planned.ok) return fail(db, sessionId, stage, planned.refusal.message);
     const [lesson] = await db
@@ -133,6 +143,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
 
     stage = 'COMPOSE_FAILED';
     await recordBuildEvent(db, sessionId, 'composing');
+    const composeBudget = await refuseIfOverBudget(db, sessionId);
+    if (composeBudget !== null) return composeBudget;
     const composed = await runComposer(planned.plan, audience, { llm, model, promptVersion });
     if (!composed.ok) return fail(db, sessionId, stage, composed.refusal.message);
     const scenes: SceneWork[] = [];
@@ -162,6 +174,8 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     await recordBuildEvent(db, sessionId, 'directing');
     const directed: DirectedScene[] = [];
     for (const scene of scenes) {
+      const directBudget = await refuseIfOverBudget(db, sessionId);
+      if (directBudget !== null) return directBudget;
       const result = await runDirector(
         { sceneSpec: scene.spec, narrationText: scene.narrationText },
         { llm, tts, model, promptVersion, voiceId },
@@ -272,4 +286,21 @@ async function fail(
   const payload: BuildFailurePayload = { code, message, ...detail };
   await recordBuildEvent(db, sessionId, 'failed', { ...payload });
   return { ok: false, code, payload };
+}
+
+/**
+ * The shared pre-provider-call guard (§17): at or above the ceiling the build
+ * stops with the typed refusal and no provider call happens for this stage.
+ */
+async function refuseIfOverBudget(db: Database, sessionId: string): Promise<BuildResult | null> {
+  const budget = await checkSessionBudget(db, sessionId);
+  if (budget.ok) {
+    return null;
+  }
+  return fail(
+    db,
+    sessionId,
+    'COST_CEILING_REACHED',
+    `Session \`${sessionId}\` has spent $${budget.spentUsd}, meeting the $${PER_SESSION_COST_CEILING_USD} per-session cost ceiling.`,
+  );
 }

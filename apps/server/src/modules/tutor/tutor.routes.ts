@@ -14,12 +14,13 @@ const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 /** Same guard as T20/T25B/T26B: a non-uuid path is a 400, never Postgres's `22P02`. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ErrorStatus = 400 | 404 | 422 | 502;
+type ErrorStatus = 400 | 402 | 404 | 422 | 502;
 
 /** The request was valid when the generated output was not: 502 or 422 (§14). */
 const FAILURE_STATUS: Record<TutorAnswerFailureCode, ErrorStatus> = {
   VALIDATION_FAILED: 400,
   LESSON_NOT_READY: 404,
+  COST_CEILING_REACHED: 402,
   TUTOR_ANSWER_INVALID: 502,
   TUTOR_CITATION_UNRESOLVED: 422,
   TUTOR_RESUME_OUT_OF_RANGE: 422,

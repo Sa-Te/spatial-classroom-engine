@@ -16,7 +16,26 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T72 — Per-session cost ceiling enforcement
+
+- **Status:** ready
+- **Files:** apps/server/src/modules/cost/budget.ts (new), budget.test.ts (new), apps/server/src/modules/builder/builder.ts and builder.test.ts, apps/server/src/modules/tutor/tutor.service.ts, tutor.routes.ts, tutor.routes.test.ts, apps/server/src/modules/notes/notes.service.ts, notes.routes.ts, notes.routes.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §14 and §17, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 frozen rows P6-cost, P6-cost-arithmetic, P6-cost-boundary, P6-cost-status, P6-cost-enforcement and P6-cost-proof (do not change); ApiError envelope in packages/contracts/src/errors.ts (pattern-only codes, no contract change).
+- **Done when:**
+  - budget.ts exports PER_SESSION_COST_CEILING_USD = '0.75' and one function checkSessionBudget(db, sessionId) returning either ok with the spent total as a numeric string, or a refusal carrying code COST_CEILING_REACHED and that total. It never throws and never returns undefined.
+  - The sum and the comparison are numeric in SQL; no float arithmetic on money anywhere. A test pins the boundary with seeded rows: exactly 0.750000 refuses, 0.749999 allows, and a sum built from several fractional rows (for example 0.25 + 0.25 + 0.25) refuses rather than drifting below.
+  - A source scan asserts no module outside budget.ts contains the literal 0.75, with a positive control that catches a planted one.
+  - Builder: each provider-calling stage checks the budget before its provider call. With a seeded spent total at or above the ceiling, the build stops, the last build event is failed carrying COST_CEILING_REACHED, later stages never run, ready_at stays null, and no artefact or ledger row exists for the refused stage. A below-ceiling control still completes all seven stages.
+  - Tutor route: POST /api/v1/sessions/:id/questions returns 402 with code COST_CEILING_REACHED (parsed by ApiErrorSchema), writes zero new tutor_answers and zero new cost_entries rows, and the LLM provider is not called (call count unchanged). Below the ceiling the route still returns 200 and writes one ledger row.
+  - Notes route: POST /api/v1/sessions/:id/notes returns 402 with the same code, zero new notes and cost_entries rows, provider not called; below the ceiling still 201 with one ledger row.
+  - The four ledgers' counts (tutor_answers, notes, cost_entries, build_events) are asserted before and after every refusal, as the earlier route tasks do.
+  - Unit tests exercise checkSessionBudget against a priced fake ledger; the test file header states that mock costs are all 0.000000, so this proves the mechanism and not real-provider billing.
+  - §17 records the ceiling, the enforcement points, the refusal code and 402, absence of silent degradation, the mechanism-only caveat and budget_tokens as an unused placeholder; §14 records the 402 on both routes.
+  - No dependency, no lockfile change, no contract change, no migration, no scheduler or purge work, no T73 or later task.
+- **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/modules/cost src/modules/builder src/modules/tutor src/modules/notes && pnpm typecheck && pnpm format:check`
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 220 non-test lines. If your extraction puts it over 300, stop and report before writing code; the pre-approved split is T72A (budget.ts and the builder) and T72B (the two routes).
+- **Out of scope:** any dependency, lockfile, contract, migration, scheduler or purge work, T73 or later task.
 
 ## In Review
 
@@ -86,6 +105,8 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **T70 judge execution without result (recorded 2026-12-19):** T70's judge returned no text on two invocations (first compact block then one narrower retry); recorded as an execution without a result, not approval.
 - **DoD item 2 deferral stands:** the outbound fetch allowlist validator has no production caller until the first real provider adapter; the live control today is the platform boundary test forbidding raw fetch outside `platform/`.
 - **T70 reviewer lows carried, not fixed:** the 77-character commit subject (`feat(server): add the request log policy and the secret and log-content scans`, over AGENTS §1.16 72 limit); and the web env-scan regex matching only dotted/bracket-literal env reads, not bare/destructured `process.env`.
+- **T71 non-blocking lows carried, not fixed:** `FETCH_FAILED` catch swallows `AbortError` so the timeout wins by microtask ordering today; boundary fetch text patterns also match comments and strings.
+- **T72 evals tier 3 note:** the evals tier 3 suite creates sessions whose mock spend is `0.000000`, so the cost ceiling does not disturb it.
 
 ## Done
 
