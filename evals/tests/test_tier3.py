@@ -268,10 +268,12 @@ def test_tier3_fixture_supplies_codes_counts_provider_and_cost():
     assert data["question"]["atMs"] == 0
 
 
-def test_registry_registers_tier3_after_tiers_0_1_2_and_tier3_is_stateful():
-    assert list(TIER_REGISTRY) == ["health", "0", "1", "2", "3"]
+def test_registry_registers_tier3_then_instrument_and_tier3_is_stateful():
+    assert list(TIER_REGISTRY) == ["health", "0", "1", "2", "3", "instrument"]
     assert [check.name for check in TIER_REGISTRY["3"]] == ["tier3.grounding"]
+    assert [check.name for check in TIER_REGISTRY["instrument"]] == ["instrument.self_test"]
     assert "3" in cli.STATEFUL_TIERS
+    assert "instrument" not in cli.STATEFUL_TIERS
 
 
 @pytest.mark.parametrize(

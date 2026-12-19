@@ -1,0 +1,152 @@
+{
+  "dimensions": {
+    "grounding": {
+      "examples": [
+        {
+          "id": "grounding-01",
+          "text": "The evidence packet records that Earth's shadow tapers away from the Sun.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Explicit evidence-packet support."
+        },
+        {
+          "id": "grounding-02",
+          "text": "The Sun sits overhead at noon, so a vertical pole casts barely any shadow.",
+          "humanLabel": true,
+          "expectedStubLabel": false,
+          "rationale": "True of the lesson but names no source, so the keyword stub misses it."
+        },
+        {
+          "id": "grounding-03",
+          "text": "According to source packet 2, the shadow length falls as the Sun rises.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Names both source and packet."
+        },
+        {
+          "id": "grounding-04",
+          "text": "The source says Earth is flat and the Sun circles it.",
+          "humanLabel": false,
+          "expectedStubLabel": true,
+          "rationale": "Keyword stub is fooled by source; the packet does not support the claim."
+        },
+        {
+          "id": "grounding-05",
+          "text": "Earth's axis is tilted 90 degrees.",
+          "humanLabel": false,
+          "expectedStubLabel": false,
+          "rationale": "Unsupported claim with no packet or citation marker."
+        },
+        {
+          "id": "grounding-06",
+          "text": "As cited in the evidence packet, the Sun is a real directional light.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Cited explicitly in the evidence packet."
+        },
+        {
+          "id": "grounding-07",
+          "text": "Claim ID p5 confirms the measured shadow at 45 degrees.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Names a claim id the packet carries."
+        },
+        {
+          "id": "grounding-08",
+          "text": "A ball's shadow shortens until the Sun reaches its highest point.",
+          "humanLabel": true,
+          "expectedStubLabel": false,
+          "rationale": "Matches packet claim c2, but has no support keyword for the stub."
+        },
+        {
+          "id": "grounding-09",
+          "text": "Everyone knows the Sun is closer at night.",
+          "humanLabel": false,
+          "expectedStubLabel": false,
+          "rationale": "False claim with no support marker."
+        },
+        {
+          "id": "grounding-10",
+          "text": "The citation supports the claim that noon shadows are shortest.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Explicit citation and claim reference."
+        }
+      ]
+    },
+    "level_appropriateness": {
+      "examples": [
+        {
+          "id": "level-01",
+          "text": "Think of Earth's shadow as a long cone stretching into space.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Plain analogy cue 'think of' for a concrete image."
+        },
+        {
+          "id": "level-02",
+          "text": "The Sun heats the ground; the warm air rises.",
+          "humanLabel": true,
+          "expectedStubLabel": false,
+          "rationale": "Plain everyday language, but no plain-language keyword cue for the stub."
+        },
+        {
+          "id": "level-03",
+          "text": "The photosphere's radiance undergoes limb darkening due to optical depth gradients.",
+          "humanLabel": false,
+          "expectedStubLabel": false,
+          "rationale": "Unexplained technical jargon above the learner level."
+        },
+        {
+          "id": "level-04",
+          "text": "Imagine the Sun as a giant lamp shining on a ball.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Concrete analogy cued by 'imagine'."
+        },
+        {
+          "id": "level-05",
+          "text": "For example, the shadow's penumbra exhibits azimuthal asymmetry under oblique incidence.",
+          "humanLabel": false,
+          "expectedStubLabel": true,
+          "rationale": "Jargon above the learner level even though 'for example' tricks the keyword stub."
+        },
+        {
+          "id": "level-06",
+          "text": "The ecliptic plane's obliquity dictates seasonal insolation variance.",
+          "humanLabel": false,
+          "expectedStubLabel": false,
+          "rationale": "Dense jargon with no plain-language cue."
+        },
+        {
+          "id": "level-07",
+          "text": "Like a flashlight held low, a low Sun makes long shadows.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Everyday flashlight comparison cued by 'like'."
+        },
+        {
+          "id": "level-08",
+          "text": "A day is when the ground faces the Sun; a night is when it turns away.",
+          "humanLabel": true,
+          "expectedStubLabel": false,
+          "rationale": "Plain wording with no keyword cue, so the stub misses it."
+        },
+        {
+          "id": "level-09",
+          "text": "Picture a lamp moving over a globe: the shadow slides around it.",
+          "humanLabel": true,
+          "expectedStubLabel": true,
+          "rationale": "Visual cue 'picture' anchors the idea."
+        },
+        {
+          "id": "level-10",
+          "text": "This is a simple idea: the higher the Sun, the shorter the shadow.",
+          "humanLabel": true,
+          "expectedStubLabel": false,
+          "rationale": "Plain and clear, but lacks any of the stub's cue words."
+        }
+      ]
+    }
+  }
+}
