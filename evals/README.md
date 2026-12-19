@@ -24,11 +24,12 @@ cd evals
 uv run python -m sce_evals.cli --tier health
 ```
 
-- `--tier` is a required comma-separated list of registry names. T65 registers
-  `health`, `0` (contract), `1` (determinism) and `2` (physics); T66 adds `3`.
+- `--tier` is a required comma-separated list of registry names. Registered
+  tiers are `health`, `0` (contract), `1` (determinism), `2` (physics), `3`
+  (grounding) and `instrument` (labelled-fixture self-test, registered at T67).
 - The reserved alias `all` expands to every registered tier in registry order
-  (`health, 0, 1, 2, 3`). An `all` over an empty registry exits 2 rather than
-  passing silently.
+  (`health, 0, 1, 2, 3, instrument`). An `all` over an empty registry exits 2
+  rather than passing silently.
 - `--base-url` defaults to `SCE_EVAL_BASE_URL`, then `http://127.0.0.1:8081`.
   The CLI reads two environment variables: `SCE_EVAL_BASE_URL` and
   `SCE_EVAL_DATABASE_URL`. The harness never reads a `.env` file (see
@@ -107,6 +108,8 @@ and no running server. `tests/test_tier3.py` exercises Tier 3 offline with
 `httpx.MockTransport` and a fake db object implementing `count`, `ledger_rows`,
 `read_packet` and `tamper_packet`, plus guard and negative-control cases;
 `tests/test_tiers012.py` exercises tiers 0-2 against a stateful `MockTransport`;
+`tests/test_judge_instrument.py` exercises the instrument self-test offline with
+21 tests and no server or database;
 `tests/test_cli.py` also starts a loopback stub server
 on `127.0.0.1` for the failure-proof tests. `test_cli.py` scans the harness
 source for forbidden TypeScript imports, subprocess/package-manager shell-outs,
@@ -121,6 +124,8 @@ the physics expected elevation sequence, and a valid lesson shape used by the
 MockTransport tests. `fixtures/tier3/grounding_expected.json` holds Tier 3's
 question, expected refusal codes and statuses, expected positive counts,
 expected provider and estimated cost, and expected new-row count for refusals.
-They are derived from the code and owned by the tests. No labelled fixtures
-exist yet; they arrive with T67. See `fixtures/README.md` for the ground-truth
-ownership rule.
+They are derived from the code and owned by the tests.
+`fixtures/labelled/rubric_labels.json` holds the 10 grounding plus 10
+level_appropriateness labelled examples owned by named human calibration owner
+TJ and approved 2026-12-19 under `fixtures/README.md`'s rule. See
+`fixtures/README.md` for the ground-truth ownership rule.

@@ -497,8 +497,8 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 
 ## P5 — Evaluation and quality gates
 
-**Status:** agreed  
-**Agreed:** human, 2026-12-18  
+**Status:** complete
+**Agreed:** human, 2026-12-18; closed 2026-12-19
 **Objective:** make quality measurable before release through the documented evaluation tiers and human calibration.
 
 ### Frozen decisions (human, 2026-12-18)
@@ -568,6 +568,29 @@ P4V closed on 2026-12-18 with four task records (T58, T59, T60 and T61), all com
 **Evidence required to exit:** CI/nightly run URLs, the harness command and output, the agreement report, and the red-team result.
 
 **Scope-cut rule:** cut nightly breadth and persona variants first; keep contract, determinism, physics, grounding, and the human calibration check.
+
+### Exit evidence (human, 2026-12-19)
+
+1. **DoD item 1 — Tiers 0–2 run on every commit.** The `evals` job is a required status check (branch protection contexts: `check`, `test`, `build`, `e2e`, `evals`); `TIER_REGISTRY` in `evals/sce_evals/checks.py` holds `health`, `0`, `1`, `2`, `3` and `instrument`; the `evals` job in `.github/workflows/ci.yml` runs on `pull_request` and `push` to `main` with the Postgres 16 `sce_eval` service, `pnpm db:migrate`, `uv run pytest`, and `uv run python -m sce_evals.cli --tier all`. `cd evals && uv run pytest -q` passes 129 tests offline with nothing listening on 8081 (0.69 s at the close run; 1.46 s recorded at T67). The CI `evals` wall time across T65–T67 was 1 m 5 s–1 m 13 s against the 10-minute budget (T65 PR run `50403376434` 1 m 10 s; T66 PR run `50463616587` 1 m 5 s; T67 PR run `50471582932` 1 m 11 s; T67 post-merge run `50476579881` 1 m 13 s).
+2. **DoD item 2 — Tier 3 citation-gate and ledger checks plus the instrument self-test.** Tier 3's positive tutor and note paths each write one cost-ledger row with `estimated_cost` `'0.000000'` and a real `artefact_id` join to `tutor_answers` or `notes`; the two tampered-packet refusals `TUTOR_CITATION_UNRESOLVED` and `NOTE_CITATION_UNRESOLVED` return 422 with zero new artefact and ledger rows, while the untampered control still answers. The instrument self-test's hand-computed agreement example (`a=[T,T,F,F]`, `b=[T,F,F,F]`) gives `p_o = 0.75`, `p_e = 0.5`, `kappa = 0.5`; the reported figures are grounding raw `0.7000` kappa `0.3478`, `level_appropriateness` raw `0.6000` kappa `0.2000`, overall raw `0.6500` kappa `0.2708` over n=20; the degenerate `p_e == 1` case reports kappa `None` with an explicit message, never 0.0 or NaN; the human label approval line is dated 2026-12-19, naming TJ as calibration owner.
+3. **DoD item 3 — semantic Tiers 4–7 deferred, not deleted.** In `docs/TECHNICAL_DESIGN.md` §16 the Tiers 4–7 rows remain with `deferred — semantic tier; requires a separately signed real-provider ADR` in their Runs cell, and the `P5-real-model` frozen decision row names the prerequisite.
+4. **DoD item 4 — the real-provider ADR is a prerequisite, not a P5 task.** `P5-real-model` records the real-provider ADR (provider, pinned model ID, per-lesson spend ceiling, key handling) as a prerequisite and assigns no phase number to the deferred tiers; nightly Tier 3–4, weekly Tier 5 red team, release Tier 6 regression and real Tier 7 agreement are deferred to it.
+5. **DoD item 5 — the release gate is a P7 obligation.** `P5-dod-amend` amends item 5: a failing tier blocking the release it gates remains a P7 obligation, stated as such rather than as a P5 deliverable.
+6. **DoD item 6 — ADR 0009 rewritten at T62 with zero `[OPEN]` markers.** ADR 0009 records the `evals/` tooling, Python 3.12 pinned in `.python-version`, `uv` with committed `uv.lock`, `httpx` and `pytest`, the HTTP-only black-box harness, the `evals` CI job, `sce_eval` isolation and ground-truth ownership.
+7. **DoD item 7 — §16 reflects the implemented tiers.** `docs/TECHNICAL_DESIGN.md` §16.1 records the instrument, its two rubric dimensions (`grounding`, `level_appropriateness`), the raw-agreement and Cohen's kappa formulas, the ten-per-dimension floor, owner TJ and the no-quality-claim sentence; §16.3 records the shipped suites (`evals/tests/test_tiers012.py`, `evals/tests/test_tier3.py`, `evals/tests/test_judge_instrument.py`), commands and measures, and the `evals` CI invocation.
+
+**What P5 deliberately does not claim:**
+- No tier measures lesson or answer quality.
+- The only model in the pipeline is a mock returning kind-keyed fixtures.
+- Semantic Tiers 4–7 require a signed real-provider ADR with a pinned model ID, a spend ceiling and key handling.
+
+A green `evals` job is a structural result, not a quality score.
+
+**Open human items carried forward:**
+1. The eight `requires human sign-off` WCAG 2.2 AA rows in `docs/TECHNICAL_DESIGN.md` §19 (1.4.1, 1.4.3, 1.4.11, 2.4.6, 2.4.7, 2.5.8, 3.2.2, 3.3.1) plus the T59–T61 new-state contrast rows remain the human's to close.
+2. P8 (visual design and asset pass) remains recorded in the frozen decisions and unsigned.
+3. The real-provider ADR is unsigned; semantic Tiers 4–7 remain deferred.
+4. The P6 cost ceiling is unset, so the cost ledger records cost but enforces no limit.
 
 ## P6 — Hardening: security, privacy, cost, accessibility, performance
 
