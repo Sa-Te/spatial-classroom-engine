@@ -26,6 +26,7 @@ interface SourceFile {
   /** Repo-relative, so a failure message names the file the way a reader does. */
   readonly path: string;
   readonly specifiers: readonly string[];
+  readonly source: string;
 }
 
 function collectSourceFiles(directory: string): string[] {
@@ -45,9 +46,11 @@ function specifiersIn(source: string): string[] {
 }
 
 function readSourceFile(path: string): SourceFile {
+  const source = readFileSync(path, 'utf8');
   return {
     path: path.slice(SRC_DIR.length),
-    specifiers: specifiersIn(readFileSync(path, 'utf8')),
+    specifiers: specifiersIn(source),
+    source,
   };
 }
 
@@ -79,6 +82,33 @@ function offendingImports(
       .filter((specifier) => predicate(file, specifier))
       .map((specifier) => ({ file: file.path, specifier })),
   );
+}
+
+interface RawFetchOffender {
+  readonly file: string;
+  readonly label: string;
+}
+
+// Raw fetch-family calls are allowed only inside platform/ (`P6-ssrf`): a
+// provider adapter reaches the network through the guarded fetch, and nothing
+// else in the server reaches it at all. Text patterns, not an AST, because the
+// rule has to catch a planted call in a one-file positive control and the
+// source tree has no raw transport today.
+const RAW_FETCH_PATTERNS: readonly { readonly label: string; readonly pattern: RegExp }[] = [
+  { label: 'fetch(', pattern: /(?<![\w$])fetch\s*\(/ },
+  { label: 'node-fetch', pattern: /['"]node-fetch['"]/ },
+  { label: 'axios', pattern: /['"]axios['"]/ },
+  { label: 'https.request(', pattern: /\bhttps\.request\s*\(/ },
+  { label: 'http.request(', pattern: /\bhttp\.request\s*\(/ },
+];
+
+function rawFetchOffenders(files: readonly SourceFile[] = SOURCE_FILES): RawFetchOffender[] {
+  return files.flatMap((file) => {
+    if (isUnderPlatform(file)) return [];
+    return RAW_FETCH_PATTERNS.filter(({ pattern }) => pattern.test(file.source)).map(
+      ({ label }) => ({ file: file.path, label }),
+    );
+  });
 }
 
 describe('provider boundary', () => {
@@ -127,7 +157,7 @@ describe('provider boundary', () => {
   });
 
   it('exempts only index.ts from the platform-import rule', () => {
-    const source = (path: string): SourceFile => ({ path, specifiers: [] });
+    const source = (path: string): SourceFile => ({ path, specifiers: [], source: '' });
     // The root assembles the graph, so its adapter imports are allowed.
     expect(isBoundaryOffender(source('index.ts'), './platform/llm/mock.js')).toBe(false);
     // A module importing the adapter is still an offender.
@@ -164,5 +194,57 @@ describe('provider boundary', () => {
     expect(
       readdirSync(PLATFORM_DIR, { withFileTypes: true }).some((entry) => entry.isDirectory()),
     ).toBe(true);
+  });
+
+  it('forbids raw fetch-family calls outside platform/', () => {
+    expect(rawFetchOffenders()).toEqual([]);
+  });
+
+  it('catches every fetch-family form in non-platform source, with a positive control', () => {
+    const planted: SourceFile = {
+      path: 'modules/leak.ts',
+      specifiers: [],
+      source: [
+        "import axios from 'axios';",
+        "import fetch from 'node-fetch';",
+        "import https from 'node:https';",
+        "import http from 'node:http';",
+        "import { guardedFetch } from '../platform/http/guarded-fetch.js';",
+        "fetch('https://example.com/x');",
+        'https.request({ host: "example.com" });',
+        'http.request({ host: "example.com" });',
+      ].join('\n'),
+    };
+
+    expect(rawFetchOffenders([planted]).map((offender) => offender.label)).toEqual([
+      'fetch(',
+      'node-fetch',
+      'axios',
+      'https.request(',
+      'http.request(',
+    ]);
+    expect(
+      rawFetchOffenders([planted]).every((offender) => offender.file === 'modules/leak.ts'),
+    ).toBe(true);
+  });
+
+  it('allows fetch-family calls inside platform/', () => {
+    const platformFile: SourceFile = {
+      path: 'platform/http/adapter.ts',
+      specifiers: [],
+      source: "const response = await fetch('https://example.com/x');",
+    };
+
+    expect(rawFetchOffenders([platformFile])).toEqual([]);
+  });
+
+  it('does not flag fetch-named functions with a word prefix', () => {
+    const clean: SourceFile = {
+      path: 'modules/clean.ts',
+      specifiers: [],
+      source: 'guardedFetch(url); prefetch(); refetch();',
+    };
+
+    expect(rawFetchOffenders([clean])).toEqual([]);
   });
 });

@@ -16,7 +16,27 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T71 — Outbound fetch allowlist guard (tested, unwired)
+
+- **Status:** ready
+- **Files:** apps/server/src/platform/http/allowlist.ts (new), apps/server/src/platform/http/allowlist.test.ts (new), apps/server/src/platform/http/guarded-fetch.ts (new) and its test, apps/server/src/platform/boundary.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §20, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 frozen rows P6-ssrf, P6-ssrf-scheme, P6-ssrf-allowlist, P6-ssrf-addresses, P6-ssrf-redirects, P6-ssrf-timeout, P6-ssrf-fetch-injection and P6-ssrf-unwired-pin (do not change); platform boundary rule forbids `node:net` under `platform/` (do not weaken).
+- **Done when:**
+  - allowlist.ts exports a pure validator: validateOutboundUrl(url, { allowedHosts }) returning a discriminated result — ok, or a refusal carrying a closed code (SCHEME_NOT_ALLOWED, HOST_NOT_ALLOWED, ADDRESS_BLOCKED, MALFORMED_URL), the offending value and the rule that fired. It never throws, never returns undefined.
+  - The scheme rule is https only; each of http, file, ftp, data and javascript is refused with SCHEME_NOT_ALLOWED naming the scheme.
+  - The allowlist denies by default: an empty or missing allowedHosts refuses every host with HOST_NOT_ALLOWED, and a host is matched case-insensitively and exactly (no suffix or wildcard matching, which would let evil-example.com pass for example.com).
+  - Address rules: a literal IP host is range-checked directly; a hostname is not resolvable inside this pure module, so validateResolvedAddresses(addresses) is a second pure function that checks every address and returns the blocked ones. Each of the ten IPv4 ranges and five IPv6 ranges has a case inside a range and a case outside. An IPv4-mapped IPv6 address (::ffff:127.0.0.1 and the hex form ::ffff:7f00:1) is unwrapped and checked as IPv4, and a test proves 127.0.0.1 and ::ffff:127.0.0.1 are both refused while 93.184.216.34 and ::ffff:93.184.216.34 are not.
+  - IPv6 parsing is hand-written (compress ::, lowercase, 8 hextets) because the platform boundary test forbids node:net under platform/; the boundary test is not weakened.
+  - guarded-fetch.ts exports guardedFetch(url, { allowedHosts, fetchImpl, timeoutMs }) returning a typed result. It calls fetchImpl with redirect: 'manual'; a 3xx response has its Location resolved against the current URL and re-validated before the next hop; more than 3 hops is a refusal naming the count; a hop that fails validation refuses the whole call naming the hop index; a timeout aborts via AbortSignal and returns a typed timeout refusal rather than propagating an abort error; the default timeoutMs is 10 000.
+  - Tests use an injected fake fetch and the test file asserts no network is touched (a planted real URL in the fake is never reached; no server is listening).
+  - The unwired pin: a test asserts no file under apps/server/src outside platform/ imports the allowlist or guarded-fetch module. Name the file and the assertion.
+  - boundary.test.ts is extended so the existing raw-fetch rule covers any fetch-family call the test can detect (fetch(, node-fetch, https.request, http.request, axios), still only inside platform/, with a positive control proving the scan catches a planted call.
+  - §20's SSRF row and paragraph are updated to name the two modules, the scheme/host/address rules, the redirect and timeout policy, and to state in one sentence that the guard is tested but has no production caller until the first real provider adapter (DoD item 2 deferral).
+  - No new dependency, no lockfile change, no contract change, no route, no real adapter, no network call in any test, and no T72 or later work.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/platform && pnpm typecheck && pnpm format:check`
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 190 non-test lines. If your extraction puts it over 280, stop and report before writing code; the pre-approved split is T71A (the pure validator and address rules) and T71B (guardedFetch, redirects and timeout).
+- **Out of scope:** any dependency, lockfile, contract, route, real adapter, network call in tests, T72 or later work.
 
 ## In Review
 
@@ -83,6 +103,9 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **T69 per-route fail() duplication is out of scope:** the route modules keep their own local `fail()` helpers; T69 does not extract them to a shared error-envelope helper. The shared `setErrorHandler` covers Fastify/plugin errors only (`PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `REQUEST_TIMEOUT`).
 - **T69 judge NO VERDICT (recorded 2026-12-19):** T69's judge returned `VERDICT: NO VERDICT — budget exhausted after deciding C1, C6, C7, C9, C10 (TASKS/ROADMAP rows only); C2, C3, C4, C5, C8 (404 claim), C10 red/green undecided` after two infrastructure/credit errors; recorded as an execution without verdict in the T69 entry; not read as approval or failure.
 - **T70 built-bundle grep is out of scope:** the test job has no `.next`; the client-side absence control is the source allowlist scan in `apps/web/src/env-scan.test.ts`, not a built-bundle grep.
+- **T70 judge execution without result (recorded 2026-12-19):** T70's judge returned no text on two invocations (first compact block then one narrower retry); recorded as an execution without a result, not approval.
+- **DoD item 2 deferral stands:** the outbound fetch allowlist validator has no production caller until the first real provider adapter; the live control today is the platform boundary test forbidding raw fetch outside `platform/`.
+- **T70 reviewer lows carried, not fixed:** the 77-character commit subject (`feat(server): add the request log policy and the secret and log-content scans`, over AGENTS §1.16 72 limit); and the web env-scan regex matching only dotted/bracket-literal env reads, not bare/destructured `process.env`.
 
 ## Done
 
