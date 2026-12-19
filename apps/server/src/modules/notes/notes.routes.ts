@@ -17,11 +17,12 @@ const NOTE_NOT_FOUND = 'NOTE_NOT_FOUND';
 /** Same guard as T20/T25B/T26B/T47: a non-uuid path is 400, never Postgres 22P02. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ErrorStatus = 400 | 404 | 422 | 502;
+type ErrorStatus = 400 | 402 | 404 | 422 | 502;
 
 /** The request was valid when the generated output was not: 502 or 422 (§14). */
 const FAILURE_STATUS: Record<NoteFailureCode, ErrorStatus> = {
   LESSON_NOT_READY: 404,
+  COST_CEILING_REACHED: 402,
   NOTE_INVALID: 502,
   NOTE_CITATION_UNRESOLVED: 422,
 };

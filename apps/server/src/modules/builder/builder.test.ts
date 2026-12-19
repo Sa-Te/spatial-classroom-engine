@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { ZodType } from '@sce/contracts';
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
+import type { LlmRequest } from '../../platform/llm/provider.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import * as composerModule from '../composer/compose.js';
 import * as directorModule from '../director/direct.js';
@@ -41,10 +43,12 @@ vi.mock('../validator/validate.js', async (importOriginal) => {
 });
 
 let db: NodePgDatabase<typeof schema>;
+let pool: Awaited<ReturnType<typeof prepareTestDatabase>>['pool'];
 
 beforeAll(async () => {
   const prepared = await prepareTestDatabase();
   db = prepared.db;
+  pool = prepared.pool;
 });
 
 afterAll(async () => {
@@ -238,6 +242,57 @@ async function lessonsFor(sessionId: string) {
 
 async function ledgerFor(sessionId: string) {
   return db.select().from(schema.costEntries).where(eq(schema.costEntries.sessionId, sessionId));
+}
+
+/** Priced rows are seeded by SQL: every mock provider bills ZERO_COST. */
+async function seedSpentCost(sessionId: string, estimatedCost: string): Promise<void> {
+  await pool.query(
+    `insert into cost_entries
+       (session_id, provider, model, prompt_version, artefact_kind, artefact_id, units, estimated_cost)
+     values ($1, 'seed', $2, $3, 'tutor_answer', $4, 1, $5)`,
+    [sessionId, MODEL, PROMPT_VERSION, '99999999-9999-4999-8999-999999999999', estimatedCost],
+  );
+}
+
+function depsWith(llm: MockLlmProvider): BuildDeps {
+  return {
+    db,
+    llm,
+    tts: new MockTtsProvider('withWordTimings'),
+    model: MODEL,
+    promptVersion: PROMPT_VERSION,
+    voiceId: VOICE_ID,
+    now: () => new Date(NOW),
+  };
+}
+
+/**
+ * Delegates to the real mock and tops up the session past the ceiling right
+ * after the first compose call, so the stage-entry check has already passed and
+ * only a per-brief guard can stop the second brief reaching the provider.
+ */
+class CeilingCrossingAfterFirstComposeLlm extends MockLlmProvider {
+  private crossed = false;
+
+  constructor(
+    fixtures: LlmFixtureRegistry,
+    private readonly onCross: () => Promise<void>,
+  ) {
+    super(fixtures);
+  }
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const answer = await super.complete(request, schema, signal);
+    if (request.kind === 'compose' && !this.crossed) {
+      this.crossed = true;
+      await this.onCross();
+    }
+    return answer;
+  }
 }
 
 type ArtefactKindCounts = Record<'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet', number>;
@@ -600,6 +655,297 @@ describe('runBuild', () => {
     expect(lessons[0]?.status).toBe('building');
     const events = await eventsFor(sessionId);
     expect(events.some((event) => event.state === 'ready')).toBe(false);
+  });
+
+  it('refuses at or above the ceiling before research, records one failed event and calls no provider', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.750000');
+    const llm = new MockLlmProvider(registry());
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(false);
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    const payload = await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(payload['message']).toContain('0.750000');
+    const events = await eventsFor(session.id);
+    expect(events.map((event) => event.state)).toEqual(['queued', 'researching', 'failed']);
+    expect(events.filter((event) => event.state === 'failed')).toHaveLength(1);
+
+    // No provider call, no later stage: the spies delegate to the real passes.
+    expect(llm.callCount).toBe(0);
+    expect(researchModule.runResearch).not.toHaveBeenCalled();
+    expect(plannerModule.runPlanner).not.toHaveBeenCalled();
+    expect(composerModule.runComposer).not.toHaveBeenCalled();
+    expect(directorModule.runDirector).not.toHaveBeenCalled();
+    expect(validatorModule.validateScene).not.toHaveBeenCalled();
+
+    // Nothing was persisted for the refused stage, and no lesson became ready.
+    expect(await persistedArtefactCounts(session.id)).toEqual({
+      evidence_packet: 0,
+      lesson: 0,
+      scene_spec: 0,
+      cue_sheet: 0,
+    });
+    expect(await lessonsFor(session.id)).toEqual([]);
+    const ledger = await ledgerFor(session.id);
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]?.estimatedCost).toBe('0.750000');
+  });
+
+  it('refuses before the compose provider call mid-build, leaving ready_at null and no scene rows', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.749999');
+    // The research and planning checks pass; top up past the ceiling from inside
+    // the real planner call so the compose check is the one that refuses.
+    const actualPlanner =
+      await vi.importActual<typeof import('../planner/plan.js')>('../planner/plan.js');
+    vi.mocked(plannerModule.runPlanner).mockImplementationOnce(async (...args) => {
+      const planned = await actualPlanner.runPlanner(...args);
+      await seedSpentCost(session.id, '0.000001');
+      return planned;
+    });
+    const llm = new MockLlmProvider(registry());
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(false);
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(researchModule.runResearch).toHaveBeenCalledTimes(1);
+    expect(plannerModule.runPlanner).toHaveBeenCalledTimes(1);
+    expect(llm.callCount).toBe(2);
+    expect(composerModule.runComposer).not.toHaveBeenCalled();
+    expect(directorModule.runDirector).not.toHaveBeenCalled();
+
+    // The lesson row exists because planning ran, but it was never ready.
+    const lessons = await lessonsFor(session.id);
+    expect(lessons).toHaveLength(1);
+    expect(lessons[0]?.readyAt).toBeNull();
+    expect(lessons[0]?.status).toBe('building');
+    // No scene_spec artefact or ledger row exists for the refused compose stage.
+    expect(await persistedArtefactCounts(session.id)).toEqual({
+      evidence_packet: 1,
+      lesson: 1,
+      scene_spec: 0,
+      cue_sheet: 0,
+    });
+    const ledger = await ledgerFor(session.id);
+    expect(ledger.filter((row) => row.artefactKind === 'scene_spec')).toEqual([]);
+    expect(ledger.filter((row) => row.artefactKind === 'cue_sheet')).toEqual([]);
+  });
+
+  it('refuses before the planner when research pushes spend over the ceiling', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.749999');
+    // The research check passed; top up past the ceiling during the real
+    // research call so the plan-stage check is the one that refuses.
+    const actualResearch =
+      await vi.importActual<typeof import('../research/research.js')>('../research/research.js');
+    vi.mocked(researchModule.runResearch).mockImplementationOnce(async (...args) => {
+      const researched = await actualResearch.runResearch(...args);
+      await seedSpentCost(session.id, '0.000001');
+      return researched;
+    });
+    const llm = new MockLlmProvider(registry());
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(false);
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    const payload = await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(payload['message']).toContain('0.750000');
+
+    expect(researchModule.runResearch).toHaveBeenCalledTimes(1);
+    expect(plannerModule.runPlanner).not.toHaveBeenCalled();
+    expect(composerModule.runComposer).not.toHaveBeenCalled();
+    expect(directorModule.runDirector).not.toHaveBeenCalled();
+    expect(validatorModule.validateScene).not.toHaveBeenCalled();
+    expect(llm.calls.map((call) => call.kind)).toEqual(['research']);
+
+    const events = await eventsFor(session.id);
+    expect(events.map((event) => event.state)).toEqual([
+      'queued',
+      'researching',
+      'planning',
+      'failed',
+    ]);
+    expect(events.filter((event) => event.state === 'failed')).toHaveLength(1);
+
+    // The planner never ran, so there is no lesson row at all and no ready_at.
+    expect(await lessonsFor(session.id)).toEqual([]);
+    expect(await persistedArtefactCounts(session.id)).toEqual({
+      evidence_packet: 1,
+      lesson: 0,
+      scene_spec: 0,
+      cue_sheet: 0,
+    });
+    const ledger = await ledgerFor(session.id);
+    expect(ledger.filter((row) => row.artefactKind === 'evidence_packet')).toHaveLength(1);
+    expect(ledger.filter((row) => row.artefactKind === 'lesson')).toEqual([]);
+    expect(ledger.filter((row) => row.artefactKind === 'scene_spec')).toEqual([]);
+    expect(ledger.filter((row) => row.artefactKind === 'cue_sheet')).toEqual([]);
+  });
+
+  it('checks the ceiling before every compose brief and never calls the provider for the second', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.749999');
+    const llm = new CeilingCrossingAfterFirstComposeLlm(registry(), async () => {
+      await seedSpentCost(session.id, '0.000001');
+    });
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(false);
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    const payload = await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(payload['message']).toContain('0.750000');
+
+    // One runComposer call, one compose provider call: the second brief was
+    // refused before it could reach the provider.
+    expect(composerModule.runComposer).toHaveBeenCalledTimes(1);
+    expect(llm.calls.map((call) => call.kind)).toEqual(['research', 'plan', 'compose']);
+    expect(llm.calls.filter((call) => call.kind === 'compose')).toHaveLength(1);
+    expect(directorModule.runDirector).not.toHaveBeenCalled();
+    expect(validatorModule.validateScene).not.toHaveBeenCalled();
+
+    const events = await eventsFor(session.id);
+    expect(events.map((event) => event.state)).toEqual([
+      'queued',
+      'researching',
+      'planning',
+      'composing',
+      'failed',
+    ]);
+    expect(events.filter((event) => event.state === 'failed')).toHaveLength(1);
+
+    const lessons = await lessonsFor(session.id);
+    expect(lessons).toHaveLength(1);
+    expect(lessons[0]?.readyAt).toBeNull();
+    expect(lessons[0]?.status).toBe('building');
+    // No scene spec or cue sheet row was persisted or billed for the refused brief.
+    expect(await persistedArtefactCounts(session.id)).toEqual({
+      evidence_packet: 1,
+      lesson: 1,
+      scene_spec: 0,
+      cue_sheet: 0,
+    });
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''));
+    expect(scenes).toEqual([]);
+    const ledger = await ledgerFor(session.id);
+    expect(ledger.filter((row) => row.artefactKind === 'scene_spec')).toEqual([]);
+    expect(ledger.filter((row) => row.artefactKind === 'cue_sheet')).toEqual([]);
+  });
+
+  it('refuses before the director when composing pushes spend over the ceiling', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.749999');
+    // Compose's per-brief checks pass; top up after the real composer returns
+    // so the direct-stage check is the one that refuses before runDirector.
+    const actualComposer =
+      await vi.importActual<typeof import('../composer/compose.js')>('../composer/compose.js');
+    vi.mocked(composerModule.runComposer).mockImplementationOnce(async (...args) => {
+      const composed = await actualComposer.runComposer(...args);
+      await seedSpentCost(session.id, '0.000001');
+      return composed;
+    });
+    const llm = new MockLlmProvider(registry());
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(false);
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    const payload = await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(payload['message']).toContain('0.750000');
+
+    expect(composerModule.runComposer).toHaveBeenCalledTimes(1);
+    expect(directorModule.runDirector).not.toHaveBeenCalled();
+    expect(validatorModule.validateScene).not.toHaveBeenCalled();
+    expect(llm.calls.map((call) => call.kind)).toEqual(['research', 'plan', 'compose', 'compose']);
+
+    const events = await eventsFor(session.id);
+    expect(events.map((event) => event.state)).toEqual([
+      'queued',
+      'researching',
+      'planning',
+      'composing',
+      'directing',
+      'failed',
+    ]);
+    expect(events.filter((event) => event.state === 'failed')).toHaveLength(1);
+
+    const lessons = await lessonsFor(session.id);
+    expect(lessons).toHaveLength(1);
+    expect(lessons[0]?.readyAt).toBeNull();
+    expect(lessons[0]?.status).toBe('building');
+    // Both scene specs were persisted and billed by compose; no cue sheet exists.
+    expect(await persistedArtefactCounts(session.id)).toEqual({
+      evidence_packet: 1,
+      lesson: 1,
+      scene_spec: 2,
+      cue_sheet: 0,
+    });
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''));
+    expect(scenes).toHaveLength(2);
+    expect(scenes.every((scene) => scene.cueSheet === null)).toBe(true);
+    const ledger = await ledgerFor(session.id);
+    expect(ledger.filter((row) => row.artefactKind === 'scene_spec')).toHaveLength(2);
+    expect(ledger.filter((row) => row.artefactKind === 'cue_sheet')).toEqual([]);
+  });
+
+  it('completes all seven stages when seeded spend is 0.749999, just below the ceiling', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    await seedSpentCost(session.id, '0.749999');
+    const llm = new MockLlmProvider(registry());
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(true);
+    const events = await eventsFor(session.id);
+    expect(events.map((event) => event.state)).toEqual([
+      'queued',
+      'researching',
+      'planning',
+      'composing',
+      'directing',
+      'validating',
+      'ready',
+    ]);
+    expect(researchModule.runResearch).toHaveBeenCalledTimes(1);
+    expect(plannerModule.runPlanner).toHaveBeenCalledTimes(1);
+    expect(composerModule.runComposer).toHaveBeenCalledTimes(1);
+    expect(directorModule.runDirector).toHaveBeenCalledTimes(2);
+    expect(validatorModule.validateScene).toHaveBeenCalledTimes(2);
+    // The mock provider's calls are all ZERO_COST; the seeded row is the only
+    // priced row, so the ledger is 1 seeded + 6 artefact rows.
+    expect(await ledgerFor(session.id)).toHaveLength(7);
+    const lessons = await lessonsFor(session.id);
+    expect(lessons[0]?.status).toBe('ready');
+    expect(lessons[0]?.readyAt?.toISOString()).toBe(NOW);
   });
 
   it('refuses a second concurrent build for one session and leaves one event chain', async () => {
