@@ -16,6 +16,7 @@ import {
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { createSession } from '../session/session.js';
 
 const AUDIENCE = {
@@ -64,7 +65,7 @@ afterAll(async () => {
 });
 
 function appFor(): FastifyInstance {
-  return buildApp({ isReady: async () => true, db });
+  return buildApp({ isReady: async () => true, db, limits: GENEROUS_TEST_LIMITS });
 }
 
 async function seedSession(): Promise<string> {

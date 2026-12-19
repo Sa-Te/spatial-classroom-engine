@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
     "@sce/contracts": "workspace:*",
     "@sce/scene": "workspace:*",
     "@sce/timeline": "workspace:*",

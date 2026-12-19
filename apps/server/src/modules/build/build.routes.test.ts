@@ -15,6 +15,7 @@ import {
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import { createSession } from '../session/session.js';
@@ -154,7 +155,7 @@ beforeAll(async () => {
     voiceId: VOICE_ID,
     now: () => new Date(NOW),
   };
-  app = buildApp({ isReady: async () => true, db, buildDeps });
+  app = buildApp({ isReady: async () => true, db, buildDeps, limits: GENEROUS_TEST_LIMITS });
   baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
 });
 
@@ -335,7 +336,12 @@ describe('GET /api/v1/sessions/:id/build/events', () => {
       // Empty registry: the real pipeline fails honestly at research.
       llm: new MockLlmProvider({}),
     };
-    const failingApp = buildApp({ isReady: async () => true, db, buildDeps: failingDeps });
+    const failingApp = buildApp({
+      isReady: async () => true,
+      db,
+      buildDeps: failingDeps,
+      limits: GENEROUS_TEST_LIMITS,
+    });
     const failingUrl = await failingApp.listen({ port: 0, host: '127.0.0.1' });
     try {
       const session = await createSession(db, {

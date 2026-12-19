@@ -16,7 +16,28 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T69 — Fastify request limits, rate limit and timeouts
+
+- **Status:** ready
+- **Files:** apps/server/src/security/limits.ts (new), apps/server/src/app.ts, apps/server/src/app.limits.test.ts (new), apps/server/src/test-helpers/limits.ts (new, or the closest existing test-support location), the existing server test files that call buildApp (each a minimal edit to pass generous limits), apps/server/package.json, pnpm-lock.yaml, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §20, docs/TASKS.md.
+- **Contract:** docs/ROADMAP.md P6 frozen rows P6-limits, P6-limit-codes, P6-limit-config, P6-limit-timeout-test, P6-limit-sse, P6-limit-ratelimit and P6-limit-evals-conflict (do not change); ApiError envelope in packages/contracts/src/errors.ts (pattern-only error codes, no contract change).
+- **Done when:**
+  - security/limits.ts exports PRODUCTION_LIMITS with the six values above plus the type; buildApp accepts a limits argument and defaults to PRODUCTION_LIMITS.
+  - An oversized JSON body (over 64 KiB) returns 413 with a body parsed by ApiErrorSchema and code PAYLOAD_TOO_LARGE, requestId present. A body just under the limit still succeeds.
+  - Exceeding the POST rate limit for a route returns 429 with code RATE_LIMITED, a Retry-After header, and the envelope — not @fastify/rate-limit's default body. Under the limit succeeds. GET has its own 60/min bucket and a route's bucket is independent of another route's.
+  - The rate limit is per route and per IP, and RESTARTS the bucket after the window (asserted with an injected window length, not by waiting 60 seconds).
+  - An injected handler timeout produces a 408 envelope with code REQUEST_TIMEOUT. A request that completes inside the injected timeout is unaffected.
+  - SSE: with an injected handler timeout smaller than the stream's lifetime, a stream still reaches ready and is not cut; with an injected sseMaxMs smaller than the stream's lifetime, the stream closes at the deadline with the documented terminal behaviour. Healthy streams are unaffected in both cases.
+  - One test asserts the resolved production defaults (65536, 15000, 15000, 10000, 300000, 60, 10) by reading them; no test waits for a real 15-second or 5-minute bound.
+  - trustProxy is unset/false and asserted so.
+  - The production-defaults test exercises the real defaults path, not the generous helper; every other server test passes generous limits from the one shared helper. No existing assertion is deleted or weakened to accommodate the limit; say how many test files changed and that each change is only the limits argument.
+  - The evals job on the PR head is green against the built server on production defaults. If it trips a 429, stop and report rather than changing a signed number.
+  - §20 records the six limits, the three codes, the per-process in-memory limitation, the trustProxy stance and the no-auth claim.
+  - One new dependency only, @fastify/rate-limit; the pnpm-lock change is the apps/server importer.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/app.limits.test.ts && pnpm --filter @sce/server test && pnpm verify`
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 220 non-test lines plus ~11 one-place test edits. If the extraction puts it over 300, stop and report before writing code; the pre-approved split is T69A (error handler, body limit, timeouts, SSE) and T69B (rate limit).
+- **Out of scope:** logging (T70), the SSRF guard (T71), the cost ceiling (T72), retention (T74), any env var that disables a limit, any change to packages/contracts.
 
 ## In Review
 
@@ -79,6 +100,8 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **No page mounts the player together with the learner panels (deferred 2026-12-18, `P4-mod-pause-proof`):** `/player` mounts the player and `/sessions/[sessionId]` mounts the ask, notes and moderation panels, but no page mounts them together, so T55's pause/resume control is exercised in a test harness that mounts the real `usePlayer` with its injected scheduler and the real control. The production page wiring stays a deferred integration item, the same deferral as `P4-web-ask-atms`, and it belongs to the phase that builds the integrated learner page.
 - **No real provider key is needed in P4** (`P4-vendor`): the mock provider proves T48's citation gate, structure and renderer behaviour; prose quality is P5's Tier 4.
 - **Delegation mechanism aligned at the human's direction (2026-12-17):** every agent — coder, reviewer, delta review, retro review and judge — is delegated through the native subagent delegation tool, never spawned with `opencode run` in a shell; the standalone `opencode run --agent reviewer|judge ...` process is retained only as the one recorded fallback attempt for that review when a native reviewer or judge invocation returns shell denials (`docs/GOTCHAS.md` §7.4), never a default and never silent; if native delegation fails or is unavailable, stop and report (`docs/GOTCHAS.md` §7.7).
+- **T69 shared generous-limits helper:** `apps/server/src/test-helpers/limits.ts` (or the closest existing test-support location) exports the ONE shared generous-limits values passed by every server test that calls `buildApp`; the production-defaults test in `app.limits.test.ts` alone exercises `PRODUCTION_LIMITS`.
+- **T69 per-route fail() duplication is out of scope:** the route modules keep their own local `fail()` helpers; T69 does not extract them to a shared error-envelope helper. The shared `setErrorHandler` covers Fastify/plugin errors only (`PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `REQUEST_TIMEOUT`).
 
 ## Done
 

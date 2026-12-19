@@ -10,6 +10,7 @@ import { ApiErrorSchema, CueSheetSchema, LessonViewSchema } from '@sce/contracts
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase, readErrorField } from '../../db/test-database.js';
+import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import { runBuild, type BuildDeps } from '../builder/builder.js';
@@ -170,7 +171,7 @@ let db: NodePgDatabase<typeof schema>;
 beforeAll(async () => {
   const prepared = await prepareTestDatabase();
   db = prepared.db;
-  app = buildApp({ isReady: async () => true, db });
+  app = buildApp({ isReady: async () => true, db, limits: GENEROUS_TEST_LIMITS });
 });
 
 afterAll(async () => {
