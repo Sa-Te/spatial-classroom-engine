@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { SessionViewSchema, type AudienceProfile, type SessionView } from '@sce/contracts';
 
+import { expiresAtFor, isLiveSession } from '../../db/retention.js';
 import * as schema from '../../db/schema.js';
 
 type Database = NodePgDatabase<typeof schema>;
@@ -42,6 +43,9 @@ export async function createSession(
   deps: CreateSessionDeps = {},
 ): Promise<SessionView> {
   const clock = deps.now ?? (() => new Date());
+  // One clock reading for created_at, expires_at and granted_at: a session born
+  // with a past clock is born expired (P6-retention-clock).
+  const createdAt = clock();
 
   return db.transaction(async (tx) => {
     const [sessionRow] = await tx
@@ -52,8 +56,8 @@ export async function createSession(
         sensitivity: { flags: [] },
         state: INITIAL_SESSION_STATE,
         budgetTokens: DEFAULT_SESSION_BUDGET_TOKENS,
-        // Placeholder: P6 owns the retention window (OPEN-5); nothing reads this yet.
-        expiresAt: null,
+        createdAt,
+        expiresAt: expiresAtFor(createdAt),
         teacherId: input.teacherId ?? DEFAULT_TEACHER_ID,
       })
       .returning();
@@ -85,7 +89,7 @@ export async function createSession(
         // The DB check constrains purpose to this same literal (0005).
         purpose: 'age_gate',
         version: '1',
-        grantedAt: clock(),
+        grantedAt: createdAt,
         withdrawnAt: null,
       })
       .returning();
@@ -108,13 +112,16 @@ export async function teacherExists(db: Database, teacherId: string): Promise<bo
   return row !== undefined;
 }
 
-/** Null, not a throw: a miss is the caller's 404, not a server fault. */
+/**
+ * Null, not a throw: a miss is the caller's 404, not a server fault. An expired
+ * session is null too — expiry is indistinguishable from absence (P6-retention-absent).
+ */
 export async function getSession(db: Database, id: string): Promise<SessionView | null> {
   const [row] = await db
     .select({ session: schema.sessions, topic: schema.topics })
     .from(schema.sessions)
     .innerJoin(schema.topics, eq(schema.topics.sessionId, schema.sessions.id))
-    .where(eq(schema.sessions.id, id));
+    .where(and(eq(schema.sessions.id, id), isLiveSession()));
 
   if (row === undefined) {
     return null;

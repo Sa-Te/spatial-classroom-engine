@@ -1132,10 +1132,13 @@ Add these root scripts (already present in Step 6) and confirm they work. pnpm s
 | pnpm dev:server | server only |
 | pnpm db:up / pnpm db:down | Postgres container |
 | pnpm db:migrate | apply migrations |
+| pnpm db:purge-expired | delete sessions past the 30-day retention window; requires `DATABASE_URL`, refuses when unset, and `--dry-run` prints the per-table counts and deletes nothing |
 | pnpm check | format check + lint + typecheck |
 | pnpm test | all unit tests |
 | pnpm build | production build |
 | pnpm verify | check + test + build — **the one command that means "is this good?"** |
+
+`pnpm db:purge-expired` deletes sessions whose 30-day retention window has expired and relies on the foreign-key cascade to remove every session-owned row (topics, evidence packets, lessons, scenes, utterances, notes, tutor answers, moderation events, cost entries, build events and consents). It requires `DATABASE_URL` to be set in the environment — it refuses to run and exits non-zero when it is unset rather than defaulting to `sce_dev` — prints the target database name and the per-table counts, and accepts `--dry-run` to print the same counts without deleting anything.
 
 > **ℹ Optional Makefile**
 >

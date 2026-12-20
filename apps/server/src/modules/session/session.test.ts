@@ -76,7 +76,11 @@ describe('POST /api/v1/sessions', () => {
     expect(view.state).toBe('queued');
     expect(view.topic).toBe(TOPIC);
     expect(view.audience).toEqual(AUDIENCE);
-    expect(view.expiresAt).toBeNull();
+    // P6-retention: the view carries created_at + 30 days, written by createSession.
+    expect(view.expiresAt).not.toBeNull();
+    expect(Date.parse(view.expiresAt ?? '') - Date.parse(view.createdAt)).toBe(
+      30 * 24 * 60 * 60 * 1000,
+    );
 
     const [sessionRow] = await db
       .select()

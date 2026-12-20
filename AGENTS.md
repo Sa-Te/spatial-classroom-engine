@@ -279,6 +279,7 @@ pnpm dev:web                     # web only
 pnpm dev:server                  # server only
 pnpm db:up / pnpm db:down        # local Postgres
 pnpm db:migrate                  # apply migrations
+pnpm db:purge-expired            # delete sessions past 30 days (needs DATABASE_URL; --dry-run prints counts)
 pnpm check                       # format check + lint + typecheck
 pnpm test                        # unit and component tests
 pnpm build                       # production build for both apps
@@ -286,6 +287,8 @@ pnpm verify                      # check + test + build — the one command that
 cd evals && uv sync --frozen && uv run pytest   # run the Python evaluation harness tests
 cd evals && uv run python -m sce_evals.cli --tier health   # run the evaluation harness CLI
 ```
+
+**Warning:** `pnpm db:purge-expired` deletes expired sessions irreversibly and refuses to run without `DATABASE_URL` rather than defaulting to `sce_dev`; `--dry-run` prints the same per-table counts and deletes nothing.
 
 **Ports:** web 3000, server 8081, Postgres 5432. Port 8080 is deliberately unused — another local service owns it.
 

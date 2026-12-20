@@ -3,6 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { LessonViewSchema, type LessonView } from '@sce/contracts';
 
+import { isLiveSession } from '../../db/retention.js';
 import * as schema from '../../db/schema.js';
 
 type Database = NodePgDatabase<typeof schema>;
@@ -18,13 +19,23 @@ type Database = NodePgDatabase<typeof schema>;
  * row fails here, at the read boundary, rather than reaching a client unchecked.
  */
 export async function getLessonView(db: Database, sessionId: string): Promise<LessonView | null> {
-  const [lesson] = await db
-    .select()
+  // The session join carries the shared live-session predicate: an expired
+  // session's lesson is not readable even if the route check were bypassed.
+  const [row] = await db
+    .select({ lesson: schema.lessons })
     .from(schema.lessons)
-    .where(and(eq(schema.lessons.sessionId, sessionId), isNotNull(schema.lessons.readyAt)))
+    .innerJoin(schema.sessions, eq(schema.sessions.id, schema.lessons.sessionId))
+    .where(
+      and(
+        eq(schema.lessons.sessionId, sessionId),
+        isNotNull(schema.lessons.readyAt),
+        isLiveSession(),
+      ),
+    )
     .orderBy(desc(schema.lessons.version))
     .limit(1);
 
+  const lesson = row?.lesson;
   if (lesson === undefined || lesson.readyAt === null) {
     return null;
   }

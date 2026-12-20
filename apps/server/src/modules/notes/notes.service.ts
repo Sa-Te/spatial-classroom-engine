@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import {
@@ -12,6 +12,7 @@ import {
   type TeacherView,
 } from '@sce/contracts';
 
+import { isLiveSession } from '../../db/retention.js';
 import * as schema from '../../db/schema.js';
 import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
 import { recordCost } from '../cost/ledger.js';
@@ -150,7 +151,9 @@ export async function getNoteView(db: Database, id: string): Promise<NoteView | 
       createdAt: schema.notes.createdAt,
     })
     .from(schema.notes)
-    .where(eq(schema.notes.id, id));
+    .innerJoin(schema.lessons, eq(schema.lessons.id, schema.notes.lessonId))
+    .innerJoin(schema.sessions, eq(schema.sessions.id, schema.lessons.sessionId))
+    .where(and(eq(schema.notes.id, id), isLiveSession()));
   if (row === undefined) {
     return null;
   }
