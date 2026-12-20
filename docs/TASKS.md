@@ -16,7 +16,29 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T74 — Retention window, expiry filtering and the deletion proof
+
+- **Status:** ready
+- **Files:** apps/server/src/db/retention.ts (new), apps/server/src/db/retention.test.ts (new), apps/server/src/modules/session/session.ts, apps/server/src/modules/session/session.routes.ts, apps/server/src/modules/session/session.test.ts, apps/server/src/modules/build/build.routes.ts, apps/server/src/modules/lesson/lesson.ts, apps/server/src/modules/lesson/lesson.routes.ts, apps/server/src/modules/tutor/tutor.service.ts, apps/server/src/modules/tutor/tutor.routes.ts, apps/server/src/modules/notes/notes.service.ts, apps/server/src/modules/notes/notes.routes.ts, apps/server/src/modules/moderation/moderation.service.ts, apps/server/src/modules/moderation/moderation.routes.ts, apps/server/src/db/purge-expired.ts (new), root package.json, docs/SETUP_AND_VERIFY.md, AGENTS.md §1.9, docs/TECHNICAL_DESIGN.md §13.1 or §20, docs/ROADMAP.md, docs/TASKS.md.
+- **Contract:** No contract change; `packages/contracts` is untouched. The not-found codes are the existing `SESSION_NOT_FOUND` and `NOTE_NOT_FOUND`; no new error code is added. No migration is added.
+- **Done when:**
+  - `retention.ts` exports `RETENTION_DAYS = 30`, `expiresAtFor(createdAt)` and one predicate used by every read path. `createSession` writes `expires_at = created_at + 30 days` from the injected clock, so a session created with a past clock is born expired.
+  - Every session-scoped read and write treats an expired session as unknown: `GET /sessions/:id`, `POST /sessions/:id/build`, `GET /sessions/:id/build/events`, `GET /sessions/:id/lesson`, `POST /sessions/:id/questions`, `POST /sessions/:id/notes` and `POST /sessions/:id/signals` all return their existing not-found code with zero rows written; `GET /api/v1/notes/:id` returns `NOTE_NOT_FOUND` when the note's session is expired. A test per route proves it, and a live-session control per route still succeeds.
+  - A session whose `expires_at` is null is treated as live, asserted by a test that inserts one by SQL and reads it back through a route.
+  - No route contains its own `expires_at` comparison: a source scan asserts the predicate is used and flags a hand-written `expires_at` comparison outside `retention.ts`, with a positive control.
+  - `purge-expired.ts` exports `purgeExpiredSessions(db, { dryRun })` returning per-table counts, and the CLI refuses to run when `DATABASE_URL` is unset, printing a named message and exiting non-zero.
+  - The purge deletes a session created with a 31-day-old clock and its whole cascade: sessions, topics, evidence_packets, lessons, scenes, utterances, notes, tutor_answers, moderation_events, cost_entries, build_events and consents all reach zero rows for that session; a live session, the three `teachers` rows and `app_meta` survive.
+  - A null-expiry session survives the purge, asserted with a row inserted by SQL.
+  - The purge is idempotent: a second run deletes zero rows and reports zero counts.
+  - `--dry-run` prints the same counts and deletes nothing, asserted by comparing table counts before and after.
+  - Root `package.json` gains `"db:purge-expired"`, and `AGENTS.md` §1.9's command table gains the command plus a one-line warning. `AGENTS.md` is edit-denied to agents: apply it through the shell and quote before and after in the PR body.
+  - No HTTP DELETE route is added; no scheduler, no cron, no withdrawal or export flow.
+  - `docs/SETUP_AND_VERIFY.md` documents the command, the `DATABASE_URL` requirement and `--dry-run`.
+  - §13.1 or §20 records the 30-day window, the null-means-no-expiry rule and the purge.
+- **Out of scope:** any contract change, migration, new error code, DELETE route, scheduler, cron, withdrawal or export flow, and any T75+ work.
+- **Proving command:** `pnpm db:up && pnpm db:migrate && pnpm --filter @sce/server exec vitest run src/db/retention.test.ts && pnpm typecheck && pnpm format:check`.
+- **Skill:** security-and-hardening, then test-driven-development.
+- **Estimated:** about 280 changed lines. If the extraction puts it over 340, stop and report before writing code; the pre-approved split is T74A (expiry filtering on every read) and T74B (the purge command and its proof).
 
 ## In Review
 
@@ -89,6 +111,7 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **T71 non-blocking lows carried, not fixed:** `FETCH_FAILED` catch swallows `AbortError` so the timeout wins by microtask ordering today; boundary fetch text patterns also match comments and strings.
 - **T72 evals tier 3 note:** the evals tier 3 suite creates sessions whose mock spend is `0.000000`, so the cost ceiling does not disturb it.
 - **P6-repair deferral stands:** the repair wrapper has no production caller until the real-provider ADR; the ledger does not yet record repair units because no production path uses the wrapper.
+- **P6 retention deletion is irreversible:** deleting an expired session and its cascade is irreversible, and V1 has no user-facing withdrawal or export flow; recorded plainly. The purge command is documented in `docs/SETUP_AND_VERIFY.md` and in `AGENTS.md` §1.9 by a human-authorised shell edit (P6-purge-safety).
 
 ## Done
 
