@@ -16,7 +16,27 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T76 — Accessibility browser evidence and the human sign-off register
+
+- **Status:** ready
+- **Files:** apps/web/e2e/a11y.spec.ts (new), docs/TECHNICAL_DESIGN.md §19, docs/ROADMAP.md, docs/TASKS.md. Learner or share CSS modules only if a genuine reflow defect is found.
+- **Contract:** No contract change, no server change, no dependency or lockfile change, no accessibility dependency (no axe-core, no jsx-a11y), no player route change, no golden regeneration.
+- **Done when:**
+  - One Playwright spec covers all four routes — `/start`, `/sessions/[sessionId]`, `/notes/[noteId]` and `/player` — at 1280×720, 375×812, 640×360 (200% zoom) and, for the three learner routes only, 320×640 (1.4.10 reflow). The session and note routes reuse the existing `page.route` stub shape from `session-layout.spec.ts` and `note-layout.spec.ts` rather than inventing a second one.
+  - Real Tab traversal with the keyboard: starting from the document, pressing Tab reaches every interactive control on the page in a defined order; Shift+Tab reverses it; each step leaves focus on the expected control by accessible name; and there is no keyboard trap — a Tab past the last control moves focus off the last control rather than leaving it stuck. Asserted with keyboard presses, not by reading `tabIndex`.
+  - Focus visibility: after focusing each interactive control, its computed `outline-width` is not 0 and `outline-style` is not `none`, or its computed `box-shadow` is not `none`. A computed-style check, not the presence of a CSS rule.
+  - Targets: every interactive control on all four routes is at least 24×24 CSS px, asserted from its bounding box; the count of controls that also reach 44×44 is printed as an observation.
+  - Zoom and reflow: `scrollWidth <= clientWidth` on all four routes at 640×360, and on the three learner routes at 320×640. The `/player` exclusion at 320 is stated in the test comment and in §19. If a learner route overflows at 320, fix it tokens-only in CSS and say so, or record the open defect; do not weaken the assertion.
+  - Text spacing 1.4.12: with an injected style setting line-height 1.5, paragraph spacing 2x, letter-spacing 0.12em and word-spacing 0.16em, no text container on the three learner routes is clipped (its `scrollHeight` stays within its client box plus its padding). The style is injected by the test and never shipped.
+  - Reduced motion and captions: with `prefers-reduced-motion: reduce` emulated, `document.getAnimations()` is empty and no element has a non-zero `transition-duration` or `animation-duration`; no page contains an audio element. Both recorded as not-yet-applicable, neither marked passed.
+  - Visible narration and transcript: on `/player` the narration sentence is visible text with non-zero size; on the session route a transcript entry is visible text and not `aria-hidden`. Asserted from computed visibility, not from the DOM containing a string.
+  - Contrast evidence: for each route the minimum text contrast ratio is computed in-page from the resolved computed colour and background colour and printed, with disabled and reduced-opacity controls reported separately. Reported as evidence for the register only — no §19 row is ticked.
+  - §19 gains the human sign-off register table at the end listing every `requires human sign-off` item with surface, evidence and a blank signature/date column. No existing status value changed, no row removed, heading bytes intact.
+  - No dependency, no lockfile change, no contract or server change, no axe-core, no change to the player route, and the two goldens byte-identical after the change (Playwright passing without regeneration).
+- **Out of scope:** any dependency, lockfile, contract, server, player route, golden regeneration, axe-core/jsx-a11y, CSS framework, T77/P7 work.
+- **Proving command:** `pnpm --filter @sce/web exec playwright test && pnpm verify`.
+- **Skill:** frontend-ui-engineering, then test-driven-development.
+- **Estimated:** about 400 changed lines, nearly all test. If the extraction puts it over 700, stop and report before writing code; the pre-approved split is T76A (keyboard, focus, targets, motion, captions, visible text) and T76B (zoom, reflow, text spacing, contrast, the register).
 
 ## In Review
 
