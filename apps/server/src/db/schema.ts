@@ -268,7 +268,8 @@ export const consents = pgTable(
     purpose: text('purpose').notNull(),
     version: text('version').notNull(),
     grantedAt: timestamp('granted_at', { withTimezone: true }).notNull(),
-    // Withdrawal is still OPEN-5/P6 and out of V1; retention is resolved (30-day
+    // Withdrawal is out of V1: there is no user-facing withdrawal flow
+    // (P6-retention-absent, docs/ROADMAP.md); retention is resolved (30-day
     // window, §13.1, T74). The column exists so a future flow needs no migration.
     withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
   },
