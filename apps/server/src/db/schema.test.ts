@@ -236,7 +236,7 @@ describe('P2 schema', () => {
       .from(schema.sessions)
       .where(eq(schema.sessions.id, session.id));
     expect(sessionRow?.state).toBe('grounding');
-    // P2 writes the retention deadline; nothing reads it until P6 answers OPEN-5.
+    // T74 writes expires_at as created_at + 30 days and the retention predicate reads it (§13.1).
     expect(sessionRow?.expiresAt?.toISOString()).toBe(EXPIRES_AT.toISOString());
 
     const [topicRow] = await db.select().from(schema.topics).where(eq(schema.topics.id, topic.id));

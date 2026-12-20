@@ -41,8 +41,8 @@ export const sessions = pgTable('sessions', {
   state: text('state').notNull(),
   budgetTokens: integer('budget_tokens').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  // Written by P2 and read by nothing yet: the retention window is OPEN-5, P6's
-  // decision. The column exists now so deleting an expired session needs no migration.
+  // Written at creation as created_at + 30 days by T74 and read by the retention
+  // predicate (isLiveSession, §13.1). Null means no expiry for legacy rows.
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   // Chosen persona (P4-teacher-id): migration 0007 adds the additive default.
   teacherId: text('teacher_id')
@@ -268,8 +268,9 @@ export const consents = pgTable(
     purpose: text('purpose').notNull(),
     version: text('version').notNull(),
     grantedAt: timestamp('granted_at', { withTimezone: true }).notNull(),
-    // Withdrawal and retention are OPEN-5/P6; the column exists so a future
-    // flow needs no migration (mirrors sessions.expires_at).
+    // Withdrawal is out of V1: there is no user-facing withdrawal flow
+    // (P6-retention-absent, docs/ROADMAP.md); retention is resolved (30-day
+    // window, §13.1, T74). The column exists so a future flow needs no migration.
     withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
   },
   (table) => [
