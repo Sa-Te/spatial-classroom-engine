@@ -1,10 +1,12 @@
 # TASKS
 
-Phase: **P6 — hardening: security, privacy, cost, accessibility, performance (agreed, T68 first)**
+Phase: **P6 — hardening: security, privacy, cost, accessibility, performance (complete, closed 2026-12-20)**
 
 Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-19)". P5's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
 **P6 is nine tasks (T68 to T76); T68 is the first task. P5 is closed (2026-12-19).**
+
+**P7 remains unsigned and P7 task numbering starts at T77; P8 is recorded and unsigned with no task number.**
 
 **P2 is complete (human, 2026-12-05).**
 
@@ -29,7 +31,7 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **Agent emit discipline (2026-12-19):** coder steps raised 40 → 55, reviewer 15 → 20, judge stays 12; `## Emit discipline` added to coder and reviewer; architect `## Judge delegation` generalised to `## Delegation discipline` (compact block for every agent, one retry on a blank return, a second blank recorded honestly and never read as approval); GOTCHAS §7.9 added. Made at the human's direction after blank coder and reviewer returns in T65 and blank judge calls in T60.
 
 - **T63 deferrals:** the `evals` CI job is T64's; the `SCE_EVAL_DATABASE_URL` variable and the `sce_eval` database arrive with T66; no labelled fixtures before T67.
-- **evals CI job (T64):** the job name is `evals` (stable, no path filters) and it is the second unrequired job alongside `e2e`; both await the human's branch-protection change.
+- **evals CI job (T64):** the job name is `evals` (stable, no path filters); it is now a required status check alongside `check`, `test`, `build` and `e2e` (branch protection verified at P6 close, 2026-12-20).
 
 - `apps/web` runs `vitest run --passWithNoTests` with zero tests, which `AGENTS.md` §1.10.2 rejects as a test. **Re-targeted 2026-12-02:** it was deferred to "the P1 closing sweep", and P1 closed at PR #35 without it, so the target is now the first pull request that adds a real web test; removing the flag while the app has no tests turns CI red for no benefit. **Re-targeted 2026-12-05:** the first P3 task that adds a real web test is T31; that PR removes the flag in the same change.
 - The P3 planning brief marked OPEN-11 (the 30 fps reference device) as a P3 item; the architect corrected it to P6, and the human accepted the correction on 2026-12-05. OPEN-11 stays P6; do not re-derive it as a P3 decision.
