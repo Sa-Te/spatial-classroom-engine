@@ -16,7 +16,26 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T75 — Performance budgets, time-to-playable measurement and the reference-device protocol
+
+- **Status:** ready
+- **Files:** scripts/measure-assets.mjs (new), apps/server/src/performance.test.ts (new), docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §18, docs/SETUP_AND_VERIFY.md, docs/TASKS.md.
+- **Contract:** No contract change; `packages/contracts` is untouched. No dependency, lockfile, CI or application source change; no root package alias; `AGENTS.md` is not edited.
+- **Done when:**
+  - `scripts/measure-assets.mjs` exports `parsePngDimensions(bytes)`, `measureBuiltAssets(root)` and `budgetStatus(measurement)`, and when invoked directly prints a JSON report of counts and sizes. It exits 0 with zero custom assets, printing the literal phrase `budgets not exercised: zero custom assets` and no pass or fail verdict; it exits 2 naming the directory when the build output is absent.
+  - `measureBuiltAssets` walks `apps/web/.next/static` and `apps/web/public` when present, totals transfer bytes, and classifies avatars (`.glb .gltf .fbx .vrm`), textures (`.png .jpg .jpeg .webp`) and other.
+  - `budgetStatus` applies 10 MB total transfer, 5 MB per avatar asset and 2048 px maximum texture dimension, failing with the offending file and budget named.
+  - `parsePngDimensions` reads width and height from the IHDR header with no dependency.
+  - A test proves each budget bites using synthetic files in a temp directory: an 11 MB asset fails the transfer budget, a 5.1 MB avatar fails the avatar budget, a 4096x4096 PNG fails the texture budget, a `.webp` texture fails closed naming the file, and a temp tree with no custom assets returns the not-exercised status rather than a pass.
+  - `apps/server/src/performance.test.ts`: with Postgres up and the app listening on port 0 built with `GENEROUS_TEST_LIMITS`, it creates a session by POST, posts `POST /api/v1/sessions/:id/build`, polls `GET /api/v1/sessions/:id/lesson` until 200, and records the elapsed ms from the build POST to that 200. It runs n=5 sequentially, prints p50 and p95, and asserts p95 <= 60_000 and p50 <= 30_000. The two thresholds are named constants tied to the OPEN-12 frozen row.
+  - The performance test asserts every build reached a readable lesson (no silent timeout) and its header states that this measures build-to-ready over HTTP with mock providers, that the browser first-frame component is a P7 manual measurement, and that it measures no fps and claims none.
+  - §18 records the asset-budget command and its three budgets with the zero-custom-assets honesty rule; the time-to-playable definition, measurement point, sample size and the two thresholds; that the first-frame component is manual at P7; the reference-device protocol including the device profile, the fallback laptop, Chromium stable at 1280x720, the built production app, the steps and the fields the result sheet carries; and that no quality preset is published.
+  - `docs/SETUP_AND_VERIFY.md` records `node scripts/measure-assets.mjs` and how to run the performance test. No root package alias is added and `AGENTS.md` is not edited.
+  - No dependency, lockfile change, contract change, change to `apps/server/src` or `apps/web/src` source, CI change, or T76 work.
+- **Out of scope:** any dependency, lockfile, contract, CI, root package alias, `AGENTS.md` edit, application source change, T76 work, and any automated fps claim.
+- **Proving command:** `pnpm build && node scripts/measure-assets.mjs && pnpm --filter @sce/server exec vitest run src/performance.test.ts && pnpm typecheck && pnpm format:check`.
+- **Skill:** performance-optimization, then test-driven-development.
+- **Estimated:** about 180 non-test lines. If the extraction puts it over 280, stop and report before writing code.
 
 ## In Review
 
@@ -90,6 +109,7 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 - **T72 evals tier 3 note:** the evals tier 3 suite creates sessions whose mock spend is `0.000000`, so the cost ceiling does not disturb it.
 - **P6-repair deferral stands:** the repair wrapper has no production caller until the real-provider ADR; the ledger does not yet record repair units because no production path uses the wrapper.
 - **P6 retention deletion is irreversible:** deleting an expired session and its cascade is irreversible, and V1 has no user-facing withdrawal or export flow; recorded plainly. The purge command is documented in `docs/SETUP_AND_VERIFY.md` and in `AGENTS.md` §1.9 by a human-authorised shell edit (P6-purge-safety).
+- **P6 performance honesty:** the §18 asset-budget script reports zero custom assets today, so the transfer, avatar and texture budgets are unexercised until P8 adds art; and the 30 fps manual profile on the Apple MacBook Air M1 reference device remains a P7 release obligation (P6-perf-budgets, P6-perf-protocol).
 
 ## Done
 
