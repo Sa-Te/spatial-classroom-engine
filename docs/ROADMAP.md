@@ -1,6 +1,6 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P5 are complete; P6 is agreed (human, 2026-12-19); P7 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P6 are complete (P6 closed 2026-12-20); P7 is `status: not-started`, `agreed: pending-human`.
 
 Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68.
 
@@ -594,8 +594,8 @@ A green `evals` job is a structural result, not a quality score.
 
 ## P6 — Hardening: security, privacy, cost, accessibility, performance
 
-**Status:** agreed
-**Agreed:** human, 2026-12-19
+**Status:** complete
+**Agreed:** human, 2026-12-19; closed 2026-12-20
 **Objective:** close the non-functional gaps that would make a public lesson unsafe, inaccessible, too slow, or too expensive.
 
 ### Frozen decisions (human, 2026-12-19)
@@ -688,6 +688,23 @@ A green `evals` job is a structural result, not a quality score.
 **Evidence required to exit:** security test output, cost-stop test, performance trace, accessibility review, retention test, and `pnpm verify`.
 
 **Scope-cut rule:** cut optional quality presets and non-critical telemetry first; never cut secret handling, cost stops, captions, or deletion proof.
+
+### Exit evidence (human, 2026-12-20)
+
+1. **DoD item 1 — no provider key in client bundle or log (`P6-dod-amend` item 1: amended to a live absence-proving control).** The original wording asked for a scan of the client bundle and logs; with no provider adapter the scan proves absence only, and the record says so. The server secret scan in `apps/server/src/logging.test.ts` and the web env scan in `apps/web/src/env-scan.test.ts` (3 tests: the only environment read in `apps/web/src` is `NEXT_PUBLIC_API_BASE_URL`, and no `*_API_KEY` or `NEXT_PUBLIC_*_API_KEY` literal exists) are live controls, each with positive controls that catch planted keys (`OPENAI_API_KEY`, `sk-live-…`, `NEXT_PUBLIC_LLM_API_KEY`) and a planted `console.log`. T70's closed-field request log sentinel cases show zero learner text (topic, audience, question), zero headers (`Authorization`/`Cookie` and no header key), zero query strings, and exactly the eight keys `level, msg, time, requestId, method, route, status, durationMs`, with `route` the pattern (`/api/v1/sessions/:id`), never `request.url`.
+2. **DoD item 2 — outbound fetch ranges and redirects (`P6-dod-amend` item 2: amended to a live boundary control plus a tested but unwired guard).** The live control is the platform boundary test (`apps/server/src/platform/boundary.test.ts`) forbidding raw `fetch(` outside the platform module, with a positive control catching a planted probe. The tested, unwired allowlist and guarded fetch (`allowlist.ts`, `guarded-fetch.ts`, 74 tests (47 allowlist + 27 guarded-fetch)) block private, loopback and link-local IPv4 and IPv6 in both notations: ten IPv4 ranges and five IPv6 ranges, with an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`, `::ffff:7f00:1`) unwrapped and checked as the IPv4 address it carries. Redirects are never followed automatically: each hop is re-validated against the scheme, allowlist and address rules, at most 3 hops (a four-302 chain refuses `TOO_MANY_REDIRECTS` at hop index 3 / hop count 4), `redirect: 'manual'`, and one 10 000 ms timeout. The validator has no production caller until the first real provider adapter (recorded deferral); the unwired pin test (`P6-ssrf-unwired-pin`) asserts nothing outside `apps/server/src/platform` imports `guarded-fetch.ts`.
+3. **DoD item 3 — per-session cost ceiling, met as written.** The ceiling is `$0.75` across all artefact kinds, summed and compared in SQL over `cost_entries.estimated_cost` as `numeric` (no JavaScript floating-point arithmetic on money). Refusal is `COST_CEILING_REACHED`: HTTP 402 on the tutor and notes routes and a failed build event carrying the code on the build path; zero rows are written for the refused call. Seeded rows prove `0.750000` refuses and `0.749999` allows (plus `0.25 × 3` refuses), and a priced fake ledger proves the mechanism. With every mock at `0.000000` this proves the mechanism, not real-provider billing.
+4. **DoD item 4 — reference device, asset budgets and quality preset (`P6-dod-amend` item 4: amended to the asset-budget report, time-to-playable and the named reference-device profile, with no automated fps claim).** `node scripts/measure-assets.mjs` exits 0 reporting `budgets not exercised: zero custom assets`, 1,809,892 bytes of build output and zero custom art (no avatars, no textures); the 10 MB / 5 MB / 2048 px budgets are unexercised until art exists. Time-to-playable with mock providers (n=5 sequential builds) was p50 ~101 ms and p95 ~136 ms against the signed 30 s / 60 s targets. The reference device is an Apple MacBook Air M1 (8 GB RAM) running Chromium stable at 1280x720, recorded with the fallback laptop and the manual profile protocol in §18; the 30 fps floor is a manual P7 release obligation, no automated fps claim is made, and no quality preset is substituted.
+5. **DoD item 5 — accessibility checklist (`P6-dod-amend` item 5: amended to automated browser evidence plus a human-owned sign-off register).** Playwright evidence in `apps/web/e2e/a11y.spec.ts` (13 tests) runs on all four routes at 1280x720, 375x812 and 640x360, and the three learner routes at 320x640: real Tab traversal with Shift+Tab and no trap, every control's computed focus outline `solid 2px`, the 24 px AA 2.5.8 gate with 44 px reported as a count, 200% zoom as a 640x360 viewport and 1.4.10 reflow at 320x640 with the `/player` exclusion recorded, the injected 1.4.12 text-spacing check, `document.getAnimations()` length 0 under reduced motion, zero audio elements, visible narration and transcript, and contrast evidence 6.65:1 to 17.93:1. The 19-row human sign-off register at the end of §19 carries blank signature and date columns. Captions and reduced motion are recorded not-yet-applicable, not passed.
+6. **DoD item 6 — retention explicit per table and deletion test, met as written.** A 30-day retention window from the injected creation clock; expiry is indistinguishable from absence (`SESSION_NOT_FOUND` / `NOTE_NOT_FOUND`, zero rows written); one shared expiry predicate and `expiresAtFor(createdAt)` live in `apps/server/src/db/retention.ts`; `pnpm db:purge-expired` refuses without `DATABASE_URL`; its per-table counts cover the 12 session-owned tables and reach zero on the expired session while the three `teachers` rows, `app_meta` and a null-expiry session survive; a second run is idempotent and `--dry-run` deletes nothing.
+7. **DoD item 7 — `pnpm verify` exits 0, met.** Local `pnpm verify` exited 0 and CI is green on every required check.
+
+**What P6 deliberately did not close:**
+- The 19 human sign-off rows in §19 remain the human's to close; no agent ticked them.
+- The 30 fps manual profile on the Apple MacBook Air M1 reference device is a P7 release obligation; P6 makes no fps claim.
+- The asset budget is unexercised until art exists (P8): zero custom assets, so no budget is claimed as passed.
+- The real-provider ADR is unsigned, so the SSRF validator and the repair retry bound remain unwired guards (with their pin tests) and semantic Tiers 4–7 are deferred.
+- The `e2e` and `evals` jobs are both required checks, and neither replaces human sign-off.
 
 ## P7 — Deploy and first public release
 
