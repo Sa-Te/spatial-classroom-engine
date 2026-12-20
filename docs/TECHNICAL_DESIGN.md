@@ -1050,16 +1050,43 @@ The repair retry bound is at most one repair and then a typed failure, shipped a
 | **Budget** | **Target** | **Checked by** |
 | --- | --- | --- |
 | DOM shell interactive | before any heavy asset loads | manual + trace |
-| Classroom asset transfer | ≤ 10 MB compressed | asset budget script (P6 reports zero custom assets; not a pass) |
-| Teacher avatar | ≤ 5 MB | asset budget script (P6 reports zero custom assets; not a pass) |
-| Texture | ≤ 2K unless ADR’d | asset budget script (P6 reports zero custom assets; not a pass) |
+| Classroom asset transfer | ≤ 10 MB compressed | `node scripts/measure-assets.mjs` (P6 reports zero custom assets; not a pass) |
+| Teacher avatar | ≤ 5 MB per avatar asset | `node scripts/measure-assets.mjs` (P6 reports zero custom assets; not a pass) |
+| Texture | ≤ 2048 px maximum dimension unless ADR’d | `node scripts/measure-assets.mjs` (P6 reports zero custom assets; not a pass) |
 | Frame rate | ≥ 30 fps on the reference device (manual profile at release; no CI gate, P6 makes no fps claim) | manual profile (P7 release obligation) |
 | Timeline tick cost | ≤ 1 ms per frame | benchmark test |
-| Time to playable lesson | p95 ≤ 60 s and p50 ≤ 30 s, measured per release with mock providers first | pipeline metric |
+| Time to playable lesson | p95 ≤ 60 s and p50 ≤ 30 s, measured per release with mock providers first | `apps/server/src/performance.test.ts` |
 
-Time-to-playable is p95 ≤ 60 s and p50 ≤ 30 s from `POST /api/v1/sessions/:id/build` to the first playable lesson frame, measured per release with mock providers first, where it is expected to be near-instant (`OPEN-12` resolved; ADR 0020).
+### 18.1  Asset-budget command
 
-The reference device for the 30 fps floor is an Apple MacBook Air M1 (8 GB RAM) running Chromium stable at a 1280x720 viewport, profiled manually at release. If that machine is unavailable, the closest matching 2020-or-later laptop with integrated graphics is used and its exact model recorded with the profile. P6 ships the protocol and makes no fps claim: headless SwiftShader cannot stand in, fps is never a CI gate, and the measurement is a P7 release obligation (`OPEN-11` resolved; ADR 0020).
+The asset-budget script is `scripts/measure-assets.mjs`, invoked directly as `node scripts/measure-assets.mjs` — there is no root package alias (`P6-perf-no-root-script`; `AGENTS.md` §1.9 is not edited for it). It accepts `--root <dir>` to measure another repository root (used by tests with synthetic temp trees), exports the pure functions `parsePngDimensions(bytes)`, `measureBuiltAssets(root)` and `budgetStatus(measurement)`, and when invoked directly prints a JSON report of counts and sizes. It walks `apps/web/.next/static` (required) and `apps/web/public` (when present) under the root, totals transfer bytes from file sizes on disk, and classifies avatars (`.glb .gltf .fbx .vrm`), textures (`.png .jpg .jpeg .webp`) and other. Built scaffolding — `.next` JS/CSS/fonts/ico and public placeholder `.svg` files — is counted and sized under `other` and is never treated as custom art.
+
+The three budgets are 10 MB total transfer (`TRANSFER_BUDGET_BYTES = 10 * 1024 * 1024`), 5 MB per avatar asset (`AVATAR_BUDGET_BYTES = 5 * 1024 * 1024`) and 2048 px maximum texture dimension (`MAX_TEXTURE_DIMENSION_PX = 2048`). Exceeding any of them fails (exit 1), naming the offending file and the budget. PNG dimensions are read from the IHDR header with no dependency; a texture in a format whose dimensions cannot be parsed (for example `.webp`, `.jpg`, `.jpeg`, or a corrupt PNG) fails closed naming the file rather than being assumed within budget.
+
+The zero-custom-assets honesty rule: zero custom assets means zero avatars and zero textures. The script reports `other` counts and sizes, exits 0, prints the literal phrase `budgets not exercised: zero custom assets`, and states no pass or fail verdict — placeholders are never reported as a pass. A missing build output directory `apps/web/.next/static` is exit 2 naming the directory, because measuring nothing must not look like a clean measurement.
+
+### 18.2  Time-to-playable
+
+Time-to-playable is p95 ≤ 60 s and p50 ≤ 30 s from `POST /api/v1/sessions/:id/build` to the first playable lesson frame, measured per release with mock providers first, where it is expected to be near-instant (`OPEN-12` resolved; ADR 0020). P6 measures the HTTP build-to-ready part: the elapsed ms from the build POST request (accepted with 202) to `GET /api/v1/sessions/:id/lesson` returning 200, meaning the lesson is readable. The measurement is `apps/server/src/performance.test.ts`: it runs n=5 sequential builds in one test against a listening app on port 0 built with `GENEROUS_TEST_LIMITS` so the rate limiter cannot distort the sample, prints every sample plus p50 and p95, and asserts the signed targets through `P95_THRESHOLD_MS = 60_000` and `P50_THRESHOLD_MS = 30_000` tied to the OPEN-12 frozen row. Every build must reach a readable lesson; a build that does not become readable within the poll deadline fails with the deadline named rather than timing out silently.
+
+The browser-side first playable lesson frame is not measurable without the reference device. It is a P7 manual release measurement on the reference device below; P6 records that plainly and measures no fps and claims none.
+
+### 18.3  Reference-device protocol (P7 release obligation)
+
+The reference device for the 30 fps floor is an Apple MacBook Air M1 (8 GB RAM) running Chromium stable at a 1280x720 viewport, profiled manually at release. If that machine is unavailable, the closest matching 2020-or-later laptop with integrated graphics is used and its exact model recorded with the profile. The profile runs against the built production app (`pnpm build`, then `pnpm --filter @sce/server start` and `pnpm --filter @sce/web start`), never the dev server.
+
+Steps:
+
+1. Build both apps (`pnpm build`), start the server against local Postgres with mock providers, and start the web production server.
+2. Open Chromium stable at a 1280x720 viewport; record the Chromium version, OS version and device model (or fallback laptop model), and confirm hardware acceleration is enabled.
+3. Navigate to the player route with a built lesson loaded and open DevTools Performance.
+4. Start recording, trigger lesson load and the first play, and stop the recording once the first 60 s of lesson playback has been captured.
+5. Read time to first playable lesson frame from the recording, and fps over the 60 s of playback (average, p1 and minimum) plus dropped frames.
+6. Fill the result sheet, sign it as the human measurer, and compare the fps against the 30 fps floor.
+
+The result sheet must carry: date, measurer, commit SHA, device model (or fallback model), OS version, Chromium version, viewport (1280x720), hardware acceleration on/off, lesson session id and topic, time to first playable frame in ms, average fps over 60 s, p1 fps, minimum fps, dropped frames, profiler notes, and the human's pass/fail against the 30 fps floor.
+
+No quality preset is published and none is substituted. P6 ships this protocol and the result-sheet fields; the measurement itself is a P7 release obligation. Headless SwiftShader cannot stand in, and fps is never a CI gate (`OPEN-11` resolved; P6-perf-protocol; ADR 0020).
 
 P6 creates the asset-budget script and makes it measure real built asset sizes against the documented transfer, avatar and texture budgets, reporting zero custom assets rather than claiming a pass on placeholders. P6 also measures the existing 50 ms drift ceiling and time-to-playable (P6-perf, ADR 0020).
 

@@ -1152,6 +1152,26 @@ pnpm verify
 
 **Pass looks like:** three stages run in order and the command exits 0. Copy the output into a scratch note — this is your baseline "everything is fine" snapshot.
 
+### 12.2  Performance measurements
+
+The asset-budget script is invoked directly; there is no root package alias (`P6-perf-no-root-script`):
+
+```bash
+pnpm build
+node scripts/measure-assets.mjs
+```
+
+Exit 0 means the budgets passed or, with zero custom assets, the report prints `budgets not exercised: zero custom assets` and states no pass or fail verdict. Exit 1 names the offending file and the budget it broke. Exit 2 names `apps/web/.next/static` when the build output is absent. `--root <dir>` measures another repository root.
+
+The time-to-playable test needs Postgres up (`pnpm db:up`) and prints every sample plus p50 and p95 for n=5 sequential mock builds against `sce_test`:
+
+```bash
+pnpm db:up
+pnpm --filter @sce/server exec vitest run src/performance.test.ts
+```
+
+**Pass looks like:** all tests pass and the printed samples show p50 ≤ 30 s and p95 ≤ 60 s. This measures build-to-ready over HTTP with mock providers; first playable frame on the reference device is a P7 manual measurement (`docs/TECHNICAL_DESIGN.md` §18.3), and no fps is measured here.
+
 ## 13  Step 11 — Environment hygiene
 
 Create .env.example at the repository root so a newcomer knows every variable that exists:
