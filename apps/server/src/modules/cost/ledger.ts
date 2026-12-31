@@ -14,11 +14,14 @@ export type ArtefactKind =
   'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet' | 'tutor_answer' | 'note';
 
 /**
- * The one shape every LLM stage reports: which model, which prompt version, and
- * how many provider calls the artefact cost. Units are counted by the stage that
- * made the calls; the ledger never derives them (§13.1).
+ * The one shape every LLM stage reports: which provider label and model
+ * produced the artefact, which prompt version, and how many provider calls it
+ * cost. Units are counted by the stage that made the calls; the ledger never
+ * derives them (§13.1).
  */
 export interface Provenance {
+  /** The provider label the composition root selected, e.g. 'mock' or 'deepseek'. */
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -30,15 +33,19 @@ export interface CostEntry extends Provenance {
   readonly sessionId: string;
   readonly artefactKind: ArtefactKind;
   readonly artefactId: string;
-  /** P2 writes the mock; a real adapter passes its own name. */
-  readonly provider?: string;
 }
 
 /** Appends one provenance row. The caller owns the price; the ledger only stores it. */
 export async function recordCost(db: LedgerWriter, entry: CostEntry): Promise<void> {
+  // Required with no default: a row that says 'mock' while model says
+  // deepseek-flash is a provenance record that lies about who produced it.
+  const provider = entry.provider.trim();
+  if (provider.length === 0) {
+    throw new Error('recordCost: provider must be a non-empty provider label');
+  }
   await db.insert(schema.costEntries).values({
     sessionId: entry.sessionId,
-    provider: entry.provider ?? 'mock',
+    provider,
     model: entry.model,
     promptVersion: entry.promptVersion,
     artefactKind: entry.artefactKind,

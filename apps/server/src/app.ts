@@ -311,6 +311,7 @@ export function buildApp({
       // is wired at this composition root, never inside the module.
       registerTutorRoutes(app, db, {
         llm: buildDeps.llm,
+        provider: buildDeps.provider,
         model: buildDeps.model,
         promptVersion: buildDeps.promptVersion,
       });
@@ -318,6 +319,7 @@ export function buildApp({
       // under db + buildDeps, like the tutor route; the clock stays injected.
       registerNotesRoutes(app, db, {
         llm: buildDeps.llm,
+        provider: buildDeps.provider,
         model: buildDeps.model,
         promptVersion: buildDeps.promptVersion,
         now: buildDeps.now,

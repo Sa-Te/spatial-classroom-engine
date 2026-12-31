@@ -37,6 +37,7 @@ import {
 
 const MODEL = 'mock-tutor-model-v1';
 const PROMPT_VERSION = 'tutor-v1';
+const PROVIDER = 'mock';
 const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 const LESSON_ID = 'lesson-1';
 const LESSON_DURATION_MS = 420_000;
@@ -210,7 +211,7 @@ function rawAnswerLlm(rawAnswer: unknown): TutorLlm {
 }
 
 function depsFor(llm: TutorLlm): TutorDeps {
-  return { llm, model: MODEL, promptVersion: PROMPT_VERSION };
+  return { llm, provider: PROVIDER, model: MODEL, promptVersion: PROMPT_VERSION };
 }
 
 // Read as text on purpose: the purity proofs are assertions about what this
@@ -231,6 +232,7 @@ describe('runTutor', () => {
       ok: true,
       answer: ANSWER,
       provenance: {
+        provider: PROVIDER,
         model: MODEL,
         promptVersion: PROMPT_VERSION,
         units: 1,

@@ -27,6 +27,8 @@ export interface BuildDeps {
   /** The four authoring stages' shared seam plus the tutor and notes routes', passed from app.ts. */
   readonly llm: ResearchLlm & PlannerLlm & ComposerLlm & DirectorLlm & TutorLlm & NotesLlm;
   readonly tts: DirectorTts;
+  /** The provider label the composition root selected; every stage carries it to provenance. */
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly voiceId: string;
@@ -79,7 +81,7 @@ interface DirectedScene extends SceneWork {
 // Drives queued → ready; the current stage is the unit of failure, so a throw or
 // a typed refusal stops the pipeline under that stage's one closed code.
 export async function runBuild(sessionId: string, deps: BuildDeps): Promise<BuildResult> {
-  const { db, llm, tts, model, promptVersion, voiceId } = deps;
+  const { db, llm, tts, provider, model, promptVersion, voiceId } = deps;
   const clock = deps.now ?? (() => new Date());
   const [row] = await db
     .select({ session: schema.sessions, topic: schema.topics })
@@ -97,7 +99,14 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     await recordBuildEvent(db, sessionId, 'researching');
     const researchBudget = await refuseIfOverBudget(db, sessionId);
     if (researchBudget !== null) return researchBudget;
-    const research = await runResearch(topic, { llm, db, model, promptVersion, now: clock });
+    const research = await runResearch(topic, {
+      llm,
+      db,
+      provider,
+      model,
+      promptVersion,
+      now: clock,
+    });
     // The packet row exists, so its id is a real artefact_id; the ledger never
     // invents an id and never prices a call.
     await recordCost(db, {
@@ -111,7 +120,12 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     await recordBuildEvent(db, sessionId, 'planning');
     const planBudget = await refuseIfOverBudget(db, sessionId);
     if (planBudget !== null) return planBudget;
-    const planned = await runPlanner(research.packet, audience, { llm, model, promptVersion });
+    const planned = await runPlanner(research.packet, audience, {
+      llm,
+      provider,
+      model,
+      promptVersion,
+    });
     if (!planned.ok) return fail(db, sessionId, stage, planned.refusal.message);
     const [lesson] = await db
       .insert(schema.lessons)
@@ -150,6 +164,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     };
     const composed = await runComposer(planned.plan, audience, {
       llm: checkedComposeLlm,
+      provider,
       model,
       promptVersion,
     });
@@ -174,6 +189,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         sessionId,
         artefactKind: 'scene_spec',
         artefactId: scene.id,
+        provider: composed.provenance.provider,
         model: composed.provenance.model,
         promptVersion: composed.provenance.promptVersion,
         units: 1,
@@ -189,7 +205,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       if (directBudget !== null) return directBudget;
       const result = await runDirector(
         { sceneSpec: scene.spec, narrationText: scene.narrationText },
-        { llm, tts, model, promptVersion, voiceId },
+        { llm, tts, provider, model, promptVersion, voiceId },
       );
       if (!result.ok) return fail(db, sessionId, stage, result.refusal.message);
       await db

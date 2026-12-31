@@ -28,6 +28,8 @@ export interface PlannerLlm {
 
 export interface PlannerDeps {
   readonly llm: PlannerLlm;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; the builder's provenance needs it. */
   readonly model: string;
   readonly promptVersion: string;
@@ -35,6 +37,7 @@ export interface PlannerDeps {
 
 /** The shared shape every LLM stage returns; the ledger stores it verbatim. */
 export interface PlanProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -150,6 +153,7 @@ export async function runPlanner(
     plan,
     // One provider call per plan, no retry, so `units` is a fact this module knows.
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: 1,

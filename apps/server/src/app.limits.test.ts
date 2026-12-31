@@ -41,6 +41,7 @@ beforeAll(async () => {
     db,
     llm: new MockLlmProvider({}),
     tts: new MockTtsProvider('withWordTimings'),
+    provider: 'mock',
     model: 'mock-llm-v1',
     promptVersion: 'build-v1',
     voiceId: 'teacher.maya',

@@ -20,6 +20,7 @@ import { ComposerRefusal, runComposer, type ComposerDeps, type ComposerLlm } fro
 
 const MODEL = 'mock-compose-model-v1';
 const PROMPT_VERSION = 'compose-v1';
+const PROVIDER = 'mock';
 const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 
 const AUDIENCE: AudienceProfile = {
@@ -118,7 +119,7 @@ function recordingLlm(
 }
 
 function depsFor(llm: ComposerLlm): ComposerDeps {
-  return { llm, model: MODEL, promptVersion: PROMPT_VERSION };
+  return { llm, provider: PROVIDER, model: MODEL, promptVersion: PROMPT_VERSION };
 }
 
 // Read as text on purpose: the no-anchor-construction and no-db/no-tts/no-cue-sheet
@@ -151,6 +152,7 @@ describe('runComposer', () => {
     // One provider call per brief, so `units` is the call count — the same fact
     // the director's per-scene rows sum back to.
     expect(result.provenance).toEqual({
+      provider: PROVIDER,
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: calls.length,

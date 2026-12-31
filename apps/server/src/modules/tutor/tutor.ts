@@ -31,6 +31,8 @@ export interface TutorLlm {
 
 export interface TutorDeps {
   readonly llm: TutorLlm;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; the route's provenance needs it. */
   readonly model: string;
   readonly promptVersion: string;
@@ -38,6 +40,7 @@ export interface TutorDeps {
 
 /** The shared shape every LLM stage returns; the cost record stores it verbatim. */
 export interface TutorProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -228,6 +231,7 @@ export async function runTutor(input: TutorInput, deps: TutorDeps): Promise<Tuto
     answer: parsed.data,
     // One provider call per answer, no retry, so units is a fact this module knows.
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: 1,

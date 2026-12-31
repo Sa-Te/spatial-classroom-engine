@@ -58,6 +58,8 @@ export interface DirectorInput {
 export interface DirectorDeps {
   readonly llm: DirectorLlm;
   readonly tts: DirectorTts;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; the builder's provenance needs it. */
   readonly model: string;
   readonly promptVersion: string;
@@ -66,12 +68,26 @@ export interface DirectorDeps {
 
 /** The shared shape every LLM stage returns; the ledger stores it verbatim. */
 export interface DirectorProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
   /** The adapter-computed six-decimal cost string; carried to the ledger unchanged. */
   readonly estimatedCost: string;
 }
+
+/**
+ * The five cross-cue ordering rules `checkOrdering` enforces, stated as plain
+ * sentences because no JSON Schema can express them (P6V-director-prompt). One
+ * module-level constant so a new rule is a one-line edit, not a template hunt.
+ */
+const ORDERING_RULES = [
+  'Every teacher.point on a target needs a teacher.lookAt on the same target at or before that instant; a teacher.lookAt at the same instant as the teacher.point satisfies it.',
+  'A teacher.point must not come after the word that names its target.',
+  'No second scene.setParam on a parameter without an intervening scene.animateParam on that same parameter.',
+  'No non-camera cue inside a learner.holdSilence window other than the hold itself.',
+  "Each cue's track must match its primitive's track.",
+].join('\n');
 
 /**
  * Every way the director refuses. Three codes, because the three are different
@@ -124,10 +140,11 @@ export type DirectorResult =
  * utterance this call produced.
  *
  * This module is deliberately blind to the scene graph: it does not resolve an
- * anchor, does not check ordering, and does not look inside `SceneSpec`. Those
- * are T24's `validateCues` and `checkOrdering`, where the graph exists to check
- * them against. It writes nothing: the sheet and the measurement are returned,
- * and T25 persists them.
+ * anchor or check ordering, and it reads only the scene's declared anchors and
+ * manipulable bounds to state what the scene offers in the prompt. Enforcement
+ * stays T24's `validateCues` and `checkOrdering`, where the graph exists to
+ * check them against. It writes nothing: the sheet and the measurement are
+ * returned, and T25 persists them.
  */
 export async function runDirector(
   input: DirectorInput,
@@ -161,6 +178,16 @@ export async function runDirector(
     wordCount > 0
       ? `The engine returned ${wordCount} word timings for it, so anchor cues to its words with wordIndex from 0 to ${wordCount - 1}.`
       : `The engine returned no word timings for it, so give every cue an explicit offsetMs and anchor none of them to a word.`;
+  const manipulateInstruction =
+    sceneSpec.manipulables.length === 0
+      ? 'none declared'
+      : sceneSpec.manipulables
+          .map(
+            (manipulable) =>
+              `${manipulable.parameter} min=${manipulable.min} max=${manipulable.max} ` +
+              `default=${manipulable.default} unit=${manipulable.unit}`,
+          )
+          .join('; ');
 
   const request = {
     kind: 'direct' as const,
@@ -168,7 +195,11 @@ export async function runDirector(
     user:
       `Direct the cue sheet for scene "${sceneSpec.sceneId}". Its narration is ` +
       `"${narrationText}", spoken as one utterance with id "${utteranceId}". ` +
-      timingInstruction,
+      `${timingInstruction}\n` +
+      `Cue-sheet ordering rules, every one of them enforced across the sheet:\n` +
+      `${ORDERING_RULES}\n` +
+      `Declared scene anchors: ${sceneSpec.anchors.join(', ')}.\n` +
+      `Manipulable bounds: ${manipulateInstruction}.`,
   };
 
   let answer: CueSheet;
@@ -242,6 +273,7 @@ export async function runDirector(
     // One model call per scene, so this sheet's units is 1; the builder writes
     // that 1 on this scene's cue_sheet ledger row.
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: 1,

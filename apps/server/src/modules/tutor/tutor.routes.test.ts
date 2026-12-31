@@ -220,6 +220,7 @@ class PricedMockLlm extends MockLlmProvider {
 function appFor(
   tutorFixture: unknown,
   usage?: LlmUsage,
+  provider: string = 'mock',
 ): { app: FastifyInstance; llm: MockLlmProvider } {
   const registry: LlmFixtureRegistry = {
     tutor: { fixture: tutorFixture, schemaName: 'TutorAnswerSchema' },
@@ -230,6 +231,7 @@ function appFor(
     db,
     llm,
     tts: new MockTtsProvider('withWordTimings'),
+    provider,
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -402,6 +404,23 @@ describe('POST /api/v1/sessions/:id/questions', () => {
         .where(eq(schema.costEntries.sessionId, sessionId));
       expect(costRows).toHaveLength(1);
       expect(single(costRows, 'cost_entries').estimatedCost).toBe('0.000780');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('writes the provider label from its deps into the ledger row, never a hardcoded mock', async () => {
+    const { sessionId } = await seedReadyLesson();
+    const { app } = appFor(ANSWER_FIXTURE, undefined, 'deepseek');
+    try {
+      const response = await postQuestion(app, sessionId, { text: SENTINEL, atMs: 4000 });
+      expect(response.statusCode).toBe(200);
+
+      const costRows = await db
+        .select()
+        .from(schema.costEntries)
+        .where(eq(schema.costEntries.sessionId, sessionId));
+      expect(single(costRows, 'cost_entries').provider).toBe('deepseek');
     } finally {
       await app.close();
     }

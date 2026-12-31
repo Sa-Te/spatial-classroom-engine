@@ -29,6 +29,8 @@ export interface ComposerLlm {
 
 export interface ComposerDeps {
   readonly llm: ComposerLlm;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; the builder's provenance needs it. */
   readonly model: string;
   readonly promptVersion: string;
@@ -36,6 +38,7 @@ export interface ComposerDeps {
 
 /** The shared shape every LLM stage returns; the ledger stores it verbatim. */
 export interface ComposerProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -161,6 +164,7 @@ export async function runComposer(
     // writes 1 and the brief's own cost on each scene's ledger row, and those
     // rows sum back to this.
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: scenes.length,

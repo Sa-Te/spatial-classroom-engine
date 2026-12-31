@@ -158,6 +158,7 @@ function depsFor(fixtures: LlmFixtureRegistry = registry()): BuildDeps {
     db,
     llm: new MockLlmProvider(fixtures),
     tts: new MockTtsProvider('withWordTimings'),
+    provider: 'mock',
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
