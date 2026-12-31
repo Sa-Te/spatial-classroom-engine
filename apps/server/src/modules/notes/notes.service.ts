@@ -111,7 +111,7 @@ export async function createNote(
       sessionId,
       artefactKind: 'note',
       artefactId: inserted.id,
-      provider: 'mock',
+      provider: result.provenance.provider,
       model: result.provenance.model,
       promptVersion: result.provenance.promptVersion,
       units: result.provenance.units,

@@ -21,6 +21,7 @@ import {
 
 const MODEL = 'mock-direct-model-v1';
 const PROMPT_VERSION = 'direct-v1';
+const PROVIDER = 'mock';
 const VOICE_ID = 'teacher.maya';
 
 const SCENE: SceneSpec = {
@@ -29,7 +30,9 @@ const SCENE: SceneSpec = {
   anchors: ['earth', 'earth.axis', 'earth.patch', 'teacher.hand.right'],
   objects: [],
   lights: [{ id: 'sun', kind: 'sun' }],
-  manipulables: [],
+  manipulables: [
+    { parameter: 'axisTiltDeg', min: 0, max: 90, default: 23.5, unit: 'deg', affordance: 'slider' },
+  ],
 };
 
 // Ten words, so the mock measures 10 × 250 ms and the last valid index is 9.
@@ -119,6 +122,7 @@ function depsFor(parts: { llm: DirectorLlm; tts: DirectorTts }): DirectorDeps {
   return {
     llm: parts.llm,
     tts: parts.tts,
+    provider: PROVIDER,
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -149,6 +153,46 @@ describe('runDirector', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('expected a cue sheet');
     expect(result.provenance.estimatedCost).toBe('0.000060');
+  });
+
+  it('states the five ordering rules, the declared anchors and the manipulable bounds in the request', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const inner = llmFor(SHEET_WITH_TIMINGS);
+    const requests: string[] = [];
+    const recordingDirectorLlm: DirectorLlm = {
+      async complete(request, schema) {
+        requests.push(request.user);
+        return inner.complete(request, schema);
+      },
+    };
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: recordingDirectorLlm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(requests).toHaveLength(1);
+    const user = requests[0] ?? '';
+
+    // Each sentence is stated verbatim in the prompt: a rule dropped from the
+    // module-level constant fails here, not silently at validation time.
+    const orderingRules = [
+      'Every teacher.point on a target needs a teacher.lookAt on the same target at or before that instant; a teacher.lookAt at the same instant as the teacher.point satisfies it.',
+      'A teacher.point must not come after the word that names its target.',
+      'No second scene.setParam on a parameter without an intervening scene.animateParam on that same parameter.',
+      'No non-camera cue inside a learner.holdSilence window other than the hold itself.',
+      "Each cue's track must match its primitive's track.",
+    ];
+    for (const rule of orderingRules) {
+      expect(user, rule).toContain(rule);
+    }
+
+    // The model must choose from what the scene actually offers.
+    expect(user).toContain(
+      'Declared scene anchors: earth, earth.axis, earth.patch, teacher.hand.right',
+    );
+    expect(user).toContain('Manipulable bounds: axisTiltDeg min=0 max=90 default=23.5 unit=deg');
   });
 
   it('refuses a scene with no narration, before calling either provider', async () => {
@@ -203,6 +247,7 @@ describe('runDirector', () => {
     // One model call per scene, so the sheet's provenance units is 1; the
     // builder writes that 1 on this scene's cue_sheet ledger row.
     expect(result.provenance).toEqual({
+      provider: PROVIDER,
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: 1,

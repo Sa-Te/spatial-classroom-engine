@@ -9,7 +9,7 @@ import type { DirectorProvenance } from '../director/direct.js';
 import type { PlanProvenance } from '../planner/plan.js';
 import type { ResearchProvenance } from '../research/research.js';
 import { createSession } from '../session/session.js';
-import { recordCost, type ArtefactKind, type Provenance } from './ledger.js';
+import { recordCost, type ArtefactKind, type CostEntry, type Provenance } from './ledger.js';
 
 // Destructive user of `sce_test`, like schema/session/research/builder. One
 // `recordCost` call is one row, and `builder.test.ts` counts those rows, so the
@@ -109,6 +109,7 @@ describe('recordCost', () => {
       sessionId,
       artefactKind: 'evidence_packet',
       artefactId: packetId,
+      provider: 'mock',
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: 1,
@@ -131,7 +132,7 @@ describe('recordCost', () => {
     const packet = rows.find((row) => row.artefactId === packetId);
     expect(packet).toMatchObject({
       sessionId,
-      // Omitted by the caller, defaulted for P2's mock provider.
+      // Passed explicitly, not defaulted: the ledger stores the caller's label.
       provider: 'mock',
       model: MODEL,
       promptVersion: PROMPT_VERSION,
@@ -157,6 +158,7 @@ describe('recordCost', () => {
         sessionId: '00000000-0000-4000-8000-000000000000',
         artefactKind: 'lesson',
         artefactId: '33333333-3333-4333-8333-333333333333',
+        provider: 'mock',
         model: MODEL,
         promptVersion: PROMPT_VERSION,
         units: 1,
@@ -169,6 +171,59 @@ describe('recordCost', () => {
     expect(readErrorField(error, 'code')).toBe('23503');
     const after = await db.select({ id: schema.costEntries.id }).from(schema.costEntries);
     expect(after).toHaveLength(before.length);
+  });
+
+  it('stores a deepseek provider label verbatim', async () => {
+    const sessionId = await aSession();
+    const packetId = '44444444-4444-4444-8444-444444444444';
+
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'evidence_packet',
+      artefactId: packetId,
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      promptVersion: PROMPT_VERSION,
+      units: 1,
+      estimatedCost: NON_ZERO_COST,
+    });
+
+    const [row] = (await rowsFor(sessionId)).filter((entry) => entry.artefactId === packetId);
+    expect(row?.provider).toBe('deepseek');
+    expect(row?.model).toBe('deepseek-flash');
+  });
+
+  it('refuses an empty or whitespace-only provider before any row is written', async () => {
+    const sessionId = await aSession();
+    const before = await db.select({ id: schema.costEntries.id }).from(schema.costEntries);
+
+    for (const provider of ['', '   ']) {
+      const error = await captureFailure(() =>
+        recordCost(db, {
+          sessionId,
+          artefactKind: 'lesson',
+          artefactId: '55555555-5555-4555-8555-555555555555',
+          provider,
+          model: MODEL,
+          promptVersion: PROMPT_VERSION,
+          units: 1,
+          estimatedCost: ZERO_COST,
+        }),
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain('provider');
+    }
+
+    const after = await db.select({ id: schema.costEntries.id }).from(schema.costEntries);
+    expect(after).toHaveLength(before.length);
+  });
+
+  it('makes provider a required CostEntry field, never optional', () => {
+    type ProviderOptional = undefined extends CostEntry['provider'] ? true : false;
+    expectTypeOf<ProviderOptional>().toEqualTypeOf<false>();
+    expectTypeOf<Provenance['provider']>().toEqualTypeOf<string>();
+    expectTypeOf<CostEntry['provider']>().toEqualTypeOf<string>();
   });
 
   it('declares one provenance shape: all four stage results are structurally identical', () => {

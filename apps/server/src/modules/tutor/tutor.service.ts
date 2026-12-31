@@ -117,7 +117,7 @@ export async function answerTutorQuestion(
       sessionId,
       artefactKind: 'tutor_answer',
       artefactId: row.id,
-      provider: 'mock',
+      provider: result.provenance.provider,
       model: result.provenance.model,
       promptVersion: result.provenance.promptVersion,
       units: result.provenance.units,

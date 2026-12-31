@@ -40,6 +40,7 @@ import {
 
 const MODEL = 'mock-notes-model-v1';
 const PROMPT_VERSION = 'notes-v1';
+const PROVIDER = 'mock';
 const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 const LESSON_ID = '6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
 const EVIDENCE_PACKET_ID = '1f2c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f71';
@@ -229,7 +230,7 @@ function rawArtefactLlm(rawArtefact: unknown): NotesLlm {
 }
 
 function depsFor(llm: NotesLlm): NotesDeps {
-  return { llm, model: MODEL, promptVersion: PROMPT_VERSION };
+  return { llm, provider: PROVIDER, model: MODEL, promptVersion: PROMPT_VERSION };
 }
 
 // Read as text on purpose: the purity proofs are assertions about what this
@@ -250,6 +251,7 @@ describe('runNotes', () => {
       ok: true,
       artefact: NOTE,
       provenance: {
+        provider: PROVIDER,
         model: MODEL,
         promptVersion: PROMPT_VERSION,
         units: 1,

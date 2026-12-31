@@ -180,6 +180,7 @@ function appFor(
   fixture: unknown,
   now: () => Date = () => new Date(NOW),
   usage?: LlmUsage,
+  provider: string = 'mock',
 ): { app: FastifyInstance; llm: MockLlmProvider; recorded: RecordingLlm } {
   const inner = new MockLlmProvider({
     notes: { fixture, schemaName: 'NoteArtifactSchema' },
@@ -189,6 +190,7 @@ function appFor(
     db,
     llm: recorded,
     tts: new MockTtsProvider('withWordTimings'),
+    provider,
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -449,6 +451,24 @@ describe('POST /api/v1/sessions/:id/notes', () => {
         .where(eq(schema.costEntries.sessionId, sessionId));
       expect(costRows).toHaveLength(1);
       expect(single(costRows, 'cost_entries').estimatedCost).toBe('0.001234');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('writes the provider label from its deps into the ledger row, never a hardcoded mock', async () => {
+    const { sessionId, lessonId, packetId } = await seedReadyLesson();
+    const fixture = noteFixture({ lessonId, evidencePacketId: packetId, generatedAt: NOW });
+    const { app } = appFor(fixture, undefined, undefined, 'deepseek');
+    try {
+      const response = await postNote(app, sessionId);
+      expect(response.statusCode).toBe(201);
+
+      const costRows = await db
+        .select()
+        .from(schema.costEntries)
+        .where(eq(schema.costEntries.sessionId, sessionId));
+      expect(single(costRows, 'cost_entries').provider).toBe('deepseek');
     } finally {
       await app.close();
     }

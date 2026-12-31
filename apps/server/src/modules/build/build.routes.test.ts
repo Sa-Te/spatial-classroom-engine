@@ -150,6 +150,7 @@ beforeAll(async () => {
     db,
     llm: new MockLlmProvider(registry()),
     tts: new MockTtsProvider('withWordTimings'),
+    provider: 'mock',
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,

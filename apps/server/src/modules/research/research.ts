@@ -34,6 +34,8 @@ export interface ResearchLlm {
 export interface ResearchDeps {
   readonly llm: ResearchLlm;
   readonly db: Database;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; T26's ledger reads it from the result. */
   readonly model: string;
   readonly promptVersion: string;
@@ -42,6 +44,7 @@ export interface ResearchDeps {
 }
 
 export interface ResearchProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -146,6 +149,7 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
     packet,
     evidencePacketId: row.id,
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: 1,

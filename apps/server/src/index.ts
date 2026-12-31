@@ -30,6 +30,8 @@ export interface ProviderEnv {
 
 export interface SelectedProvider {
   readonly llm: BuildDeps['llm'];
+  /** The ledger's provider label: 'mock' for unset/mock, 'deepseek' for the adapter. */
+  readonly provider: string;
   readonly model: string;
 }
 
@@ -38,7 +40,7 @@ export function selectLlmProvider(env: ProviderEnv): SelectedProvider {
   // cannot silently change provider selection; unknown values still fail fast.
   const provider = (env[PROVIDER_VAR] ?? '').trim().toLowerCase();
   if (provider === '' || provider === 'mock') {
-    return { llm: new MockLlmProvider(DEV_LLM_FIXTURES), model: 'mock-llm-v1' };
+    return { llm: new MockLlmProvider(DEV_LLM_FIXTURES), provider: 'mock', model: 'mock-llm-v1' };
   }
   if (provider !== 'deepseek') {
     throw new Error(`${PROVIDER_VAR} must be 'mock' or 'deepseek'`);
@@ -51,7 +53,7 @@ export function selectLlmProvider(env: ProviderEnv): SelectedProvider {
   if (model === '') {
     throw new Error(`${MODEL_VAR} is missing while ${PROVIDER_VAR}=deepseek`);
   }
-  return { llm: createDeepSeekProvider({ apiKey, model }), model };
+  return { llm: createDeepSeekProvider({ apiKey, model }), provider: 'deepseek', model };
 }
 
 /**
@@ -78,6 +80,7 @@ async function main(): Promise<void> {
     db,
     llm: selected.llm,
     tts: new MockTtsProvider('withWordTimings'),
+    provider: selected.provider,
     model: selected.model,
     promptVersion: 'build-v1',
     voiceId: 'teacher.maya',

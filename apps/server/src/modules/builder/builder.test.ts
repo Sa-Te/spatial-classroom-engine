@@ -200,6 +200,7 @@ function depsFor(fixtures: LlmFixtureRegistry): BuildDeps {
     db,
     llm: new MockLlmProvider(fixtures),
     tts: new MockTtsProvider('withWordTimings'),
+    provider: 'mock',
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -259,6 +260,7 @@ function depsWith(llm: MockLlmProvider): BuildDeps {
     db,
     llm,
     tts: new MockTtsProvider('withWordTimings'),
+    provider: 'mock',
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -507,6 +509,28 @@ describe('runBuild', () => {
     const others = rows.filter((row) => row.artefactKind !== 'evidence_packet');
     expect(others.length).toBeGreaterThan(0);
     expect(others.every((row) => row.estimatedCost === ZERO_COST)).toBe(true);
+  });
+
+  it('writes the BuildDeps provider label on every ledger row, including each scene_spec row', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    const deps: BuildDeps = { ...depsFor(registry()), provider: 'deepseek' };
+
+    const result = await runBuild(session.id, deps);
+
+    expect(result.ok).toBe(true);
+    const rows = await ledgerFor(session.id);
+    expect(rows.map((row) => row.artefactKind).sort()).toEqual([
+      'cue_sheet',
+      'cue_sheet',
+      'evidence_packet',
+      'lesson',
+      'scene_spec',
+      'scene_spec',
+    ]);
+    expect(rows.every((row) => row.provider === 'deepseek')).toBe(true);
   });
 
   it('writes one ledger row per persisted artefact — six for two scenes — and every id joins', async () => {

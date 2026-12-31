@@ -23,6 +23,7 @@ import { ResearchError, runResearch, type ResearchDeps } from './research.js';
 
 const MODEL = 'mock-research-model-v1';
 const PROMPT_VERSION = 'research-v1';
+const PROVIDER = 'mock';
 
 let db: NodePgDatabase<typeof schema>;
 
@@ -116,6 +117,7 @@ function depsFor(
       research: { fixture, schemaName: 'EvidencePacketSchema' },
     }),
     db,
+    provider: PROVIDER,
     model: overrides.model ?? MODEL,
     promptVersion: overrides.promptVersion ?? PROMPT_VERSION,
     now,
@@ -159,6 +161,7 @@ describe('runResearch', () => {
     // The shared provenance shape the ledger reads: one provider call per run,
     // so `units` is 1. `toEqual` rejects an extra field, so the shape is pinned.
     expect(result.provenance).toEqual({
+      provider: PROVIDER,
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: 1,
@@ -285,6 +288,7 @@ describe('runResearch', () => {
     const deps: ResearchDeps = {
       llm: new MockLlmProvider({}),
       db,
+      provider: PROVIDER,
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       now: () => new Date(),

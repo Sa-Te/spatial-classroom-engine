@@ -247,6 +247,7 @@ const STAGES: readonly StageEvidence[] = [
       const { complete, calls } = recordingLlm<'plan'>(PLAN);
       const result = await runPlanner(PACKET, audience, {
         llm: { complete },
+        provider: 'mock',
         model: 'mock-plan-model-v1',
         promptVersion: 'plan-v1',
       });
@@ -260,6 +261,7 @@ const STAGES: readonly StageEvidence[] = [
       const { complete, calls } = recordingLlm<'compose'>(SCENE);
       const result = await runComposer(PLAN, audience, {
         llm: { complete },
+        provider: 'mock',
         model: 'mock-compose-model-v1',
         promptVersion: 'compose-v1',
       });
@@ -281,7 +283,12 @@ const STAGES: readonly StageEvidence[] = [
           teacher: TEACHER,
           lessonDurationMs: LESSON_DURATION_MS,
         },
-        { llm: { complete }, model: 'mock-tutor-model-v1', promptVersion: 'tutor-v1' },
+        {
+          llm: { complete },
+          provider: 'mock',
+          model: 'mock-tutor-model-v1',
+          promptVersion: 'tutor-v1',
+        },
       );
       if (!result.ok) throw new Error(`tutor refused: ${result.refusal.code}`);
       return onlyCall(calls, 'tutor');
@@ -303,7 +310,12 @@ const STAGES: readonly StageEvidence[] = [
           topic: TOPIC.rawText,
           generatedAt: GENERATED_AT,
         },
-        { llm: { complete }, model: 'mock-notes-model-v1', promptVersion: 'notes-v1' },
+        {
+          llm: { complete },
+          provider: 'mock',
+          model: 'mock-notes-model-v1',
+          promptVersion: 'notes-v1',
+        },
       );
       if (!result.ok) throw new Error(`notes refused: ${result.refusal.code}`);
       return onlyCall(calls, 'notes');

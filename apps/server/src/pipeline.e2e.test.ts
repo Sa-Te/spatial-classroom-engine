@@ -266,6 +266,7 @@ function depsFor(llm: MockLlmProvider, tts: MockTtsProvider): BuildDeps {
     db,
     llm,
     tts,
+    provider: 'mock',
     model: MODEL,
     promptVersion: PROMPT_VERSION,
     voiceId: VOICE_ID,
@@ -514,6 +515,7 @@ describe('composition-root provider selection', () => {
     const selected = selectLlmProvider({ LLM_API_KEY: 'dummy-not-a-real-key' });
 
     expect(selected.llm).toBeInstanceOf(MockLlmProvider);
+    expect(selected.provider).toBe('mock');
     expect(selected.model).toBe(MODEL);
   });
 
@@ -525,6 +527,7 @@ describe('composition-root provider selection', () => {
     });
 
     expect(selected.llm).toBeInstanceOf(MockLlmProvider);
+    expect(selected.provider).toBe('mock');
     expect(selected.model).toBe(MODEL);
   });
 
@@ -540,6 +543,7 @@ describe('composition-root provider selection', () => {
       });
 
       expect(selected.llm).not.toBeInstanceOf(MockLlmProvider);
+      expect(selected.provider).toBe('deepseek');
       expect(selected.model).toBe('deepseek-flash');
       expect(networkSpy).not.toHaveBeenCalled();
     } finally {
@@ -555,6 +559,7 @@ describe('composition-root provider selection', () => {
     });
 
     expect(selected.llm).not.toBeInstanceOf(MockLlmProvider);
+    expect(selected.provider).toBe('deepseek');
     expect(selected.model).toBe('deepseek-flash');
   });
 

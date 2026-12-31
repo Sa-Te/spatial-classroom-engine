@@ -29,6 +29,8 @@ export interface NotesLlm {
 
 export interface NotesDeps {
   readonly llm: NotesLlm;
+  /** The provider label the composition root selected; recorded in provenance. */
+  readonly provider: string;
   /** Recorded with the artefact; the route's provenance needs it. */
   readonly model: string;
   readonly promptVersion: string;
@@ -36,6 +38,7 @@ export interface NotesDeps {
 
 /** The shared shape every LLM stage returns; the cost record stores it verbatim. */
 export interface NotesProvenance {
+  readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
@@ -204,6 +207,7 @@ export async function runNotes(input: NotesInput, deps: NotesDeps): Promise<Note
     artefact,
     // One provider call per artefact, no retry, so units is a fact this module knows.
     provenance: {
+      provider: deps.provider,
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: 1,
