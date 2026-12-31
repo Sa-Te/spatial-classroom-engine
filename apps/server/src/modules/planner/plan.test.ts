@@ -105,6 +105,7 @@ const PLAN: LessonPlan = LessonPlanSchema.parse({
 type CapturedCall = {
   readonly kind: 'plan';
   readonly promptVersion: string;
+  readonly system?: string;
   readonly user: string;
   readonly schema: unknown;
 };
@@ -123,6 +124,7 @@ function recordingLlm(
       calls.push({
         kind: request.kind,
         promptVersion: request.promptVersion,
+        system: request.system,
         user: request.user,
         schema,
       });
@@ -180,7 +182,7 @@ describe('runPlanner', () => {
     expect(result.provenance.estimatedCost).toBe('0.000054');
   });
 
-  it('sends kind plan, the prompt version, the topic and all four audience values', async () => {
+  it('sends kind plan, the prompt version, the topic, all four audience values and every claim id', async () => {
     const { llm, calls } = recordingLlm(PLAN);
 
     await runPlanner(PACKET, AUDIENCE, depsFor(llm));
@@ -200,6 +202,45 @@ describe('runPlanner', () => {
     expect(call.user).toContain(AUDIENCE.readingLevel);
     expect(call.user).toContain(AUDIENCE.priorKnowledge);
     expect(call.user).toContain(AUDIENCE.pace);
+
+    // The citation gate requires packet claim ids, so the model must be shown
+    // them: a topic-and-audience-only prompt produced invented ids in T79.
+    for (const claim of PACKET.claims) {
+      expect(call.user).toContain(JSON.stringify(claim.id));
+    }
+    // The grounding rule lives in `system`, apart from the packet data in `user`.
+    const system = call.system ?? '';
+    expect(system).toContain('evidenceClaimIds');
+    expect(system.toLowerCase()).toContain('do not invent claim ids');
+  });
+
+  it('sends every claim id of an eleven-claim packet and no claim the packet lacks', async () => {
+    // T79's real packet carried eleven claims (c1..c11) and the plan cited
+    // "claim-distance-not-cause-1"; a prompt with only a sample of ids, or none,
+    // could still produce that failure.
+    const manyClaimsPacket: EvidencePacket = EvidencePacketSchema.parse({
+      ...PACKET,
+      claims: Array.from({ length: 11 }, (_, index) => ({
+        id: `c${index + 1}`,
+        text: `Claim number ${index + 1} about the seasons.`,
+        websiteRefs: ['https://example.org/seasons'],
+        confidence: 'single-source',
+      })),
+    });
+    const { llm, calls } = recordingLlm(PLAN);
+
+    await runPlanner(manyClaimsPacket, AUDIENCE, depsFor(llm));
+
+    const call = calls[0];
+    if (call === undefined) throw new Error('the planner made no provider call');
+    const match = /^Evidence packet claims: (.+)$/m.exec(call.user);
+    if (match === null) throw new Error('the planner request carried no packet claims');
+    const sent: unknown = JSON.parse(match[1] ?? '');
+
+    // Exact equality: every id c1..c11 reaches the model and nothing outside
+    // the packet is sent alongside them.
+    expect(sent).toEqual(manyClaimsPacket.claims);
+    expect(call.user).not.toContain('claim-distance-not-cause-1');
   });
 
   it('refuses a plan that fails LessonPlanSchema as PLAN_INVALID without throwing', async () => {

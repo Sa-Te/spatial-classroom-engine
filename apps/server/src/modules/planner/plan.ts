@@ -66,6 +66,28 @@ export type PlanResult =
   | { readonly ok: false; readonly refusal: PlanRefusal };
 
 /**
+ * Builds the one provider request. `system` carries the trusted grounding rule;
+ * `user` carries the topic, all four audience values and the packet's claims.
+ * The citation gate below requires every `evidenceClaimIds` entry to exist in
+ * the packet, so the model must be shown those ids — a topic-and-audience-only
+ * prompt produced invented ids in the T79 smoke (PLAN_FAILED).
+ */
+function buildRequest(packet: EvidencePacket, audience: AudienceProfile, promptVersion: string) {
+  const system =
+    'Plan the lesson only from the attached evidence packet. Every evidenceClaimIds entry ' +
+    'in every scene brief must be a claim id from that packet: use the exact id and do not ' +
+    'invent claim ids.';
+
+  const user =
+    `Plan one lesson on "${packet.topic.rawText}" for a ${audience.ageBand} learner ` +
+    `at ${audience.readingLevel} reading level, with ${audience.priorKnowledge} prior ` +
+    `knowledge, paced ${audience.pace}.\n` +
+    `Evidence packet claims: ${JSON.stringify(packet.claims)}`;
+
+  return { kind: 'plan' as const, promptVersion, system, user };
+}
+
+/**
  * Plans one lesson from one frozen packet.
  *
  * The plan is returned, never persisted: `lessons.plan` is the lesson builder's
@@ -84,14 +106,7 @@ export async function runPlanner(
   audience: AudienceProfile,
   deps: PlannerDeps,
 ): Promise<PlanResult> {
-  const request = {
-    kind: 'plan' as const,
-    promptVersion: deps.promptVersion,
-    user:
-      `Plan one lesson on "${packet.topic.rawText}" for a ${audience.ageBand} learner ` +
-      `at ${audience.readingLevel} reading level, with ${audience.priorKnowledge} prior ` +
-      `knowledge, paced ${audience.pace}.`,
-  };
+  const request = buildRequest(packet, audience, deps.promptVersion);
 
   let plan: LessonPlan;
   let estimatedCost: string;
