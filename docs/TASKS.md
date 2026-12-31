@@ -18,7 +18,26 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T78 — The DeepSeek adapter, provider selection and guard wiring
+
+- **Status:** ready
+- **Files:** apps/server/src/platform/llm/deepseek.ts (new), apps/server/src/platform/llm/deepseek.test.ts (new), apps/server/src/platform/llm/provider.ts, apps/server/src/platform/llm/repair.ts, apps/server/src/platform/llm/repair.test.ts, apps/server/src/platform/http/guarded-fetch.test.ts (the pin), apps/server/src/index.ts, apps/server/src/modules/builder/builder.ts, apps/server/src/modules/composer/compose.ts only if the per-brief split needs it, apps/server/src/pipeline.e2e.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §5 and §17, docs/adr/0021-real-provider-seam.md (implementation notes only), docs/TASKS.md.
+- **Contract:** No public contract change; `packages/contracts` untouched, no migration, no dependency, no lockfile change. `ProviderErrorCode` is internal to `apps/server` and gains `PROVIDER_UNAVAILABLE`.
+- **Done when:**
+  - `deepseek.ts` exports a factory returning an `LlmProvider`. `complete()` builds the chat-completions request from `request.system` (omitted when absent), `request.user`, and the configured model id; sends it through `guardedFetch` with allowedHosts `['api.deepseek.com']`; reads assistant message content; strips at most ONE leading and trailing markdown code fence if present; parses JSON; validates against the caller's schema; returns `LlmCallResult` with usage.
+  - Usage: `estimatedCost` computed from `usage.prompt_tokens` and `usage.completion_tokens` in integer arithmetic at $0.30 input / $1.20 output per million tokens, six-decimal string. Missing usage is a refusal, not zero.
+  - `completeWithRepair` carries usage: ok arm gains summed usage of every attempt, so attempts 2 means units 2 and cost is sum of both calls; repair call built by existing wrapper, adapter does not re-implement loop.
+  - Error mapping: non-2xx or transport refusal from guardedFetch throws `ProviderError('PROVIDER_UNAVAILABLE')` with status; aborted signal → `PROVIDER_ABORTED`; unparseable JSON after one fence strip or schema failure → `PROVIDER_SCHEMA_MISMATCH` so one repair is attempted. Key never appears in message, log or thrown error.
+  - Composition root: `index.ts` reads `LLM_PROVIDER`. Unset or `mock` keeps `MockLlmProvider(DEV_LLM_FIXTURES)` unchanged; `deepseek` builds real adapter from `LLM_API_KEY` and `LLM_MODEL`. `LLM_PROVIDER=deepseek` with either missing fails fast naming the variable, never silent mock fallback.
+  - Builder per-scene cost: two-scene build writes each scene_spec ledger row with its own compose call's estimatedCost, not stage total; asserted with differently priced briefs.
+  - `pipeline.e2e.test.ts`: no-key assertion becomes "with LLM_PROVIDER unset or mock the composition root wires MockLlmProvider even when LLM_API_KEY is present"; no assertion message includes an env value. A test asserts full server suite passes with a dummy LLM_API_KEY set and LLM_PROVIDER unset.
+  - Pins: guarded-fetch pin and repair pin rewritten to assert production caller is `deepseek.ts` — it imports `guardedFetch` and `completeWithRepair`; planted import outside `platform/` still fails boundary rule. P6-ssrf and P6-repair frozen rows in `docs/ROADMAP.md` amended in place to say guards wired, quoting before and after.
+  - §5 records adapter request shape, one-fence strip, usage arithmetic, error mapping; §17 records provenance costs real for this adapter and still `'0.000000'` for mock. ADR 0021 implementation notes name file and verified model id.
+  - Every test offline: fake transport injected, no real key, no network. No dependency, no lockfile, no contract change.
+- **Out of scope:** real-key smoke run (T79), TTS wiring, cost ceiling changes, schema relaxation, setting LLM_PROVIDER in the repo or CI, T79/T80 work.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/platform/llm src/platform/http && LLM_API_KEY=dummy-not-a-real-key pnpm --filter @sce/server test && pnpm typecheck && pnpm format:check`.
+- **Skill:** source-driven-development (read provider docs before writing request), then test-driven-development.
+- **Estimated:** about 280 non-test lines. If extraction puts it over 340, stop and report before writing code; pre-approved split T78A (adapter with usage/error mapping, repair usage, pins) and T78B (composition-root selection, builder per-scene split, keyless test rewrite, docs).
 
 ## In Review
 
@@ -93,6 +112,7 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 - **P6-repair deferral stands:** the repair wrapper has no production caller until the real-provider ADR; the ledger does not yet record repair units because no production path uses the wrapper.
 - **P6 retention deletion is irreversible:** deleting an expired session and its cascade is irreversible, and V1 has no user-facing withdrawal or export flow; recorded plainly. The purge command is documented in `docs/SETUP_AND_VERIFY.md` and in `AGENTS.md` §1.9 by a human-authorised shell edit (P6-purge-safety).
 - **P6 performance honesty:** the §18 asset-budget script reports zero custom assets today, so the transfer, avatar and texture budgets are unexercised until P8 adds art; and the 30 fps manual profile on the Apple MacBook Air M1 reference device remains a P7 release obligation (P6-perf-budgets, P6-perf-protocol).
+- **T77 carried lows disposition (T78):** the duplicate JSDoc block in `provider.ts` is fixed in T78 as a one-line tidy; the composer per-scene over-count (P6V-per-scene-cost) and the dropped repair usage (P6V-usage) are closed by T78; none of these three remain deferred.
 
 ## Done
 
