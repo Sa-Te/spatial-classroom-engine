@@ -21,7 +21,14 @@ export interface ResearchLlm {
   complete<T>(
     request: { kind: 'research'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 export interface ResearchDeps {
@@ -38,6 +45,8 @@ export interface ResearchProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The adapter-computed six-decimal cost string; carried to the ledger unchanged. */
+  readonly estimatedCost: string;
 }
 
 export interface ResearchResult {
@@ -85,9 +94,12 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
   };
 
   let answer: EvidencePacket;
+  let estimatedCost: string;
   try {
     // The real schema is the boundary: model output is parsed, never trusted.
-    answer = await deps.llm.complete(request, EvidencePacketSchema);
+    const call = await deps.llm.complete(request, EvidencePacketSchema);
+    answer = call.value;
+    estimatedCost = call.usage.estimatedCost;
   } catch (error) {
     if (isProviderSchemaMismatch(error)) {
       throw new ResearchError(
@@ -133,7 +145,12 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
   return {
     packet,
     evidencePacketId: row.id,
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: 1,
+      estimatedCost,
+    },
   };
 }
 

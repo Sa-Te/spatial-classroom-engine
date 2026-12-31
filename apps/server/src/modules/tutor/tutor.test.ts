@@ -18,6 +18,7 @@ import {
 } from '@sce/contracts';
 
 import { MockLlmProvider } from '../../platform/llm/mock.js';
+import type { LlmUsage } from '../../platform/llm/provider.js';
 import type { Provenance } from '../cost/ledger.js';
 import type { ComposerProvenance } from '../composer/compose.js';
 import type { PlanProvenance } from '../planner/plan.js';
@@ -36,6 +37,7 @@ import {
 
 const MODEL = 'mock-tutor-model-v1';
 const PROMPT_VERSION = 'tutor-v1';
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 const LESSON_ID = 'lesson-1';
 const LESSON_DURATION_MS = 420_000;
 
@@ -174,7 +176,10 @@ type CapturedCall = {
  * A local fake port: it records the request and parses the answer with the
  * schema the tutor hands in, which is how a real adapter behaves.
  */
-function recordingLlm(answer: unknown): { llm: TutorLlm; calls: CapturedCall[] } {
+function recordingLlm(
+  answer: unknown,
+  usage: LlmUsage = ZERO_USAGE,
+): { llm: TutorLlm; calls: CapturedCall[] } {
   const calls: CapturedCall[] = [];
   const llm: TutorLlm = {
     async complete(request, schema) {
@@ -185,7 +190,7 @@ function recordingLlm(answer: unknown): { llm: TutorLlm; calls: CapturedCall[] }
         user: request.user,
         schema,
       });
-      return schema.parse(answer);
+      return { value: schema.parse(answer), usage };
     },
   };
   return { llm, calls };
@@ -198,8 +203,8 @@ function recordingLlm(answer: unknown): { llm: TutorLlm; calls: CapturedCall[] }
  */
 function rawAnswerLlm(rawAnswer: unknown): TutorLlm {
   return {
-    async complete<T>(): Promise<T> {
-      return rawAnswer as T;
+    async complete<T>() {
+      return { value: rawAnswer as T, usage: ZERO_USAGE };
     },
   };
 }
@@ -225,7 +230,12 @@ describe('runTutor', () => {
     expect(result).toEqual({
       ok: true,
       answer: ANSWER,
-      provenance: { model: MODEL, promptVersion: PROMPT_VERSION, units: 1 },
+      provenance: {
+        model: MODEL,
+        promptVersion: PROMPT_VERSION,
+        units: 1,
+        estimatedCost: '0.000000',
+      },
     });
     if (!result.ok) throw new Error('expected an answer');
     expect(TutorAnswerSchema.safeParse(result.answer).success).toBe(true);
@@ -236,6 +246,20 @@ describe('runTutor', () => {
       schemaName: 'TutorAnswerSchema',
       calls: 1,
     });
+  });
+
+  it("carries the provider usage's estimatedCost into provenance", async () => {
+    const { llm } = recordingLlm(ANSWER, {
+      inputTokens: 80,
+      outputTokens: 20,
+      estimatedCost: '0.000048',
+    });
+
+    const result = await runTutor(INPUT, depsFor(llm));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected an answer');
+    expect(result.provenance.estimatedCost).toBe('0.000048');
   });
 
   it('sends kind tutor with the real schema, persona in system, and data in user', async () => {

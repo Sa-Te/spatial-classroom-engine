@@ -11,6 +11,7 @@ import {
 } from '@sce/contracts';
 
 import { MockLlmProvider } from '../../platform/llm/mock.js';
+import type { LlmUsage } from '../../platform/llm/provider.js';
 import * as composerModule from './compose.js';
 import { ComposerRefusal, runComposer, type ComposerDeps, type ComposerLlm } from './compose.js';
 
@@ -19,6 +20,7 @@ import { ComposerRefusal, runComposer, type ComposerDeps, type ComposerLlm } fro
 
 const MODEL = 'mock-compose-model-v1';
 const PROMPT_VERSION = 'compose-v1';
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 
 const AUDIENCE: AudienceProfile = {
   ageBand: '16+',
@@ -92,7 +94,10 @@ function sceneFor(callIndex: number): SceneSpec {
  * A local fake port: it records the request and parses the answer with the
  * schema the composer hands in, which is how a real adapter behaves.
  */
-function recordingLlm(answer: (callIndex: number) => SceneSpec): {
+function recordingLlm(
+  answer: (callIndex: number) => SceneSpec,
+  usageFor: (callIndex: number) => LlmUsage = () => ZERO_USAGE,
+): {
   llm: ComposerLlm;
   calls: CapturedCall[];
 } {
@@ -105,7 +110,8 @@ function recordingLlm(answer: (callIndex: number) => SceneSpec): {
         user: request.user,
         schema,
       });
-      return schema.parse(answer(calls.length - 1));
+      const callIndex = calls.length - 1;
+      return { value: schema.parse(answer(callIndex)), usage: usageFor(callIndex) };
     },
   };
   return { llm, calls };
@@ -148,6 +154,7 @@ describe('runComposer', () => {
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: calls.length,
+      estimatedCost: '0.000000',
     });
 
     for (const [position, call] of calls.entries()) {
@@ -174,6 +181,35 @@ describe('runComposer', () => {
     }
   });
 
+  it("sums every brief's estimatedCost into the stage provenance without float drift", async () => {
+    // 0.1 + 0.2 + 0.06 in binary floating point is 0.36000000000000004; the
+    // stage must sum in integer micro-dollars so the stored string is exact.
+    const costs = ['0.100000', '0.200000', '0.060000'];
+    const { llm } = recordingLlm(
+      (callIndex) => sceneFor(callIndex),
+      (callIndex) => ({
+        inputTokens: 1,
+        outputTokens: 1,
+        estimatedCost: costs[callIndex] ?? '0.000000',
+      }),
+    );
+
+    const result = await runComposer(PLAN, AUDIENCE, depsFor(llm));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected scenes');
+    expect(result.provenance.estimatedCost).toBe('0.360000');
+  });
+
+  it('throws on an estimatedCost that is not a decimal cost string, never summing garbage', async () => {
+    const { llm } = recordingLlm(
+      (callIndex) => sceneFor(callIndex),
+      () => ({ inputTokens: 0, outputTokens: 0, estimatedCost: 'free' }),
+    );
+
+    await expect(runComposer(PLAN, AUDIENCE, depsFor(llm))).rejects.toThrow(/estimatedCost/);
+  });
+
   it('refuses a scene spec that fails its schema as SCENE_INVALID, naming the brief index', async () => {
     // The first scene is fine; the second fails at the provider boundary, as a
     // real adapter reports a fixture that does not satisfy SceneSpecSchema.
@@ -187,7 +223,7 @@ describe('runComposer', () => {
             code: 'PROVIDER_SCHEMA_MISMATCH',
           });
         }
-        return schema.parse(sceneFor(current));
+        return { value: schema.parse(sceneFor(current)), usage: ZERO_USAGE };
       },
     };
 

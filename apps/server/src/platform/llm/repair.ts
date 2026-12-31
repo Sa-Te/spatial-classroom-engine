@@ -63,7 +63,12 @@ async function repairAfterMismatch<T>(
   firstFailure: ProviderError,
 ): Promise<RepairResult<T>> {
   try {
-    const value = await provider.complete(repairRequestFor(request, firstFailure), outputSchema);
+    // T77 keeps the public RepairResult shape unchanged: the wrapper unwraps
+    // `value` only. Usage threading through a repair is T78's adapter work.
+    const { value } = await provider.complete(
+      repairRequestFor(request, firstFailure),
+      outputSchema,
+    );
     return { ok: true, value, attempts: 2, units: 2 };
   } catch (error: unknown) {
     if (!isRepairable(error)) throw error;
@@ -91,7 +96,7 @@ export async function completeWithRepair<T>(
   outputSchema: ZodType<T>,
 ): Promise<RepairResult<T>> {
   try {
-    const value = await provider.complete(request, outputSchema);
+    const { value } = await provider.complete(request, outputSchema);
     return { ok: true, value, attempts: 1, units: 1 };
   } catch (error: unknown) {
     if (!isRepairable(error)) throw error;

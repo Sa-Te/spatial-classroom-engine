@@ -16,7 +16,14 @@ export interface PlannerLlm {
   complete<T>(
     request: { kind: 'plan'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 export interface PlannerDeps {
@@ -31,6 +38,8 @@ export interface PlanProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The adapter-computed six-decimal cost string; carried to the ledger unchanged. */
+  readonly estimatedCost: string;
 }
 
 export class PlanRefusal {
@@ -85,9 +94,12 @@ export async function runPlanner(
   };
 
   let plan: LessonPlan;
+  let estimatedCost: string;
   try {
     // The real schema is the boundary: model output is parsed, never trusted.
-    plan = await deps.llm.complete(request, LessonPlanSchema);
+    const call = await deps.llm.complete(request, LessonPlanSchema);
+    plan = call.value;
+    estimatedCost = call.usage.estimatedCost;
   } catch (error) {
     if (isProviderSchemaMismatch(error)) {
       return {
@@ -122,7 +134,12 @@ export async function runPlanner(
     ok: true,
     plan,
     // One provider call per plan, no retry, so `units` is a fact this module knows.
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: 1,
+      estimatedCost,
+    },
   };
 }
 

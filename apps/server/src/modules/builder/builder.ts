@@ -54,12 +54,6 @@ type BuildFailureCode =
   | 'VALIDATION_FAILED'
   | 'COST_CEILING_REACHED';
 
-/**
- * P2's mocks bill nothing. The adapter owns pricing, so the builder supplies the
- * numeric wire string and the ledger stores it without formatting (§13.1).
- */
-const ZERO_COST = '0.000000';
-
 interface BuildFailurePayload {
   readonly code: BuildFailureCode;
   readonly message: string;
@@ -111,7 +105,6 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       artefactKind: 'evidence_packet',
       artefactId: research.evidencePacketId,
       ...research.provenance,
-      estimatedCost: ZERO_COST,
     });
 
     stage = 'PLAN_FAILED';
@@ -138,7 +131,6 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
       artefactKind: 'lesson',
       artefactId: lesson.id,
       ...planned.provenance,
-      estimatedCost: ZERO_COST,
     });
 
     stage = 'COMPOSE_FAILED';
@@ -181,7 +173,10 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         model: composed.provenance.model,
         promptVersion: composed.provenance.promptVersion,
         units: 1,
-        estimatedCost: ZERO_COST,
+        // The composer reports one stage total across all briefs, so every scene
+        // row carries it: under the mock it is '0.000000', and splitting the
+        // total per call needs per-call costs the adapter records at T78.
+        estimatedCost: composed.provenance.estimatedCost,
       });
     }
 
@@ -218,7 +213,6 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         artefactKind: 'cue_sheet',
         artefactId: scene.id,
         ...result.provenance,
-        estimatedCost: ZERO_COST,
       });
     }
 

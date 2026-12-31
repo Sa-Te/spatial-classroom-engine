@@ -22,7 +22,12 @@ import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
 import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
 import { MockLlmProvider } from '../../platform/llm/mock.js';
-import type { LlmProvider, LlmRequest } from '../../platform/llm/provider.js';
+import type {
+  LlmCallResult,
+  LlmProvider,
+  LlmRequest,
+  LlmUsage,
+} from '../../platform/llm/provider.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import type { BuildDeps } from '../builder/builder.js';
 import { createSession } from '../session/session.js';
@@ -155,10 +160,18 @@ afterAll(async () => {
 /** A port wrapper that records requests so the injected clock is observable. */
 class RecordingLlm implements LlmProvider {
   readonly requests: LlmRequest[] = [];
-  constructor(private readonly inner: MockLlmProvider) {}
-  complete<T>(request: LlmRequest, schemaArg: ZodType<T>, signal?: AbortSignal): Promise<T> {
+  constructor(
+    private readonly inner: MockLlmProvider,
+    private readonly usage?: LlmUsage,
+  ) {}
+  async complete<T>(
+    request: LlmRequest,
+    schemaArg: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
     this.requests.push(request);
-    return this.inner.complete(request, schemaArg, signal);
+    const result = await this.inner.complete(request, schemaArg, signal);
+    return this.usage === undefined ? result : { value: result.value, usage: this.usage };
   }
 }
 
@@ -166,11 +179,12 @@ class RecordingLlm implements LlmProvider {
 function appFor(
   fixture: unknown,
   now: () => Date = () => new Date(NOW),
+  usage?: LlmUsage,
 ): { app: FastifyInstance; llm: MockLlmProvider; recorded: RecordingLlm } {
   const inner = new MockLlmProvider({
     notes: { fixture, schemaName: 'NoteArtifactSchema' },
   });
-  const recorded = new RecordingLlm(inner);
+  const recorded = new RecordingLlm(inner, usage);
   const buildDeps: BuildDeps = {
     db,
     llm: recorded,
@@ -412,6 +426,29 @@ describe('POST /api/v1/sessions/:id/notes', () => {
       expect(joined).toHaveLength(1);
       expect(joined[0]?.noteId).toBe(noteRow.id);
       expect(joined[0]?.ledgerId).toBe(costRow.id);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("writes the provider usage's estimatedCost into the ledger row instead of a zero constant", async () => {
+    const { sessionId, lessonId, packetId } = await seedReadyLesson();
+    const fixture = noteFixture({ lessonId, evidencePacketId: packetId, generatedAt: NOW });
+    const { app } = appFor(fixture, () => new Date(NOW), {
+      inputTokens: 120,
+      outputTokens: 30,
+      estimatedCost: '0.001234',
+    });
+    try {
+      const response = await postNote(app, sessionId);
+      expect(response.statusCode).toBe(201);
+
+      const costRows = await db
+        .select()
+        .from(schema.costEntries)
+        .where(eq(schema.costEntries.sessionId, sessionId));
+      expect(costRows).toHaveLength(1);
+      expect(single(costRows, 'cost_entries').estimatedCost).toBe('0.001234');
     } finally {
       await app.close();
     }

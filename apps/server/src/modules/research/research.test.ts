@@ -2,11 +2,17 @@ import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { EvidencePacketSchema, type EvidencePacket, type TopicRef } from '@sce/contracts';
+import {
+  EvidencePacketSchema,
+  type EvidencePacket,
+  type TopicRef,
+  type ZodType,
+} from '@sce/contracts';
 
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
 import { MockLlmProvider } from '../../platform/llm/mock.js';
+import type { LlmCallResult, LlmRequest } from '../../platform/llm/provider.js';
 import * as researchModule from './research.js';
 import { ResearchError, runResearch, type ResearchDeps } from './research.js';
 
@@ -116,6 +122,21 @@ function depsFor(
   };
 }
 
+/** Delegates to the mock and reports a non-zero price, so provenance must carry it. */
+class PricedResearchLlm extends MockLlmProvider {
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    const result = await super.complete(request, schema, signal);
+    return {
+      value: result.value,
+      usage: { inputTokens: 120, outputTokens: 30, estimatedCost: '0.000072' },
+    };
+  }
+}
+
 async function packetCountFor(topicId: string): Promise<number> {
   const rows = await db
     .select({ id: schema.evidencePackets.id })
@@ -141,6 +162,7 @@ describe('runResearch', () => {
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: 1,
+      estimatedCost: '0.000000',
     });
 
     // The fixture's timestamp is deliberately different, so the injected clock
@@ -163,6 +185,21 @@ describe('runResearch', () => {
     expect(stored.topic).toEqual(topic);
     expect(stored).toEqual(result.packet);
     expect(row?.payload).toEqual(result.packet);
+  });
+
+  it("carries the provider usage's estimatedCost into provenance", async () => {
+    const topic = await insertTopic('Why is the sky red at sunset?');
+    const fixture = packetFixture(topic);
+    const priced = new PricedResearchLlm({
+      research: { fixture, schemaName: 'EvidencePacketSchema' },
+    });
+
+    const result = await runResearch(topic, {
+      ...depsFor(fixture, () => new Date(FIXTURE_RESEARCHED_AT)),
+      llm: priced,
+    });
+
+    expect(result.provenance.estimatedCost).toBe('0.000072');
   });
 
   it('appends a second packet and leaves the first byte-identical', async () => {

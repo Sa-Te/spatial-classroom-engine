@@ -130,6 +130,27 @@ function llmFor(fixture: unknown): MockLlmProvider {
 }
 
 describe('runDirector', () => {
+  it("carries the provider usage's estimatedCost into provenance", async () => {
+    const { tts } = countingTts('withWordTimings');
+    const llm: DirectorLlm = {
+      async complete(_request, schema) {
+        return {
+          value: schema.parse(SHEET_WITH_TIMINGS),
+          usage: { inputTokens: 40, outputTokens: 10, estimatedCost: '0.000060' },
+        };
+      },
+    };
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a cue sheet');
+    expect(result.provenance.estimatedCost).toBe('0.000060');
+  });
+
   it('refuses a scene with no narration, before calling either provider', async () => {
     // Absent, empty, and whitespace-only: all three are "there is nothing to say",
     // which is a refusal rather than a zero-length utterance.
@@ -185,6 +206,7 @@ describe('runDirector', () => {
       model: MODEL,
       promptVersion: PROMPT_VERSION,
       units: 1,
+      estimatedCost: '0.000000',
     });
 
     // §8.2: the utterance is the director's, not the model's.

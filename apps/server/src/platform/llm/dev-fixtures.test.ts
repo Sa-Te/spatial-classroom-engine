@@ -62,7 +62,7 @@ describe('dev LLM fixtures', () => {
 
     for (const kind of KINDS) {
       const answer = await provider.complete(request(kind), SCHEMAS[kind]);
-      expect(answer).toEqual(SCHEMAS[kind].parse(answer));
+      expect(answer.value).toEqual(SCHEMAS[kind].parse(answer.value));
     }
 
     expect(provider.calls.map((call) => call.kind)).toEqual(KINDS);

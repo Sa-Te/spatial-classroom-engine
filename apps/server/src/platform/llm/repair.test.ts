@@ -9,6 +9,7 @@ import { SourceSchema, type Source, type ZodType } from '@sce/contracts';
 import { completeWithRepair } from './repair.js';
 import {
   ProviderError,
+  type LlmCallResult,
   type LlmProvider,
   type LlmRequest,
   type ProviderErrorCode,
@@ -51,7 +52,7 @@ class ScriptedProvider implements LlmProvider {
     this.steps = steps;
   }
 
-  async complete<T>(request: LlmRequest, schema: ZodType<T>): Promise<T> {
+  async complete<T>(request: LlmRequest, schema: ZodType<T>): Promise<LlmCallResult<T>> {
     const callIndex = this.calls.length;
     this.calls.push({ request, outputSchema: schema });
     const step = this.steps[callIndex];
@@ -61,7 +62,10 @@ class ScriptedProvider implements LlmProvider {
       );
     }
     if (!step.ok) throw step.error;
-    return step.value as T;
+    return {
+      value: step.value as T,
+      usage: { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' },
+    };
   }
 }
 

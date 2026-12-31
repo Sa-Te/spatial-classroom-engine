@@ -12,6 +12,7 @@ import {
 } from '@sce/contracts';
 
 import { MockLlmProvider } from '../../platform/llm/mock.js';
+import type { LlmUsage } from '../../platform/llm/provider.js';
 import * as plannerModule from './plan.js';
 import { PlanRefusal, runPlanner, type PlannerDeps, type PlannerLlm } from './plan.js';
 
@@ -20,6 +21,7 @@ import { PlanRefusal, runPlanner, type PlannerDeps, type PlannerLlm } from './pl
 
 const MODEL = 'mock-plan-model-v1';
 const PROMPT_VERSION = 'plan-v1';
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 
 const TOPIC: TopicRef = { id: 'topic-1', rawText: 'Why does Earth have seasons?' };
 
@@ -111,7 +113,10 @@ type CapturedCall = {
  * A local fake port: it records the request and parses the answer with the
  * schema the planner hands in, which is how a real adapter behaves.
  */
-function recordingLlm(answer: unknown): { llm: PlannerLlm; calls: CapturedCall[] } {
+function recordingLlm(
+  answer: unknown,
+  usage: LlmUsage = ZERO_USAGE,
+): { llm: PlannerLlm; calls: CapturedCall[] } {
   const calls: CapturedCall[] = [];
   const llm: PlannerLlm = {
     async complete(request, schema) {
@@ -121,7 +126,7 @@ function recordingLlm(answer: unknown): { llm: PlannerLlm; calls: CapturedCall[]
         user: request.user,
         schema,
       });
-      return schema.parse(answer);
+      return { value: schema.parse(answer), usage };
     },
   };
   return { llm, calls };
@@ -148,12 +153,31 @@ describe('runPlanner', () => {
     expect(result).toEqual({
       ok: true,
       plan: PLAN,
-      provenance: { model: MODEL, promptVersion: PROMPT_VERSION, units: 1 },
+      provenance: {
+        model: MODEL,
+        promptVersion: PROMPT_VERSION,
+        units: 1,
+        estimatedCost: '0.000000',
+      },
     });
     if (!result.ok) throw new Error('expected a plan');
     // Parsed, not a bare copy: the port's schema is the boundary and its output
     // re-parses against the real contract.
     expect(LessonPlanSchema.safeParse(result.plan).success).toBe(true);
+  });
+
+  it("carries the provider usage's estimatedCost into provenance", async () => {
+    const { llm } = recordingLlm(PLAN, {
+      inputTokens: 100,
+      outputTokens: 20,
+      estimatedCost: '0.000054',
+    });
+
+    const result = await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a plan');
+    expect(result.provenance.estimatedCost).toBe('0.000054');
   });
 
   it('sends kind plan, the prompt version, the topic and all four audience values', async () => {

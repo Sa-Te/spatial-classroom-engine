@@ -22,6 +22,8 @@ export interface Provenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The numeric wire string the adapter computed; the ledger never formats or prices. */
+  readonly estimatedCost: string;
 }
 
 export interface CostEntry extends Provenance {
@@ -30,8 +32,6 @@ export interface CostEntry extends Provenance {
   readonly artefactId: string;
   /** P2 writes the mock; a real adapter passes its own name. */
   readonly provider?: string;
-  /** The numeric wire string the caller computed; the ledger never formats or prices. */
-  readonly estimatedCost: string;
 }
 
 /** Appends one provenance row. The caller owns the price; the ledger only stores it. */
