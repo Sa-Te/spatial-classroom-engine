@@ -41,7 +41,10 @@ describe('LlmProvider port', () => {
       'research' | 'plan' | 'compose' | 'direct' | 'tutor' | 'notes'
     >();
     expectTypeOf<ProviderErrorCode>().toEqualTypeOf<
-      'PROVIDER_NO_FIXTURE' | 'PROVIDER_SCHEMA_MISMATCH' | 'PROVIDER_ABORTED'
+      | 'PROVIDER_NO_FIXTURE'
+      | 'PROVIDER_SCHEMA_MISMATCH'
+      | 'PROVIDER_ABORTED'
+      | 'PROVIDER_UNAVAILABLE'
     >();
     // The schema argument is what decides the return type: a caller names the
     // schema once and the promise is typed by it, with no cast.

@@ -62,7 +62,13 @@ export class ComposerRefusal {
 }
 
 export type ComposerResult =
-  | { readonly ok: true; readonly scenes: SceneSpec[]; readonly provenance: ComposerProvenance }
+  | {
+      readonly ok: true;
+      readonly scenes: SceneSpec[];
+      readonly provenance: ComposerProvenance;
+      /** One cost string per brief, in brief order, so each row can bill its own call. */
+      readonly briefCosts: readonly string[];
+    }
   | { readonly ok: false; readonly refusal: ComposerRefusal };
 
 /**
@@ -106,6 +112,7 @@ export async function runComposer(
   deps: ComposerDeps,
 ): Promise<ComposerResult> {
   const scenes: SceneSpec[] = [];
+  const briefCosts: string[] = [];
   let estimatedCostMicros = 0;
 
   for (const brief of plan.scenes) {
@@ -128,6 +135,7 @@ export async function runComposer(
       const call = await deps.llm.complete(request, SceneSpecSchema);
       scene = call.value;
       estimatedCostMicros += costMicros(call.usage.estimatedCost, `scene brief ${brief.index}`);
+      briefCosts.push(call.usage.estimatedCost);
     } catch (error) {
       if (isProviderSchemaMismatch(error)) {
         return {
@@ -148,8 +156,10 @@ export async function runComposer(
   return {
     ok: true,
     scenes,
+    briefCosts,
     // One call per brief, so the stage's units is the call count. The builder
-    // writes 1 on each scene's ledger row, and those rows sum back to this.
+    // writes 1 and the brief's own cost on each scene's ledger row, and those
+    // rows sum back to this.
     provenance: {
       model: deps.model,
       promptVersion: deps.promptVersion,

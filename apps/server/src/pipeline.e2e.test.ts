@@ -1,7 +1,7 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   ApiErrorSchema,
@@ -10,13 +10,16 @@ import {
   SessionViewSchema,
   type BuildEventView,
   type LessonView,
+  type ZodType,
 } from '@sce/contracts';
 
 import { buildApp } from './app.js';
 import * as schema from './db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from './db/test-database.js';
+import { selectLlmProvider } from './index.js';
 import { GENEROUS_TEST_LIMITS } from './test-helpers/limits.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from './platform/llm/mock.js';
+import type { LlmCallResult, LlmRequest, LlmUsage } from './platform/llm/provider.js';
 import { MockTtsProvider } from './platform/tts/mock.js';
 import type { BuildDeps } from './modules/builder/builder.js';
 
@@ -171,6 +174,30 @@ function registry(): LlmFixtureRegistry {
   };
 }
 
+/** Two differently priced compose calls: per-scene rows must not carry their sum. */
+const PRICED_COMPOSE_USAGE: readonly LlmUsage[] = [
+  { inputTokens: 1000, outputTokens: 500, estimatedCost: '0.000900' },
+  { inputTokens: 2000, outputTokens: 1000, estimatedCost: '0.001800' },
+];
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
+
+/** Delegates to the mock and gives each compose call its own priced usage. */
+class PricedComposeLlm extends MockLlmProvider {
+  private composeCalls = 0;
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    const result = await super.complete(request, schema, signal);
+    if (request.kind !== 'compose') return result;
+    const usage = PRICED_COMPOSE_USAGE[this.composeCalls] ?? ZERO_USAGE;
+    this.composeCalls += 1;
+    return { value: result.value, usage };
+  }
+}
+
 let db: NodePgDatabase<typeof schema>;
 
 beforeAll(async () => {
@@ -265,9 +292,8 @@ async function postSession(baseUrl: string): Promise<string> {
 }
 
 describe('P2 pipeline end-to-end over HTTP', () => {
-  it('runs session → build → SSE → lesson with mock providers and no key, and persists every table', async () => {
-    // No provider key: the pipeline runs on the T18 mocks the composition root supplies.
-    expect(process.env.LLM_API_KEY ?? '').toBe('');
+  it('runs session → build → SSE → lesson with the mock providers and persists every table', async () => {
+    // The pipeline runs on the T18 mocks the composition root supplies.
     const llm = new MockLlmProvider(registry());
     const tts = new MockTtsProvider('withWordTimings');
     const buildDeps = depsFor(llm, tts);
@@ -431,3 +457,137 @@ async function assertPersisted(sessionId: string, lesson: LessonView): Promise<v
   expect(events.map((event) => event.state)).toEqual([...SUCCESS_STATES]);
   expect(events.map((event) => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
 }
+
+describe('builder per-scene cost attribution', () => {
+  it('writes each scene_spec ledger row with its own compose call cost, not the stage total', async () => {
+    const llm = new PricedComposeLlm(registry());
+    const { app, baseUrl } = await startApp(depsFor(llm, new MockTtsProvider('withWordTimings')));
+    try {
+      const sessionId = await postSession(baseUrl);
+      const started = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/build`, {
+        method: 'POST',
+      });
+      expect(started.status).toBe(202);
+      const stream = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/build/events`);
+      const frames = await withTimeout(readFrames(stream.body), 30_000);
+      expect(frames.at(-1)?.data.state).toBe('ready');
+
+      const rows = await db
+        .select({
+          index: schema.scenes.index,
+          estimatedCost: schema.costEntries.estimatedCost,
+        })
+        .from(schema.costEntries)
+        .innerJoin(schema.scenes, eq(schema.scenes.id, schema.costEntries.artefactId))
+        .where(
+          and(
+            eq(schema.costEntries.sessionId, sessionId),
+            eq(schema.costEntries.artefactKind, 'scene_spec'),
+          ),
+        )
+        .orderBy(schema.scenes.index);
+
+      expect(rows).toEqual([
+        { index: 0, estimatedCost: PRICED_COMPOSE_USAGE[0]?.estimatedCost },
+        { index: 1, estimatedCost: PRICED_COMPOSE_USAGE[1]?.estimatedCost },
+      ]);
+      // The stage total across both briefs must not appear on either row.
+      expect(rows.every((row) => row.estimatedCost !== '0.002700')).toBe(true);
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
+});
+
+function selectionError(env: Readonly<Record<string, string | undefined>>): Error {
+  try {
+    selectLlmProvider(env);
+  } catch (error: unknown) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error('expected provider selection to fail fast');
+}
+
+describe('composition-root provider selection', () => {
+  it('with LLM_PROVIDER unset, wires MockLlmProvider even when LLM_API_KEY is present', () => {
+    const selected = selectLlmProvider({ LLM_API_KEY: 'dummy-not-a-real-key' });
+
+    expect(selected.llm).toBeInstanceOf(MockLlmProvider);
+    expect(selected.model).toBe(MODEL);
+  });
+
+  it('with LLM_PROVIDER=mock, wires MockLlmProvider even when LLM_API_KEY is present', () => {
+    const selected = selectLlmProvider({
+      LLM_PROVIDER: 'mock',
+      LLM_API_KEY: 'dummy-not-a-real-key',
+      LLM_MODEL: 'deepseek-flash',
+    });
+
+    expect(selected.llm).toBeInstanceOf(MockLlmProvider);
+    expect(selected.model).toBe(MODEL);
+  });
+
+  it('with LLM_PROVIDER=deepseek, builds the adapter from the key and model without a network call', () => {
+    const networkSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      throw new Error('global fetch was called during selection');
+    });
+    try {
+      const selected = selectLlmProvider({
+        LLM_PROVIDER: 'deepseek',
+        LLM_API_KEY: 'dummy-not-a-real-key',
+        LLM_MODEL: 'deepseek-flash',
+      });
+
+      expect(selected.llm).not.toBeInstanceOf(MockLlmProvider);
+      expect(selected.model).toBe('deepseek-flash');
+      expect(networkSpy).not.toHaveBeenCalled();
+    } finally {
+      networkSpy.mockRestore();
+    }
+  });
+
+  it('normalises a case variant of deepseek without falling back to mock', () => {
+    const selected = selectLlmProvider({
+      LLM_PROVIDER: ' DeepSeek ',
+      LLM_API_KEY: 'dummy-not-a-real-key',
+      LLM_MODEL: 'deepseek-flash',
+    });
+
+    expect(selected.llm).not.toBeInstanceOf(MockLlmProvider);
+    expect(selected.model).toBe('deepseek-flash');
+  });
+
+  it('fails fast naming LLM_API_KEY when LLM_PROVIDER=deepseek and the key is missing', () => {
+    for (const value of [undefined, '']) {
+      const env: Record<string, string | undefined> =
+        value === undefined
+          ? { LLM_PROVIDER: 'deepseek', LLM_MODEL: 'deepseek-flash' }
+          : { LLM_PROVIDER: 'deepseek', LLM_API_KEY: value, LLM_MODEL: 'deepseek-flash' };
+      const error = selectionError(env);
+
+      expect(error.message).toContain('LLM_API_KEY');
+    }
+  });
+
+  it('fails fast naming LLM_MODEL when the model is missing, never leaking the key value', () => {
+    const error = selectionError({
+      LLM_PROVIDER: 'deepseek',
+      LLM_API_KEY: 'dummy-not-a-real-key',
+    });
+
+    expect(error.message).toContain('LLM_MODEL');
+    expect(error.message).not.toContain('dummy-not-a-real-key');
+  });
+
+  it('fails fast naming LLM_PROVIDER for an unknown value, never falling back to mock', () => {
+    const error = selectionError({
+      LLM_PROVIDER: 'unknown-provider',
+      LLM_API_KEY: 'dummy-not-a-real-key',
+      LLM_MODEL: 'deepseek-flash',
+    });
+
+    expect(error.message).toContain('LLM_PROVIDER');
+    expect(error.message).not.toContain('dummy-not-a-real-key');
+  });
+});

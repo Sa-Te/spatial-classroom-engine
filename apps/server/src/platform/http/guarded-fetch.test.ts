@@ -434,12 +434,15 @@ describe('guardedFetch — fetch rejection', () => {
   });
 });
 
-// Unwired pin (frozen decision `P6-ssrf-unwired-pin`): nothing under
-// apps/server/src outside platform/ imports the guard today. The pin fails the
-// moment a real adapter wires it, which is the signal to update the P6-ssrf
-// record and DoD item 2's deferral rather than delete this test.
+// Wiring pin (frozen decisions `P6-ssrf-allowlist`, `P6V-wiring`,
+// `P6V-pins-updated`; amends `P6-ssrf-unwired-pin`): nothing under
+// apps/server/src outside platform/ imports the guard, and the DeepSeek adapter
+// (platform/llm/deepseek.ts) is the production caller that imports
+// `guardedFetch` with api.deepseek.com allowlisted. A planted import outside
+// platform/ still fails this scan.
 const SRC_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const PLATFORM_DIR = join(SRC_DIR, 'platform');
+const DEEPSEEK_FILE = 'platform/llm/deepseek.ts';
 
 interface ScannedSource {
   /** Relative to apps/server/src, so a failure names the file a reader knows. */
@@ -482,7 +485,7 @@ function guardImportOffenders(files: readonly ScannedSource[]): GuardImport[] {
     );
 }
 
-describe('unwired pin', () => {
+describe('wiring pin', () => {
   it('is imported by no file under apps/server/src outside platform/', () => {
     const files = collectNonTestSources(SRC_DIR, SRC_DIR);
     // A scan over zero files would satisfy the pin for the wrong reason.
@@ -492,6 +495,17 @@ describe('unwired pin', () => {
     expect(offenders.map((offender) => `${offender.file} imports ${offender.specifier}`)).toEqual(
       [],
     );
+  });
+
+  it('deepseek.ts is the production caller and imports guardedFetch with api.deepseek.com allowlisted', () => {
+    const files = collectNonTestSources(SRC_DIR, SRC_DIR);
+    const adapter = files.find((file) => file.path === DEEPSEEK_FILE);
+    if (adapter === undefined) throw new Error(`expected ${DEEPSEEK_FILE} in the scan`);
+    expect(specifiersIn(adapter.source).filter(isGuardSpecifier)).toEqual([
+      '../http/guarded-fetch.js',
+    ]);
+    expect(adapter.source).toContain('https://api.deepseek.com/chat/completions');
+    expect(adapter.source).toMatch(/allowedHosts:\s*\['api\.deepseek\.com'\]/);
   });
 
   it('detects a planted import of either guard module outside platform/', () => {
