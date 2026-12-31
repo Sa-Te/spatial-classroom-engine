@@ -41,11 +41,12 @@ import { runTutor } from '../tutor/tutor.js';
 // Whether real content actually differs is P5's Tier 4 and is not claimed here.
 //
 // These variation legs complement, without duplicating, the existing presence
-// assertions in: plan.test.ts "sends kind plan, the prompt version, the topic
-// and all four audience values"; compose.test.ts "issues one compose call per
-// brief..." (its audience assertions); tutor.test.ts "sends kind tutor with the
-// real schema, persona in system, and data in user"; notes.test.ts "sends kind
-// notes with the real schema, persona in system, and data in user".
+// assertions in: plan.test.ts "sends kind plan, the prompt version, the topic,
+// all four audience values and every claim id"; compose.test.ts "issues one
+// compose call per brief..." (its audience assertions); tutor.test.ts "sends
+// kind tutor with the real schema, persona in system, and data in user";
+// notes.test.ts "sends kind notes with the real schema, persona in system, and
+// data in user".
 
 const RESEARCHED_AT = '2026-12-01T00:00:00.000Z';
 const GENERATED_AT = '2026-12-18T09:30:00.000Z';
