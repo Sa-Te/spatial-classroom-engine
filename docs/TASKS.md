@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P6 — hardening: security, privacy, cost, accessibility, performance (complete, closed 2026-12-20)**
+Phase: **P6V — real provider seam (agreed, T77 first)**
 
-Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-19)". P5's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-31)". P6's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P6 is nine tasks (T68 to T76); T68 is the first task. P5 is closed (2026-12-19).**
+**P6V is three tasks (T77 to T79); T77 is the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
 
-**P7 remains unsigned and P7 task numbering starts at T77; P8 is recorded and unsigned with no task number.**
+**P7 remains unsigned; P6V occupies T77–T79 and P7 numbering begins after P6V; P8 is recorded and unsigned with no task number.**
 
 **P2 is complete (human, 2026-12-05).**
 
@@ -18,7 +18,23 @@ Phase definition of done: `docs/ROADMAP.md` P6, with the frozen decisions record
 
 ## Ready
 
-(nothing)
+### T77 — LlmCallResult: usage and estimatedCost through every provenance
+
+- **Status:** ready
+- **Files:** apps/server/src/platform/llm/provider.ts, apps/server/src/platform/llm/mock.ts, apps/server/src/platform/llm/mock.test.ts, apps/server/src/modules/{research,planner,composer,director,tutor,notes}/*.ts and their tests, apps/server/src/modules/builder/builder.ts and builder.test.ts, apps/server/src/modules/tutor/tutor.service.ts, apps/server/src/modules/notes/notes.service.ts and their tests, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §5 and §17, docs/TASKS.md.
+- **Contract:** No public contract change; `packages/contracts` untouched, no migration, no route change. `ProviderErrorCode` and `LlmTaskKind` stay closed; the internal port gains `LlmUsage` and `LlmCallResult`.
+- **Done when:**
+  - `provider.ts` exports `LlmUsage { readonly inputTokens: number; readonly outputTokens: number; readonly estimatedCost: string }` and `LlmCallResult<T> { readonly value: T; readonly usage: LlmUsage }`; `LlmProvider.complete<T>(request, schema, signal?)` returns `Promise<LlmCallResult<T>>`.
+  - The mock returns `{ value: parsedFixture, usage: { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' } }` and still records every call as before.
+  - Every stage that calls the port reads `result.value` and returns provenance with `estimatedCost: usage.estimatedCost`; the `Provenance` type gains `estimatedCost: string` and each `toEqualTypeOf<Provenance>()` assertion still compiles.
+  - `builder.ts`, `tutor.service.ts` and `notes.service.ts` write `provenance.estimatedCost` into `cost_entries` instead of the `ZERO_COST` constant; `ZERO_COST` is removed from `builder.ts` (the mock owns the zeros now).
+  - Behaviour is unchanged under the mock: every existing stage and route test passes with `'0.000000'`; the $0.75 ceiling tests seeded by SQL still pass; the evals tier 3 ledger assertion (`'0.000000'`) still passes.
+  - No network, no key, no new dependency; lockfile unchanged; no contract, migration or route change.
+  - §5 records the port change and why; §17 records that provenance now carries the cost.
+- **Out of scope:** the DeepSeek adapter, provider selection, guard wiring (T78), local smoke evidence (T79), TTS wiring, any contract or route change.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/platform/llm src/modules/research src/modules/planner src/modules/composer src/modules/director src/modules/tutor src/modules/notes src/modules/builder && pnpm typecheck && pnpm format:check`.
+- **Skill:** api-and-interface-design, then test-driven-development.
+- **Estimated:** about 120 non-test lines plus mechanical test updates. If the extraction puts it over 300, stop and report before writing code.
 
 ## In Review
 

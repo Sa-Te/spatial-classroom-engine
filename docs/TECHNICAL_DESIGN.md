@@ -107,8 +107,20 @@ export interface LlmRequest {
   user: string;
 }
 
+// P6V target (T77 — not yet implemented): the port returns usage with the value.
+export interface LlmUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly estimatedCost: string;     // six-decimal numeric string, adapter-computed
+}
+
+export interface LlmCallResult<T> {
+  readonly value: T;
+  readonly usage: LlmUsage;
+}
+
 export interface LlmProvider {
-  complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>;
+  complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<LlmCallResult<T>>;
 }
 
 export interface TtsRequest {
@@ -159,6 +171,8 @@ Every provider refusal is one `ProviderError` carrying a closed `ProviderErrorCo
 **P2 ships mocks only.** `MockLlmProvider` answers from a fixture registry the constructor is given and ships no fixtures of its own (frozen decision `P2-mock-fixtures`); `MockTtsProvider` measures a duration and, in `withWordTimings`, invents evenly spaced boundaries, while `withoutWordTimings` returns `null` so the §10.3 fallback is exercised. Real adapters are P3+. `Utterance` has no audio field because nothing consumes audio before the P3 player; a nullable placeholder would be a field every later phase has to work around.
 
 **What T46 and T48 add to the port.** `LlmTaskKind` gained `'tutor'` — the fifth kind — at T46 with the tutor module, and `'notes'` — the sixth kind — at T48 with the notes module (`P4-tutor-kind`, `P4-notes-kind`), and remains closed exactly as the code block above shows; a kind arrives only with its consumer, because a kind with no consumer is a speculative union member, the same rule that kept the `tts` artefact kind out of T43 (`P4-vendor`). `MockLlmProvider` needs no registry change: its registry is keyed by the closed union and ships no fixture for any kind (`P2-mock-fixtures`). The tutor module's `system`/`user` split is described in §7.
+
+**The P6V target for the port (T77, not yet implemented).** P6V's frozen decision `P6V-port-usage` changes the port to return `LlmCallResult<T>` — `{ value: T; usage: LlmUsage }` with `LlmUsage { inputTokens, outputTokens, estimatedCost }` — because the ledger never prices and the stages have nothing else to carry the cost. `LlmProvider.complete` returns it; provenance gains `estimatedCost`, and the builder and both routes write it into `cost_entries` instead of `ZERO_COST`. Under the mock usage is `{ 0, 0, '0.000000' }` and nothing changes. The code block above shows the P6V target shape; T77 implements it and this section does not claim it done ([ADR 0021](adr/0021-real-provider-seam.md)).
 
 ### 5.1  The browser clock and world store
 
@@ -997,7 +1011,7 @@ Agreement is reported as the raw agreement proportion and Cohen's kappa for bina
 
 - `kappa = (p_o - p_e) / (1 - p_e)`
 
-When `p_e == 1` (every label in a dimension identical on both sides), kappa is reported as `None` with an explicit message, never 0.0 and never NaN. The self-test makes no quality claim; Tiers 4 to 7 remain deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling.
+When `p_e == 1` (every label in a dimension identical on both sides), kappa is reported as `None` with an explicit message, never 0.0 and never NaN. The self-test makes no quality claim; Tiers 4 to 7 remain deferred to a separately signed real-provider ADR naming a provider, a pinned model ID, a per-lesson spend ceiling and key handling. ADR 0021 now signs that real-provider seam, while Tiers 4–7 remain deferred until P6V builds it.
 
 ### 16.2  Operable metrics
 
@@ -1044,6 +1058,14 @@ Controls: one repair retry then hard failure; $0.75 per-session cost ceiling acr
 The ledger stores the adapter-supplied price instead of computing one: P2 writes `'0.000000'` because the mock bills nothing and no price table exists. `units` records the provider calls, so the rows reconcile against an invoice even when the price is zero. The per-session ceiling is $0.75 across all artefact kinds (`OPEN-13` resolved; P6-cost, ADR 0020). One shared guard is called before every provider call — at builder stage boundaries, before each compose scene brief, and in the tutor and notes routes: it sums `cost_entries.estimated_cost` for the session and refuses at or above the ceiling with the typed code `COST_CEILING_REACHED`. The reader never throws: a rejected query or a missing or malformed aggregate row fails closed as `COST_CEILING_REACHED` with `0.000000` spent, so a broken ledger reader cannot let spend continue unchecked. The tutor and notes routes answer HTTP `402` with that code and `retryable: false`; the build has no HTTP refusal and records a failed build event carrying `COST_CEILING_REACHED`. No contract changes: the error-code schema is pattern-only. A refusal stops further provider calls, records a failed build event carrying that code, and writes no answer, note or ledger row for the refused call; there is no silent degradation to a cheaper model, because none exists. With every mock at `0.000000` the ceiling cannot be exercised by real spend: the proof is seeded non-zero ledger rows plus a priced fake adapter, and that proves the mechanism, not real-provider billing. `sessions.budget_tokens` stays a written-not-read placeholder, recorded as unused rather than left unexplained.
 
 The repair retry bound is at most one repair and then a typed failure, shipped as a small bounded wrapper `completeWithRepair(provider, request, outputSchema)` in `apps/server/src/platform/llm/repair.ts` with a scripted fake provider proving no third call. It calls the provider once; only `PROVIDER_SCHEMA_MISMATCH` is repaired — exactly one second call with the same kind, the same schema, a `promptVersion` ending `:repair`, and a `user` string carrying a failure summary capped at 400 characters. A second mismatch returns the typed refusal `REPAIR_EXHAUSTED` naming `attempts: 2` and the underlying `ProviderErrorCode`; `PROVIDER_ABORTED` and `PROVIDER_NO_FIXTURE` are rethrown unchanged and never repaired, because an abort is the caller's signal, not a model mistake. The ok arm carries `attempts` and `units`, both the provider call count (1 or 2), so a caller can bill both calls; the wrapper writes no ledger row itself — the ledger stays the builder's and the routes' — and the `:repair` prompt suffix is what makes a repair distinguishable in provenance. Fence stripping of model output (docs/GOTCHAS.md §5.5) is the adapter's job, not the wrapper's: the real adapter strips once and hands the failure to the wrapper for its one repair, and the wrapper bounds attempts only. No production caller exists until the real-provider ADR lands; the `P6-repair-unwired-pin` test asserts nothing outside `apps/server/src/platform` imports `repair.ts`, and the P6-repair deferral stands (the ledger does not yet record repair units): this is a contract-level bound, not a production-exercised control (P6-repair, P6-repair-contract, P6-repair-accounting, P6-repair-fences, P6-repair-unwired-pin, ADR 0020).
+
+**Pinned DeepSeek prices and adapter-computed cost (P6V, [ADR 0021](adr/0021-real-provider-seam.md)).** P6V pins the provider's peak cache-miss prices for estimation, because off-peak is half price and a conservative estimate cannot let the ceiling be breached while the ledger looks green:
+
+| **Model** | **Input per M tokens** | **Output per M tokens** | **Basis** |
+| --- | --- | --- | --- |
+| `deepseek-flash` | $0.30 | $1.20 | published peak cache-miss prices; off-peak is half price, so the estimate is conservative by design |
+
+The adapter computes `estimatedCost` from the response usage in integer arithmetic at those pinned rates and returns it as a six-decimal numeric string; the ledger stores it and never prices. A response with no usage is not metered as zero — it is a refusal. With that, the $0.75 per-session ceiling meters real provider spend for the first time (`P6V-cost`; the mock still reports `'0.000000'`). T78 implements the adapter; this section records the signed decision, not a shipped measurement.
 
 ## 18  Performance budgets
 
@@ -1322,6 +1344,7 @@ Kubernetes, multi-region, and self-hosted models are **not** on the roadmap. The
 | 0018 | SceneBrief carries the words the teacher says |
 | 0019 | P4 contract set |
 | 0020 | P6 hardening boundary |
+| 0021 | Real provider seam |
 
 ## 23  Change control
 
