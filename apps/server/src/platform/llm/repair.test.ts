@@ -12,6 +12,7 @@ import {
   type LlmCallResult,
   type LlmProvider,
   type LlmRequest,
+  type LlmUsage,
   type ProviderErrorCode,
 } from './provider.js';
 
@@ -32,8 +33,11 @@ const BASE_REQUEST: LlmRequest = {
   user: 'produce the research artefact',
 };
 
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
+
 type ScriptedStep =
-  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: unknown };
+  | { readonly ok: true; readonly value: unknown; readonly usage?: LlmUsage }
+  | { readonly ok: false; readonly error: unknown };
 
 interface RecordedCall {
   readonly request: LlmRequest;
@@ -64,13 +68,13 @@ class ScriptedProvider implements LlmProvider {
     if (!step.ok) throw step.error;
     return {
       value: step.value as T,
-      usage: { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' },
+      usage: step.usage ?? ZERO_USAGE,
     };
   }
 }
 
-function mismatch(message: string): ProviderError {
-  return new ProviderError('PROVIDER_SCHEMA_MISMATCH', message);
+function mismatch(message: string, usage?: LlmUsage): ProviderError {
+  return new ProviderError('PROVIDER_SCHEMA_MISMATCH', message, usage);
 }
 
 describe('completeWithRepair — happy path', () => {
@@ -79,7 +83,7 @@ describe('completeWithRepair — happy path', () => {
 
     const result = await completeWithRepair(provider, BASE_REQUEST, SourceSchema);
 
-    expect(result).toEqual({ ok: true, value: aSource, attempts: 1, units: 1 });
+    expect(result).toEqual({ ok: true, value: aSource, attempts: 1, units: 1, usage: ZERO_USAGE });
     expect(provider.calls).toHaveLength(1);
     expect(provider.calls[0]?.request).toEqual(BASE_REQUEST);
     expect(provider.calls[0]?.request.promptVersion).toBe('research-v1');
@@ -97,7 +101,7 @@ describe('completeWithRepair — one repair', () => {
 
     const result = await completeWithRepair(provider, BASE_REQUEST, SourceSchema);
 
-    expect(result).toEqual({ ok: true, value: aSource, attempts: 2, units: 2 });
+    expect(result).toEqual({ ok: true, value: aSource, attempts: 2, units: 2, usage: ZERO_USAGE });
     expect(provider.calls).toHaveLength(2);
 
     const firstCall = provider.calls[0];
@@ -129,6 +133,106 @@ describe('completeWithRepair — one repair', () => {
     expect(repairUser.slice(summaryStart).length).toBe(400);
     expect(repairUser).not.toContain('z'.repeat(401));
     expect(repairUser.length).toBeLessThan(BASE_REQUEST.user.length + 600);
+  });
+});
+
+describe('completeWithRepair — usage across attempts', () => {
+  it('carries the first call usage when the first attempt succeeds', async () => {
+    const priced: LlmUsage = {
+      inputTokens: 1000,
+      outputTokens: 500,
+      estimatedCost: '0.000900',
+    };
+    const provider = new ScriptedProvider([{ ok: true, value: aSource, usage: priced }]);
+
+    const result = await completeWithRepair(provider, BASE_REQUEST, SourceSchema);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a value');
+    expect(result.attempts).toBe(1);
+    expect(result.units).toBe(1);
+    expect(result.usage).toEqual(priced);
+  });
+
+  it('sums both calls into usage when a repair succeeds: 0.000900 + 0.001800 = 0.002700', async () => {
+    const firstUsage: LlmUsage = {
+      inputTokens: 1000,
+      outputTokens: 500,
+      estimatedCost: '0.000900',
+    };
+    const secondUsage: LlmUsage = {
+      inputTokens: 2000,
+      outputTokens: 1000,
+      estimatedCost: '0.001800',
+    };
+    const provider = new ScriptedProvider([
+      { ok: false, error: mismatch('first mismatch', firstUsage) },
+      { ok: true, value: aSource, usage: secondUsage },
+    ]);
+
+    const result = await completeWithRepair(provider, BASE_REQUEST, SourceSchema);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a value');
+    expect(result.attempts).toBe(2);
+    expect(result.units).toBe(2);
+    expect(result.usage).toEqual({
+      inputTokens: 3000,
+      outputTokens: 1500,
+      estimatedCost: '0.002700',
+    });
+    expect(provider.calls).toHaveLength(2);
+  });
+
+  it('treats a failed call without usage as zero and still returns the repair usage', async () => {
+    const secondUsage: LlmUsage = {
+      inputTokens: 1000,
+      outputTokens: 500,
+      estimatedCost: '0.000900',
+    };
+    const provider = new ScriptedProvider([
+      { ok: false, error: mismatch('first mismatch') },
+      { ok: true, value: aSource, usage: secondUsage },
+    ]);
+
+    const result = await completeWithRepair(provider, BASE_REQUEST, SourceSchema);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a value');
+    expect(result.usage).toEqual(secondUsage);
+  });
+
+  it('throws on a malformed estimatedCost instead of returning NaN', async () => {
+    const provider = new ScriptedProvider([
+      { ok: false, error: mismatch('first mismatch') },
+      {
+        ok: true,
+        value: aSource,
+        usage: { inputTokens: 10, outputTokens: 10, estimatedCost: 'free' },
+      },
+    ]);
+
+    await expect(completeWithRepair(provider, BASE_REQUEST, SourceSchema)).rejects.toThrow(
+      /estimatedCost/,
+    );
+  });
+
+  it('throws on a malformed estimatedCost carried by the failed first call', async () => {
+    const provider = new ScriptedProvider([
+      {
+        ok: false,
+        error: mismatch('first mismatch', {
+          inputTokens: 10,
+          outputTokens: 10,
+          estimatedCost: 'NaN',
+        }),
+      },
+      { ok: true, value: aSource },
+    ]);
+
+    await expect(completeWithRepair(provider, BASE_REQUEST, SourceSchema)).rejects.toThrow(
+      /estimatedCost/,
+    );
   });
 });
 
@@ -191,11 +295,12 @@ describe('completeWithRepair — non-repairable refusals', () => {
   });
 });
 
-// Unwired pin (frozen decision `P6-repair-unwired-pin`): nothing under
-// apps/server/src outside platform/ imports repair.ts today. The pin fails the
-// moment a real adapter wires the bound, which is the signal that a
-// contract-level bound has become a production control rather than delete it.
+// Wiring pin (frozen decisions `P6V-wiring`, `P6V-pins-updated`; amends
+// `P6-repair-unwired-pin`): nothing under apps/server/src outside platform/
+// imports repair.ts, and the DeepSeek adapter is the production caller that
+// imports `completeWithRepair`. A planted import outside platform/ still fails.
 const SRC_DIR = fileURLToPath(new URL('../../', import.meta.url));
+const DEEPSEEK_FILE = 'platform/llm/deepseek.ts';
 
 interface ScannedSource {
   /** Relative to apps/server/src, so a failure names the file a reader knows. */
@@ -238,7 +343,7 @@ function repairImportOffenders(files: readonly ScannedSource[]): RepairImport[] 
     );
 }
 
-describe('unwired pin', () => {
+describe('wiring pin', () => {
   it('is imported by no file under apps/server/src outside platform/', () => {
     const files = collectNonTestSources(SRC_DIR, SRC_DIR);
     // A scan over zero files would satisfy the pin for the wrong reason.
@@ -246,6 +351,14 @@ describe('unwired pin', () => {
     expect(files.map((file) => file.path)).toContain('platform/llm/repair.ts');
     expect(files.some((file) => file.path === 'platform/llm/repair.test.ts')).toBe(false);
     expect(repairImportOffenders(files)).toEqual([]);
+  });
+
+  it('deepseek.ts is the production caller and imports completeWithRepair', () => {
+    const files = collectNonTestSources(SRC_DIR, SRC_DIR);
+    expect(files.map((file) => file.path)).toContain('platform/llm/repair.ts');
+    const adapter = files.find((file) => file.path === DEEPSEEK_FILE);
+    if (adapter === undefined) throw new Error(`expected ${DEEPSEEK_FILE} in the scan`);
+    expect(specifiersIn(adapter.source).filter(isRepairSpecifier)).toEqual(['./repair.js']);
   });
 
   it('detects a planted import of repair.ts outside platform/', () => {

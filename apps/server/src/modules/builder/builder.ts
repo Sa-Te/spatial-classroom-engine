@@ -158,14 +158,18 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
     for (const [index, spec] of composed.scenes.entries()) {
       const brief = planned.plan.scenes[index];
       if (brief === undefined) throw new Error(`the composer returned scene ${index} unasked`);
+      // Each brief's own call cost; the stage total would overcount every row.
+      const briefCost = composed.briefCosts[index];
+      if (briefCost === undefined)
+        throw new Error(`the composer returned no cost for brief ${index}`);
       const [scene] = await db
         .insert(schema.scenes)
         .values({ lessonId: lesson.id, index, idea: brief.idea, cueSheet: null, sceneSpec: spec })
         .returning({ id: schema.scenes.id });
       if (scene === undefined) throw new Error('insert into scenes returned no row');
       scenes.push({ id: scene.id, spec, narrationText: brief.narrationText });
-      // One call produced this scene, so its row carries units 1; the stage's
-      // rows sum to composed.provenance.units.
+      // One call produced this scene, so its row carries units 1 and that
+      // call's own estimatedCost; the rows sum to composed.provenance.
       await recordCost(db, {
         sessionId,
         artefactKind: 'scene_spec',
@@ -173,10 +177,7 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         model: composed.provenance.model,
         promptVersion: composed.provenance.promptVersion,
         units: 1,
-        // The composer reports one stage total across all briefs, so every scene
-        // row carries it: under the mock it is '0.000000', and splitting the
-        // total per call needs per-call costs the adapter records at T78.
-        estimatedCost: composed.provenance.estimatedCost,
+        estimatedCost: briefCost,
       });
     }
 

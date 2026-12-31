@@ -6,13 +6,14 @@
  * The wrapper bounds attempts only. Stripping markdown fences (GOTCHAS §5.5)
  * belongs to the adapter; this module passes the caller's output type straight
  * through and writes no accounting row. `attempts` and `units` are the call
- * count (1 or 2), returned so the caller can record both calls.
+ * count (1 or 2) and `usage` sums every call made, so a repair bills both.
  */
 import type { ZodType } from '@sce/contracts';
 import {
   ProviderError,
   type LlmProvider,
   type LlmRequest,
+  type LlmUsage,
   type ProviderErrorCode,
 } from './provider.js';
 
@@ -28,6 +29,8 @@ export interface RepairSuccess<T> {
   readonly value: T;
   readonly attempts: RepairAttempts;
   readonly units: RepairAttempts;
+  /** Summed usage of every call made: one call normally, both calls after a repair. */
+  readonly usage: LlmUsage;
 }
 
 export interface RepairRefusal {
@@ -42,6 +45,40 @@ export type RepairResult<T> =
 
 function boundedFailureSummary(message: string): string {
   return message.slice(0, REPAIR_FAILURE_SUMMARY_MAX_CHARS);
+}
+
+/**
+ * Usage strings are six-decimal numeric strings from the adapter. Summing in
+ * integer micro-dollars keeps the total exact and a malformed string throws
+ * instead of entering a result as NaN.
+ */
+function costMicros(estimatedCost: string): number {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(estimatedCost);
+  if (match === null) {
+    throw new Error(`usage: estimatedCost "${estimatedCost}" is not a decimal cost string`);
+  }
+  const whole = Number(match[1] ?? '0');
+  const fraction = (match[2] ?? '').padEnd(6, '0');
+  return whole * 1_000_000 + Number(fraction);
+}
+
+function costStringOf(micros: number): string {
+  const whole = Math.floor(micros / 1_000_000);
+  const fraction = String(micros % 1_000_000).padStart(6, '0');
+  return `${whole}.${fraction}`;
+}
+
+function sumUsage(parts: readonly (LlmUsage | undefined)[]): LlmUsage {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let micros = 0;
+  for (const usage of parts) {
+    if (usage === undefined) continue;
+    inputTokens += usage.inputTokens;
+    outputTokens += usage.outputTokens;
+    micros += costMicros(usage.estimatedCost);
+  }
+  return { inputTokens, outputTokens, estimatedCost: costStringOf(micros) };
 }
 
 function repairRequestFor(request: LlmRequest, failure: ProviderError): LlmRequest {
@@ -63,13 +100,11 @@ async function repairAfterMismatch<T>(
   firstFailure: ProviderError,
 ): Promise<RepairResult<T>> {
   try {
-    // T77 keeps the public RepairResult shape unchanged: the wrapper unwraps
-    // `value` only. Usage threading through a repair is T78's adapter work.
-    const { value } = await provider.complete(
+    const { value, usage } = await provider.complete(
       repairRequestFor(request, firstFailure),
       outputSchema,
     );
-    return { ok: true, value, attempts: 2, units: 2 };
+    return { ok: true, value, attempts: 2, units: 2, usage: sumUsage([firstFailure.usage, usage]) };
   } catch (error: unknown) {
     if (!isRepairable(error)) throw error;
     return {
@@ -96,8 +131,8 @@ export async function completeWithRepair<T>(
   outputSchema: ZodType<T>,
 ): Promise<RepairResult<T>> {
   try {
-    const { value } = await provider.complete(request, outputSchema);
-    return { ok: true, value, attempts: 1, units: 1 };
+    const { value, usage } = await provider.complete(request, outputSchema);
+    return { ok: true, value, attempts: 1, units: 1, usage: sumUsage([usage]) };
   } catch (error: unknown) {
     if (!isRepairable(error)) throw error;
     return repairAfterMismatch(provider, request, outputSchema, error);
