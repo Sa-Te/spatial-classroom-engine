@@ -1568,6 +1568,126 @@ Print this. Tape it to the wall. Every line is one command and one expectation.
 
 Row 18 is the only row that cannot be faked. Do it before you declare setup finished.
 
+### 17.1  Real-provider smoke procedure (P7 release check)
+
+Use this after `pnpm build` when the P7 release check needs one measured build against the real DeepSeek adapter. It exercises the built server and the ledger; it is not a test run and it does not replace `pnpm verify`.
+
+> **✖ Never print the key or any `.env` value**
+>
+> The key, `DATABASE_URL` and every other `.env` value stay out of the terminal, logs, reports and commits. Read `.env` only inside a command or subshell — the server's own `dotenv/config`, the prefix scan and the ledger query each read the one value they need there — never `source` it in your interactive shell and never print a key prefix either. Report the database name only, never `DATABASE_URL` with credentials, and report only the count from the secret scan. Do not delete the smoke session afterwards: it is left in place under the 30-day retention window, and `pnpm db:purge-expired` removes it when expired.
+
+1. Build and start the built server **from `apps/server`**. `dotenv/config` runs inside `main()` and resolves `.env` relative to the process working directory, so starting from the repository root does not find `apps/server/.env`. Pass `LLM_PROVIDER=deepseek` on the command line so the provider choice cannot be overridden by `.env`; the key and model come from `apps/server/.env`. Send both stdout and stderr to a log file:
+
+```bash
+pnpm build
+cd apps/server
+LLM_PROVIDER=deepseek node dist/index.js > /tmp/sce-smoke-server.log 2>&1 &
+echo $! > /tmp/sce-smoke-server.pid
+cd ../..
+```
+
+2. Wait for `GET http://127.0.0.1:8081/health/live` to return `200`:
+
+```bash
+for attempt in $(seq 1 60); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/health/live)"
+  if [ "$code" = "200" ]; then break; fi
+  sleep 0.5
+done
+curl -fsS http://127.0.0.1:8081/health/live
+```
+
+**Pass looks like:** `200` and a JSON body with `"status":"ok"`. If the process exited instead, read `/tmp/sce-smoke-server.log`: a missing key or model fails fast naming the variable and never its value.
+
+3. Create a session and capture its id:
+
+```bash
+curl -fsS -o /tmp/sce-smoke-session.json -w '%{http_code}\n' \
+  -X POST http://127.0.0.1:8081/api/v1/sessions \
+  -H 'content-type: application/json' \
+  -d '{"ageGateAccepted":true,"topic":"why the sky is blue","audience":{"ageBand":"16+","readingLevel":"intro","priorKnowledge":"none","pace":"standard"}}'
+SESSION_ID="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('/tmp/sce-smoke-session.json','utf8')).id)")"
+echo "$SESSION_ID"
+```
+
+**Pass looks like:** `201` and a uuid id.
+
+4. Start the build and consume `GET /api/v1/sessions/:id/build/events` to the terminal event, recording the state sequence and terminal payload:
+
+```bash
+curl -fsS -o /dev/null -w '%{http_code}\n' \
+  -X POST "http://127.0.0.1:8081/api/v1/sessions/$SESSION_ID/build"
+curl -fsS -N "http://127.0.0.1:8081/api/v1/sessions/$SESSION_ID/build/events" > /tmp/sce-smoke-events.sse
+awk '/^event: / { states = states (states ? " -> " : "") $2 } END { print states }' /tmp/sce-smoke-events.sse
+grep '^data: ' /tmp/sce-smoke-events.sse | tail -n 1
+```
+
+**Pass looks like:** build POST `202`, then one terminal event (`ready` or `failed`), whose stream ends and closes `curl`. Record the elapsed wall-clock time from the `202` to the terminal event alongside the state sequence and terminal payload.
+
+5. When the terminal state is `ready`, fetch the lesson and parse it with `LessonViewSchema`; when it is not, record the `404 LESSON_NOT_READY` body instead:
+
+```bash
+if [ "$(curl -s -o /dev/null -w '%{http_code}' \
+  "http://127.0.0.1:8081/api/v1/sessions/$SESSION_ID/lesson")" = "200" ]; then
+  curl -fsS "http://127.0.0.1:8081/api/v1/sessions/$SESSION_ID/lesson" > /tmp/sce-smoke-lesson.json
+  node --input-type=module -e "
+    import { readFileSync } from 'node:fs';
+    import { LessonViewSchema } from './packages/contracts/dist/index.js';
+    const lesson = LessonViewSchema.parse(JSON.parse(readFileSync('/tmp/sce-smoke-lesson.json', 'utf8')));
+    console.log('lesson', lesson.id, 'scenes', lesson.scenes.length);
+  "
+else
+  curl -sS -w '\n%{http_code}\n' "http://127.0.0.1:8081/api/v1/sessions/$SESSION_ID/lesson"
+fi
+```
+
+**Pass looks like:** `200` and a `LessonViewSchema.parse` success printing the lesson id and scene count; a failed build is expected to give `404 LESSON_NOT_READY` and no lesson row.
+
+6. Query `cost_entries` for the session: row count, total, and each row's `provider`, `model`, `prompt_version` and `units`. Read `DATABASE_URL` inside the subshell so it is never printed, and report only the database name from `select current_database()`:
+
+```bash
+(
+  cd apps/server
+  DATABASE_URL="$(node --input-type=module -e "await import('dotenv/config'); process.stdout.write(process.env.DATABASE_URL ?? '')")"
+  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -At -c "select current_database();"
+  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
+    select provider, model, prompt_version, units, estimated_cost
+    from cost_entries
+    where session_id = '$SESSION_ID'
+    order by created_at;
+  "
+  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -At -c "
+    select count(*) || ' rows, total ' || coalesce(sum(estimated_cost), 0)
+    from cost_entries
+    where session_id = '$SESSION_ID';
+  "
+)
+```
+
+**Pass looks like:** the database name is printed (not the URL or password), followed by the ledger rows and the row count/total. A ready build writes one ledger row per persisted artefact; a failed build writes only the rows for artefacts persisted before the failure.
+
+7. Scan the server log for the key prefix and report only the count, which must be zero:
+
+```bash
+(
+  cd apps/server
+  KEY_PREFIX="$(node --input-type=module -e "await import('dotenv/config'); process.stdout.write((process.env.LLM_API_KEY ?? '').slice(0, 8))")"
+  if [ -z "$KEY_PREFIX" ]; then echo 'LLM_API_KEY is missing or empty'; exit 1; fi
+  grep -c -F -- "$KEY_PREFIX" /tmp/sce-smoke-server.log || true
+)
+```
+
+**Pass looks like:** `0`. Never print `KEY_PREFIX` itself; if the count is non-zero, stop, treat the log as a leaked secret, and do not commit or paste it.
+
+8. Stop the server:
+
+```bash
+kill "$(cat /tmp/sce-smoke-server.pid)"
+rm -f /tmp/sce-smoke-server.pid
+```
+
+**2026-12-31 T79 run: FAILED at research.** One real run against DeepSeek `deepseek-flash` from the built server on `sce_dev`: session create `201`, build `202`, build events `queued -> researching -> failed`, terminal payload `{"code":"RESEARCH_FAILED","message":"the RESEARCH_FAILED stage failed"}`, elapsed 67,644 ms. A diagnostic adapter call reported `PROVIDER_SCHEMA_MISMATCH` with repair exhausted after 2 attempts, so the failure was model output failing `EvidencePacketSchema` rather than transient unavailability. `GET /api/v1/sessions/:id/lesson` returned `404 LESSON_NOT_READY`, so `LessonViewSchema` validation did not apply. `cost_entries` had 0 rows and total 0 — no measured cost exists, so the $0.10–0.50 per-lesson estimate and the $0.75 ceiling cannot be compared; the recorded inconsistency is that repair-exhausted calls wrote no ledger rows. The server log had 0 key-prefix hits and no secret was printed; the session was left in place. P6V stays unclosed until resolved by a human decision; no prompt, schema or ceiling change was made.
+
 ## 18  Common failures and what they actually mean
 
 | **Symptom** | **Real cause** | **Fix** |
