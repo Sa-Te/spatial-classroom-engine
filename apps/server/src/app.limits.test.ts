@@ -180,6 +180,7 @@ describe('production defaults', () => {
       expect(config['requestTimeout']).toBe(15_000);
       expect(config['handlerTimeout']).toBe(15_000);
       expect(config['connectionTimeout']).toBe(10_000);
+      expect((app.server as unknown as Record<string, unknown>)['timeout']).toBe(10_000);
       expect(config['trustProxy'] ?? false).toBe(false);
       const response = await app.inject({ method: 'GET', url: '/health/live' });
       expect(response.statusCode).toBe(200);
@@ -457,6 +458,64 @@ describe('SSE limits', () => {
         expect(frames.map((frame) => frame.event)).toEqual(['queued', 'ready']);
       } finally {
         clearTimeout(readyTimer);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps a live SSE stream connected past an idle connection timeout shorter than the event gap', async () => {
+    const app = sseApp({
+      connectionTimeoutMs: 50,
+      handlerTimeoutMs: 5_000,
+      sseMaxMs: 1_000,
+    });
+    try {
+      const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
+      const sessionId = await sessionWith(['queued']);
+      const readyTimer = setTimeout(() => {
+        void recordBuildEvent(db, sessionId, 'ready');
+      }, 150);
+
+      try {
+        const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/build/events`);
+        expect(response.status).toBe(200);
+        const frames = await withTimeout(readFrames(response.body), 2_000);
+        expect(frames.map((frame) => frame.event)).toEqual(['queued', 'ready']);
+        expect((app.server as unknown as Record<string, unknown>)['timeout']).toBe(50);
+      } finally {
+        clearTimeout(readyTimer);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still closes an over-long SSE stream at sseMaxMs when the connection timeout is shorter', async () => {
+    const app = sseApp({
+      connectionTimeoutMs: 50,
+      handlerTimeoutMs: 5_000,
+      sseMaxMs: 400,
+    });
+    try {
+      const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
+      const sessionId = await sessionWith(['queued']);
+      const controller = new AbortController();
+      const startedAtMs = Date.now();
+      const response = await fetch(`${baseUrl}/api/v1/sessions/${sessionId}/build/events`, {
+        signal: controller.signal,
+      });
+
+      try {
+        const frames = await withTimeout(readFrames(response.body), 2_000);
+        const elapsedMs = Date.now() - startedAtMs;
+        expect(frames.map((frame) => frame.event)).toEqual(['queued']);
+        expect(elapsedMs).toBeGreaterThanOrEqual(300);
+        expect(elapsedMs).toBeLessThan(1_500);
+      } catch (error) {
+        controller.abort();
+        await delay(50);
+        throw error;
       }
     } finally {
       await app.close();

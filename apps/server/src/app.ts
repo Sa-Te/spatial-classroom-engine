@@ -196,6 +196,11 @@ export function buildApp({
       done();
       return;
     }
+    // Fastify maps `connectionTimeout` onto Node's `server.timeout`, the idle
+    // socket timer that destroys a connection with no traffic. A real build can
+    // leave a longer gap between events, so disarm it on this socket only and
+    // leave `sseMaxMs` as the stream's deadline.
+    reply.raw.socket?.setTimeout(0);
     const timer = setTimeout(() => {
       if (reply.raw.writableEnded || reply.raw.destroyed) {
         return;
