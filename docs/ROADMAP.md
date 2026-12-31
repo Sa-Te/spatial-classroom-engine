@@ -1,8 +1,8 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P6 are complete (P6 closed 2026-12-20); P7 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P6 are complete (P6 closed 2026-12-20); P6V is agreed (human, 2026-12-31); P7 is `status: not-started`, `agreed: pending-human`.
 
-Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68.
+Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68. P6V is signed between P6 and P7 (human, 2026-12-31) with tasks T77–T79, and P7 numbering begins after P6V.
 
 ## P0 — Foundation
 
@@ -706,6 +706,45 @@ A green `evals` job is a structural result, not a quality score.
 - The real-provider ADR is unsigned, so the SSRF validator and the repair retry bound remain unwired guards (with their pin tests) and semantic Tiers 4–7 are deferred.
 - The `e2e` and `evals` jobs are both required checks, and neither replaces human sign-off.
 
+## P6V — real provider seam
+
+**Status:** agreed
+**Agreed:** human, 2026-12-31
+**Objective:** make the provider seam real — one adapter behind LlmProvider, wired through the two controls P6 left deliberately unwired, and a ledger that meters real money for the first time. P7 cannot honestly precede it: a public deploy on MockLlmProvider serves one fixture lesson to every topic. P8 stays after P7 and unsigned.
+
+**In scope:** the LlmCallResult port change; a DeepSeek adapter in apps/server/src/platform/llm/; provider selection at the composition root via LLM_PROVIDER; real estimatedCost through provenance into cost_entries; a local smoke run with the real key; updates to the two unwired-pin records.
+
+**Out of scope:** TTS wiring (own ADR: TtsProvider carries timings, no audio), STT, any contract relaxation, real keys in CI or the evaluation harness, semantic Tiers 4–7 (a later signed decision).
+
+**Dependencies:** P6.
+
+**Definition of done**
+1. One local smoke build with `LLM_PROVIDER=deepseek` produces a validated LessonView through the real adapter; `LLM_PROVIDER` unset or `mock` is unchanged.
+2. The adapter calls outbound only through `guardedFetch` with `api.deepseek.com` allowlisted and https-only, and repairs at most once through `completeWithRepair`; proved offline with an injected transport and no network.
+3. `estimatedCost` is computed in integer arithmetic from the response usage at the pinned prices, reaches `cost_entries`, and the $0.75 ceiling meters it.
+4. The key stays out of logs, the web bundle, CI and the repository, and both secret scans plus the closed-field log stay green.
+5. Test suites and CI stay keyless on the mock.
+6. The two pin records say the guards now have a production caller.
+7. `pnpm verify` exits 0.
+
+**Evidence required to exit:** smoke run output (states, lesson id, ledger row and cost), offline adapter tests, CI green on every required check.
+
+**Scope-cut rule:** cut tutor/notes real traffic first (build path only), never cut guard wiring, cost arithmetic, or key-safety scans.
+
+### Frozen decisions (human, 2026-12-31)
+
+| ID | Decision |
+| --- | --- |
+| P6V-purpose | A small phase between P6 and P7 whose job is to make the provider seam real: one adapter behind LlmProvider, wired through the two controls P6 left unwired, and a ledger that meters real money. P7 cannot honestly precede it. P8 stays after P7 and unsigned. |
+| P6V-provider | DeepSeek direct (api.deepseek.com, OpenAI-compatible chat completions), key in apps/server/.env only. The model id is exactly the string the provider's own model list returns, verified in this session; a floating alias is never used (GOTCHAS 6.1). Pinned for estimation: published peak cache-miss prices, input $0.30 per M tokens and output $1.20 per M tokens. Off-peak is half price, so the estimate is conservative by design. |
+| P6V-tasks | P6V is three tasks: T77 the usage-and-cost port change, T78 the DeepSeek adapter with provider selection and guard wiring, T79 the local smoke evidence with the real key. P7's numbering therefore begins after P6V; the earlier note that P7 starts at T77 is superseded. |
+| P6V-port-usage | LlmProvider.complete returns LlmCallResult<T> = { value: T; usage: LlmUsage } with LlmUsage { inputTokens, outputTokens, estimatedCost }, because the ledger never prices and the stages have nothing else to carry the cost. Provenance gains estimatedCost; the builder and both routes write it instead of ZERO_COST. Under the mock usage is { 0, 0, '0.000000' } and nothing changes. |
+| P6V-select | LLM_PROVIDER selects at the composition root: unset or mock keeps MockLlmProvider(DEV_LLM_FIXTURES) unchanged; deepseek builds the real adapter. LLM_PROVIDER=deepseek with LLM_API_KEY or LLM_MODEL missing fails fast at startup, never a silent fallback to mock. CI, the evals job and every test suite never set LLM_PROVIDER and stay keyless. |
+| P6V-wiring | The adapter calls outbound only through guardedFetch with api.deepseek.com allowlisted and https-only, and repairs at most once through completeWithRepair; the adapter strips a single markdown fence first (P6-repair-fences). Exhaustion throws a ProviderError with an existing closed code — no new ProviderErrorCode. Both unwired-pin tests are updated: the guards now have a production caller and the pins assert the adapter imports them. |
+| P6V-cost | The adapter computes estimatedCost from the response usage in integer arithmetic at the pinned peak rates and returns it as a six-decimal numeric string. A response with no usage is not metered as zero; it is a refusal. The $0.75 ceiling then meters real spend for the first time. |
+| P6V-key-safety | The key value is never printed, logged, committed, sent to the web bundle, or placed in CI. Commands that need it source apps/server/.env inside the command and print only the response. The T70 closed-field logger and both secret scans stay green and unchanged. |
+| P6V-tts | TTS is not wired in P6V. The Cartesia key and model sit in apps/server/.env unverified and unused; a real TTS needs its own signed ADR because TtsProvider returns timings and no audio — a contract change. |
+
 ## P7 — Deploy and first public release
 
 **Status:** not-started  
@@ -720,9 +759,9 @@ A green `evals` job is a structural result, not a quality score.
 
 **Out of scope**
 - Kubernetes, multi-region, and self-hosted models. [DERIVED: docs/TECHNICAL_DESIGN.md §21]
-- Any feature not already accepted in P1–P6.
+- Any feature not already accepted in P1–P6 and P6V.
 
-**Dependencies:** P5 and P6.
+**Dependencies:** P5, P6, and P6V.
 
 **Definition of done**
 1. A clean clone deploys with the documented environment variables and a managed PostgreSQL instance.
