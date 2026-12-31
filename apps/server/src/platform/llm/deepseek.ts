@@ -1,17 +1,21 @@
 /**
  * The DeepSeek adapter (docs/TECHNICAL_DESIGN.md §5; frozen decisions
- * `P6V-adapter`, `P6V-usage`, `P6V-errors`, `P6V-wiring`).
+ * `P6V-adapter`, `P6V-usage`, `P6V-errors`, `P6V-wiring`, `P6V-json-output`,
+ * `P6V-adapter-timeout`).
  *
  * One LlmProvider behind the port: OpenAI-compatible chat completions at
  * https://api.deepseek.com, outbound only through `guardedFetch` with the host
  * allowlisted and https-only, and repairs bounded by `completeWithRepair` — the
  * adapter never re-implements the repair loop. The transport is injected so
- * every test runs offline; the key travels only in the Authorization header and
- * never reaches a message, a log or a thrown error.
+ * every test runs offline.
  *
- * Request shape is frozen to model + messages (system when present, then user);
- * no response_format, because DeepSeek's JSON mode requires the word "json" and
- * an example in the prompt, which this vocabulary does not carry.
+ * Request shape is model + messages + `response_format: { type: 'json_object' }`;
+ * the last user message carries a JSON-only instruction (one json object, no
+ * prose, no markdown fences) plus the JSON Schema rendered from the caller's
+ * schema via `toJSONSchema` (P6V-json-output). A schema that cannot be rendered
+ * falls back to the schema-less instruction and the caller is not asked to
+ * change the schema. The key travels only in the Authorization header and
+ * never reaches a message, a log, a thrown error or the instruction.
  */
 import type { ZodType } from '@sce/contracts';
 
@@ -26,6 +30,38 @@ import {
 } from './provider.js';
 
 export const DEEPSEEK_CHAT_COMPLETIONS_URL = 'https://api.deepseek.com/chat/completions';
+
+/**
+ * Per-call timeout handed to `guardedFetch` (`P6V-adapter-timeout`). T79's
+ * failed research stage spanned 67,619.6 ms across two attempts (~33.8 s each)
+ * and a T79B capture hit the guard's 10,000 ms default before headers. 60,000 ms
+ * per call gives ~1.8x headroom over the measured per-attempt duration while
+ * still bounding a hung call. The guard default stays unchanged for other
+ * callers.
+ */
+export const DEEPSEEK_TIMEOUT_MS = 60_000;
+
+/**
+ * The DeepSeek JSON output mode needs both `response_format: { type: 'json_object' }`
+ * and the word "json" plus a shape in the prompt. The instruction carries no
+ * request or environment content — only this fixed wording and the caller's
+ * schema rendered as JSON Schema.
+ */
+const JSON_ONLY_INSTRUCTION =
+  'Respond with exactly one json object only: no prose, no markdown fences, and nothing before or after the object.';
+
+function jsonInstructionFor<T>(schema: ZodType<T>): string {
+  let rendered: string | undefined;
+  try {
+    // Zod v4's schema method is the same renderer as z.toJSONSchema; schemas
+    // that cannot be rendered (refinements, transforms, dates) throw here.
+    rendered = JSON.stringify(schema.toJSONSchema());
+  } catch {
+    rendered = undefined;
+  }
+  if (rendered === undefined || rendered.length === 0) return JSON_ONLY_INSTRUCTION;
+  return `${JSON_ONLY_INSTRUCTION} The json object must match this JSON Schema: ${rendered}`;
+}
 
 /**
  * Pinned peak cache-miss prices in nanodollars per token: $0.30 per million
@@ -153,11 +189,16 @@ async function callOnce<T>(
   const transport = options.transport ?? defaultTransport;
   const messages = [
     ...(request.system === undefined ? [] : [{ role: 'system', content: request.system }]),
-    { role: 'user', content: request.user },
+    { role: 'user', content: `${request.user}\n\n${jsonInstructionFor(schema)}` },
   ];
-  const body = JSON.stringify({ model: options.model, messages });
+  const body = JSON.stringify({
+    model: options.model,
+    messages,
+    response_format: { type: 'json_object' },
+  });
   const result = await guardedFetch(DEEPSEEK_CHAT_COMPLETIONS_URL, {
     allowedHosts: ['api.deepseek.com'],
+    timeoutMs: DEEPSEEK_TIMEOUT_MS,
     fetchImpl: (url, init) =>
       transport(url, {
         method: 'POST',

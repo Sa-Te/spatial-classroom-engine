@@ -18,7 +18,23 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T79C — The real-model JSON contract and the adapter timeout
+
+- **Status:** ready
+- **Files:** apps/server/src/platform/llm/deepseek.ts, apps/server/src/platform/llm/deepseek.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §5 and §17, docs/TASKS.md.
+- **Contract:** No public contract change; `packages/contracts` untouched, no schema change, no stage-module change, no guard-default change, no dependency or lockfile change.
+- **Done when:**
+  - Request body carries `response_format: { type: "json_object" }` alongside `model` and `messages`.
+  - The last user message carries a JSON-only instruction containing the literal word `json`, words saying one object with no prose and no markdown fences, and the JSON Schema rendered from the caller's schema via `z.toJSONSchema`. A schema that cannot be rendered falls back to the schema-less instruction without throwing; both paths tested.
+  - The instruction is present on the repair attempt too (same code path).
+  - Adapter passes its own `timeoutMs` to `guardedFetch`, chosen and justified from JOB 0 measurement; guard default unchanged; a test proves adapter passes it and a timeout is still returned as typed TIMEOUT/provider-refusal path, not thrown.
+  - Instruction contains no request content not already in the request: no key, no environment value; a test plants a key-looking env value and asserts it cannot reach the appended text.
+  - No change to six stage modules, contracts, guard defaults, or any schema.
+  - §5 records request shape change; §17 records adapter timeout and why.
+- **Out of scope:** stage prompt edits, schema/contract changes, guard default change, TTS, T79 smoke rerun in this PR.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/platform/llm && pnpm typecheck && pnpm format:check`.
+- **Skill:** source-driven-development (re-read provider JSON-output doc lines first), then test-driven-development.
+- **Estimated:** about 120 non-test lines.
 
 ## In Review
 
@@ -94,7 +110,8 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 - **P6 retention deletion is irreversible:** deleting an expired session and its cascade is irreversible, and V1 has no user-facing withdrawal or export flow; recorded plainly. The purge command is documented in `docs/SETUP_AND_VERIFY.md` and in `AGENTS.md` §1.9 by a human-authorised shell edit (P6-purge-safety).
 - **P6 performance honesty:** the §18 asset-budget script reports zero custom assets today, so the transfer, avatar and texture budgets are unexercised until P8 adds art; and the 30 fps manual profile on the Apple MacBook Air M1 reference device remains a P7 release obligation (P6-perf-budgets, P6-perf-protocol).
 - **T77 carried lows disposition (T78):** the duplicate JSDoc block in `provider.ts` is fixed in T78 as a one-line tidy; the composer per-scene over-count (P6V-per-scene-cost) and the dropped repair usage (P6V-usage) are closed by T78; none of these three remain deferred.
-- **T79 unbilled failed-call cost:** two provider attempts were made during the failed T79 run and zero `cost_entries` rows exist, so a failed build costs real money and records none of it (unbilled repair attempts) — for later, not this task.
+- **T79 unbilled failed-call cost:** two provider attempts were made during the failed T79 run and zero `cost_entries` rows exist, so a failed build costs real money and records none of it (unbilled repair attempts) — for later, not this task (recorded as `P6V-failed-billing`, deferred).
+- **Thinking-mode observation (DeepSeek docs, 2026-12-31):** DeepSeek docs document thinking-mode control for `deepseek-flash` via `thinking: {"type": "enabled" | "disabled"}` (default enabled, high effort) and `reasoning_effort: "none"` to disable; `reasoning_content` is returned separately for thinking mode. Not added to the adapter without a signature (not this task).
 
 ## Done
 

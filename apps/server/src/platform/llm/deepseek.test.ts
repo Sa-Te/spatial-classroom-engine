@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SourceSchema, type Source } from '@sce/contracts';
+import { SourceSchema, type Source, type ZodType } from '@sce/contracts';
 
 import {
+  DEEPSEEK_TIMEOUT_MS,
   createDeepSeekProvider,
   type DeepSeekHttpRequest,
   type DeepSeekTransport,
@@ -37,6 +38,7 @@ interface RecordedCall {
   readonly request: DeepSeekHttpRequest;
   readonly body: {
     readonly model?: unknown;
+    readonly response_format?: unknown;
     readonly messages?: readonly { readonly role?: unknown; readonly content?: unknown }[];
   };
 }
@@ -66,6 +68,28 @@ function recordingTransport(
   return { transport, calls };
 }
 
+function lastUserContent(call: RecordedCall | undefined): string {
+  if (call === undefined) throw new Error('expected a recorded call');
+  const content = call.body.messages?.at(-1)?.content;
+  if (typeof content !== 'string') throw new Error('expected a string user content');
+  return content;
+}
+
+function unrenderableSchema(): ZodType<Source> {
+  return {
+    safeParse: (value: unknown) => SourceSchema.safeParse(value),
+    toJSONSchema() {
+      throw new Error('schema cannot be rendered as JSON Schema');
+    },
+  } as unknown as ZodType<Source>;
+}
+
+function schemaWithoutJsonRendering(): ZodType<Source> {
+  return {
+    safeParse: (value: unknown) => SourceSchema.safeParse(value),
+  } as unknown as ZodType<Source>;
+}
+
 function providerWith(transport: DeepSeekTransport) {
   return createDeepSeekProvider({ apiKey: TEST_KEY, model: TEST_MODEL, transport });
 }
@@ -81,11 +105,12 @@ async function failureOf(promise: Promise<unknown>): Promise<ProviderError> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe('deepseek adapter — request shape', () => {
-  it('posts model plus system/user messages to the chat completions URL with bearer auth', async () => {
+  it('posts model, response_format and system/user messages to the chat completions URL with bearer auth', async () => {
     const fake = recordingTransport(() => completionResponse(JSON.stringify(SOURCE)));
 
     const result = await providerWith(fake.transport).complete(REQUEST, SourceSchema);
@@ -100,13 +125,14 @@ describe('deepseek adapter — request shape', () => {
     expect(call.request.signal).toBeInstanceOf(AbortSignal);
     expect(call.request.headers['content-type']).toBe('application/json');
     expect(call.request.headers.authorization).toBe(`Bearer ${TEST_KEY}`);
-    // Frozen request shape: model and messages only; no response_format.
-    expect(Object.keys(call.body).sort()).toEqual(['messages', 'model']);
+    expect(Object.keys(call.body).sort()).toEqual(['messages', 'model', 'response_format']);
     expect(call.body.model).toBe(TEST_MODEL);
-    expect(call.body.messages).toEqual([
-      { role: 'system', content: REQUEST.system },
-      { role: 'user', content: REQUEST.user },
-    ]);
+    expect(call.body.response_format).toEqual({ type: 'json_object' });
+    const messages = call.body.messages ?? [];
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toEqual({ role: 'system', content: REQUEST.system });
+    expect(messages[1]?.role).toBe('user');
+    expect(String(messages[1]?.content).startsWith(REQUEST.user)).toBe(true);
   });
 
   it('omits the system message when the request has no system prompt', async () => {
@@ -116,7 +142,10 @@ describe('deepseek adapter — request shape', () => {
 
     const call = fake.calls[0];
     if (call === undefined) throw new Error('expected one transport call');
-    expect(call.body.messages).toEqual([{ role: 'user', content: REQUEST.user }]);
+    const messages = call.body.messages ?? [];
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.role).toBe('user');
+    expect(String(messages[0]?.content).startsWith(REQUEST.user)).toBe(true);
   });
 
   it('never touches the global fetch when a transport is injected', async () => {
@@ -129,6 +158,125 @@ describe('deepseek adapter — request shape', () => {
 
     expect(result.value).toEqual(SOURCE);
     expect(networkSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('deepseek adapter — JSON output contract', () => {
+  it('appends a JSON-only instruction containing the schema rendered via toJSONSchema to the last user message', async () => {
+    const fake = recordingTransport(() => completionResponse(JSON.stringify(SOURCE)));
+
+    await providerWith(fake.transport).complete(REQUEST, SourceSchema);
+
+    const call = fake.calls[0];
+    if (call === undefined) throw new Error('expected one transport call');
+    expect(call.body.response_format).toEqual({ type: 'json_object' });
+    const content = lastUserContent(call);
+    expect(content.startsWith(REQUEST.user)).toBe(true);
+    // The appended instruction, not the caller's request text, carries the contract.
+    const appended = content.slice(REQUEST.user.length);
+    expect(appended).toContain('json');
+    expect(appended.toLowerCase()).toContain('one json object');
+    expect(appended).toContain('no prose');
+    expect(appended).toContain('markdown fences');
+    expect(appended).not.toContain('```');
+    const rendered = JSON.stringify(SourceSchema.toJSONSchema());
+    expect(appended).toContain(rendered);
+    expect(appended).toContain('"url"');
+  });
+
+  it('falls back to a schema-less JSON-only instruction when toJSONSchema throws, without failing the call', async () => {
+    const fake = recordingTransport(() => completionResponse(JSON.stringify(SOURCE)));
+
+    const result = await providerWith(fake.transport).complete(REQUEST, unrenderableSchema());
+
+    expect(result.value).toEqual(SOURCE);
+    expect(fake.calls).toHaveLength(1);
+    const call = fake.calls[0];
+    if (call === undefined) throw new Error('expected one transport call');
+    expect(call.body.response_format).toEqual({ type: 'json_object' });
+    const appended = lastUserContent(call).slice(REQUEST.user.length);
+    expect(appended).toContain('json');
+    expect(appended).toContain('no prose');
+    expect(appended).toContain('markdown fences');
+    expect(appended).not.toContain('```');
+    expect(appended).not.toContain('"properties"');
+    expect(appended).not.toContain(JSON.stringify(SourceSchema.toJSONSchema()));
+  });
+
+  it('falls back to a schema-less JSON-only instruction when the schema has no toJSONSchema method', async () => {
+    const fake = recordingTransport(() => completionResponse(JSON.stringify(SOURCE)));
+
+    const result = await providerWith(fake.transport).complete(
+      REQUEST,
+      schemaWithoutJsonRendering(),
+    );
+
+    expect(result.value).toEqual(SOURCE);
+    const call = fake.calls[0];
+    if (call === undefined) throw new Error('expected one transport call');
+    expect(call.body.response_format).toEqual({ type: 'json_object' });
+    const appended = lastUserContent(call).slice(REQUEST.user.length);
+    expect(appended).toContain('json');
+    expect(appended).toContain('no prose');
+    expect(appended).not.toContain('"properties"');
+  });
+
+  it('sends response_format and the JSON-only instruction on the repair attempt too', async () => {
+    const invalid = JSON.stringify({ ...SOURCE, url: 'not a url' });
+    const fake = recordingTransport((_request, callIndex) =>
+      callIndex === 0 ? completionResponse(invalid) : completionResponse(JSON.stringify(SOURCE)),
+    );
+
+    const result = await providerWith(fake.transport).complete(REQUEST, SourceSchema);
+
+    expect(result.value).toEqual(SOURCE);
+    expect(fake.calls).toHaveLength(2);
+    const rendered = JSON.stringify(SourceSchema.toJSONSchema());
+    for (const call of fake.calls) {
+      expect(call.body.response_format).toEqual({ type: 'json_object' });
+      const content = lastUserContent(call);
+      expect(content).toContain('json');
+      expect(content).toContain('no prose');
+      expect(content).toContain('markdown fences');
+      expect(content).toContain(rendered);
+    }
+    expect(lastUserContent(fake.calls[0])).not.toContain(
+      'previous reply did not match the required output format',
+    );
+    expect(lastUserContent(fake.calls[1])).toContain(
+      'previous reply did not match the required output format',
+    );
+  });
+
+  it('never copies a planted key-looking environment value into the request body or instruction', async () => {
+    const plantedKey = ['sk-planted-env', 'sentinel', 'do-not-print'].join('-');
+    const envName = 'LLM_API_KEY';
+    const previous = process.env[envName];
+    process.env[envName] = plantedKey;
+    try {
+      const fake = recordingTransport(() => completionResponse(JSON.stringify(SOURCE)));
+      const provider = createDeepSeekProvider({
+        apiKey: plantedKey,
+        model: TEST_MODEL,
+        transport: fake.transport,
+      });
+
+      const result = await provider.complete(REQUEST, SourceSchema);
+
+      expect(result.value).toEqual(SOURCE);
+      const call = fake.calls[0];
+      if (call === undefined) throw new Error('expected one transport call');
+      // The key is allowed only in the Authorization header, never in the body.
+      expect(call.request.headers.authorization).toBe(`Bearer ${plantedKey}`);
+      expect(call.request.body).not.toContain(plantedKey);
+      expect(JSON.stringify(call.body)).not.toContain(plantedKey);
+      const appended = lastUserContent(call).slice(REQUEST.user.length);
+      expect(appended).not.toContain(plantedKey);
+      expect(appended).not.toContain('sk-planted-env');
+    } finally {
+      if (previous === undefined) delete process.env[envName];
+      else process.env[envName] = previous;
+    }
   });
 });
 
@@ -327,6 +475,39 @@ describe('deepseek adapter — error mapping', () => {
     );
 
     expect(error.code).toBe('PROVIDER_ABORTED');
+    expect(fake.calls).toHaveLength(1);
+  });
+});
+
+describe('deepseek adapter — timeout', () => {
+  it('passes the adapter timeout so the 10 000 ms guard default does not abort a slow call, then maps TIMEOUT to PROVIDER_UNAVAILABLE', async () => {
+    vi.useFakeTimers();
+    const fake = recordingTransport(() => new Promise<Response>(() => {}));
+    const pending = providerWith(fake.transport).complete(REQUEST, SourceSchema);
+    const settled = failureOf(pending);
+    let done = false;
+    void settled.then(
+      () => {
+        done = true;
+      },
+      () => {
+        done = true;
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.calls).toHaveLength(1);
+    // Beyond the 10 000 ms guard default: the adapter must have passed its own timeout.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(DEEPSEEK_TIMEOUT_MS - 10_001);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const error = await settled;
+    expect(error.code).toBe('PROVIDER_UNAVAILABLE');
+    expect(error.message).toContain('TIMEOUT');
+    expect(error.message).not.toContain(TEST_KEY);
     expect(fake.calls).toHaveLength(1);
   });
 });
