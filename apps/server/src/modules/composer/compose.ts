@@ -17,7 +17,14 @@ export interface ComposerLlm {
   complete<T>(
     request: { kind: 'compose'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 export interface ComposerDeps {
@@ -32,6 +39,8 @@ export interface ComposerProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The summed six-decimal cost of every brief's call; carried to the ledger unchanged. */
+  readonly estimatedCost: string;
 }
 
 /**
@@ -57,6 +66,28 @@ export type ComposerResult =
   | { readonly ok: false; readonly refusal: ComposerRefusal };
 
 /**
+ * Cost strings are six-decimal numeric strings from the adapter. Summing in
+ * integer micro-dollars keeps the stage total exact — binary floating point
+ * would drift (0.1 + 0.2 + 0.06) — and a malformed string fails loudly instead
+ * of entering provenance as NaN.
+ */
+function costMicros(estimatedCost: string, context: string): number {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(estimatedCost);
+  if (match === null) {
+    throw new Error(`${context}: estimatedCost "${estimatedCost}" is not a decimal cost string`);
+  }
+  const whole = Number(match[1] ?? '0');
+  const fraction = (match[2] ?? '').padEnd(6, '0');
+  return whole * 1_000_000 + Number(fraction);
+}
+
+function costStringOf(micros: number): string {
+  const whole = Math.floor(micros / 1_000_000);
+  const fraction = String(micros % 1_000_000).padStart(6, '0');
+  return `${whole}.${fraction}`;
+}
+
+/**
  * Composes one scene spec per scene brief, in brief order.
  *
  * One call per brief: a scene is the unit a cue sheet and a renderer consume, so
@@ -75,6 +106,7 @@ export async function runComposer(
   deps: ComposerDeps,
 ): Promise<ComposerResult> {
   const scenes: SceneSpec[] = [];
+  let estimatedCostMicros = 0;
 
   for (const brief of plan.scenes) {
     const request = {
@@ -93,7 +125,9 @@ export async function runComposer(
     let scene: SceneSpec;
     try {
       // The real schema is the boundary: model output is parsed, never trusted.
-      scene = await deps.llm.complete(request, SceneSpecSchema);
+      const call = await deps.llm.complete(request, SceneSpecSchema);
+      scene = call.value;
+      estimatedCostMicros += costMicros(call.usage.estimatedCost, `scene brief ${brief.index}`);
     } catch (error) {
       if (isProviderSchemaMismatch(error)) {
         return {
@@ -116,7 +150,12 @@ export async function runComposer(
     scenes,
     // One call per brief, so the stage's units is the call count. The builder
     // writes 1 on each scene's ledger row, and those rows sum back to this.
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: scenes.length },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: scenes.length,
+      estimatedCost: costStringOf(estimatedCostMicros),
+    },
   };
 }
 

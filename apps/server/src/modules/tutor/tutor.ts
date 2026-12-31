@@ -19,7 +19,14 @@ export interface TutorLlm {
   complete<T>(
     request: { kind: 'tutor'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 export interface TutorDeps {
@@ -34,6 +41,8 @@ export interface TutorProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The adapter-computed six-decimal cost string; the cost record stores it verbatim. */
+  readonly estimatedCost: string;
 }
 
 export interface TutorInput {
@@ -126,9 +135,15 @@ function buildRequest(input: TutorInput, promptVersion: string) {
  */
 export async function runTutor(input: TutorInput, deps: TutorDeps): Promise<TutorResult> {
   let raw: TutorAnswer;
+  let estimatedCost: string;
   try {
     // The real schema is the boundary: model output is parsed, never trusted.
-    raw = await deps.llm.complete(buildRequest(input, deps.promptVersion), TutorAnswerSchema);
+    const call = await deps.llm.complete(
+      buildRequest(input, deps.promptVersion),
+      TutorAnswerSchema,
+    );
+    raw = call.value;
+    estimatedCost = call.usage.estimatedCost;
   } catch (error) {
     if (isProviderSchemaMismatch(error)) {
       return {
@@ -212,7 +227,12 @@ export async function runTutor(input: TutorInput, deps: TutorDeps): Promise<Tuto
     ok: true,
     answer: parsed.data,
     // One provider call per answer, no retry, so units is a fact this module knows.
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: 1,
+      estimatedCost,
+    },
   };
 }
 

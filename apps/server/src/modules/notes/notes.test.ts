@@ -17,6 +17,7 @@ import {
 } from '@sce/contracts';
 
 import { MockLlmProvider } from '../../platform/llm/mock.js';
+import type { LlmUsage } from '../../platform/llm/provider.js';
 import type { Provenance } from '../cost/ledger.js';
 import type { ComposerProvenance } from '../composer/compose.js';
 import type { DirectorProvenance } from '../director/direct.js';
@@ -39,6 +40,7 @@ import {
 
 const MODEL = 'mock-notes-model-v1';
 const PROMPT_VERSION = 'notes-v1';
+const ZERO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' };
 const LESSON_ID = '6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
 const EVIDENCE_PACKET_ID = '1f2c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f71';
 const GENERATED_AT = '2026-12-16T09:30:00.000Z';
@@ -194,7 +196,10 @@ type CapturedCall = {
  * A local fake port: it records the request and parses the answer with the
  * schema the notes module hands in, which is how a real adapter behaves.
  */
-function recordingLlm(artefact: unknown): { llm: NotesLlm; calls: CapturedCall[] } {
+function recordingLlm(
+  artefact: unknown,
+  usage: LlmUsage = ZERO_USAGE,
+): { llm: NotesLlm; calls: CapturedCall[] } {
   const calls: CapturedCall[] = [];
   const llm: NotesLlm = {
     async complete(request, schema) {
@@ -205,7 +210,7 @@ function recordingLlm(artefact: unknown): { llm: NotesLlm; calls: CapturedCall[]
         user: request.user,
         schema,
       });
-      return schema.parse(artefact);
+      return { value: schema.parse(artefact), usage };
     },
   };
   return { llm, calls };
@@ -217,8 +222,8 @@ function recordingLlm(artefact: unknown): { llm: NotesLlm; calls: CapturedCall[]
  */
 function rawArtefactLlm(rawArtefact: unknown): NotesLlm {
   return {
-    async complete<T>(): Promise<T> {
-      return rawArtefact as T;
+    async complete<T>() {
+      return { value: rawArtefact as T, usage: ZERO_USAGE };
     },
   };
 }
@@ -244,7 +249,12 @@ describe('runNotes', () => {
     expect(result).toEqual({
       ok: true,
       artefact: NOTE,
-      provenance: { model: MODEL, promptVersion: PROMPT_VERSION, units: 1 },
+      provenance: {
+        model: MODEL,
+        promptVersion: PROMPT_VERSION,
+        units: 1,
+        estimatedCost: '0.000000',
+      },
     });
     if (!result.ok) throw new Error('expected an artefact');
     expect(NoteArtifactSchema.safeParse(result.artefact).success).toBe(true);
@@ -255,6 +265,20 @@ describe('runNotes', () => {
       schemaName: 'NoteArtifactSchema',
       calls: 1,
     });
+  });
+
+  it("carries the provider usage's estimatedCost into provenance", async () => {
+    const { llm } = recordingLlm(NOTE, {
+      inputTokens: 90,
+      outputTokens: 25,
+      estimatedCost: '0.000057',
+    });
+
+    const result = await runNotes(INPUT, depsFor(llm));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected an artefact');
+    expect(result.provenance.estimatedCost).toBe('0.000057');
   });
 
   it('sends kind notes with the real schema, persona in system, and data in user', async () => {

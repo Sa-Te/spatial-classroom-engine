@@ -17,7 +17,14 @@ export interface NotesLlm {
   complete<T>(
     request: { kind: 'notes'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 export interface NotesDeps {
@@ -32,6 +39,8 @@ export interface NotesProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The adapter-computed six-decimal cost string; the cost record stores it verbatim. */
+  readonly estimatedCost: string;
 }
 
 export interface NotesInput {
@@ -126,9 +135,15 @@ function buildRequest(input: NotesInput, promptVersion: string) {
  */
 export async function runNotes(input: NotesInput, deps: NotesDeps): Promise<NotesResult> {
   let raw: NoteArtifact;
+  let estimatedCost: string;
   try {
     // The real schema is the boundary: model output is parsed, never trusted.
-    raw = await deps.llm.complete(buildRequest(input, deps.promptVersion), NoteArtifactSchema);
+    const call = await deps.llm.complete(
+      buildRequest(input, deps.promptVersion),
+      NoteArtifactSchema,
+    );
+    raw = call.value;
+    estimatedCost = call.usage.estimatedCost;
   } catch (error) {
     if (isProviderSchemaMismatch(error)) {
       return refuse(
@@ -188,7 +203,12 @@ export async function runNotes(input: NotesInput, deps: NotesDeps): Promise<Note
     ok: true,
     artefact,
     // One provider call per artefact, no retry, so units is a fact this module knows.
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: 1,
+      estimatedCost,
+    },
   };
 }
 

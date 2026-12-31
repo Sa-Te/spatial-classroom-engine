@@ -30,8 +30,30 @@ export interface LlmRequest {
  * Model output is untrusted input (AGENTS.md §1.11): the schema the caller hands
  * in is the boundary, and the port never returns unparsed data.
  */
+/**
+ * What one provider call cost, as the adapter measured it (P6V `P6V-port-usage`).
+ * The ledger never prices: the adapter computes `estimatedCost` in integer
+ * arithmetic at pinned rates and returns it as a six-decimal numeric string,
+ * and the stages carry it into provenance unchanged.
+ */
+export interface LlmUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly estimatedCost: string;
+}
+
+/** One call's parsed value paired with what the call cost. */
+export interface LlmCallResult<T> {
+  readonly value: T;
+  readonly usage: LlmUsage;
+}
+
 export interface LlmProvider {
-  complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T>;
+  complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>>;
 }
 
 /**

@@ -1,5 +1,19 @@
 import type { ZodType } from '@sce/contracts';
-import { ProviderError, type LlmProvider, type LlmRequest, type LlmTaskKind } from './provider.js';
+import {
+  ProviderError,
+  type LlmCallResult,
+  type LlmProvider,
+  type LlmRequest,
+  type LlmTaskKind,
+  type LlmUsage,
+} from './provider.js';
+
+/** The mock bills nothing; the zeros live here, so no stage writes a cost constant. */
+const MOCK_USAGE: LlmUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  estimatedCost: '0.000000',
+};
 
 /** One kind's recorded answer: the data, and the schema name it is expected to satisfy. */
 export interface LlmFixtureEntry {
@@ -50,7 +64,11 @@ export class MockLlmProvider implements LlmProvider {
     return this.records.length;
   }
 
-  async complete<T>(request: LlmRequest, schema: ZodType<T>, signal?: AbortSignal): Promise<T> {
+  async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
     // Checked before any work, so an aborted stage leaves no call record behind:
     // a cancelled stage must not look like a stage that ran.
     this.throwIfAborted(request, signal);
@@ -87,7 +105,7 @@ export class MockLlmProvider implements LlmProvider {
       );
     }
 
-    return parsed.data;
+    return { value: parsed.data, usage: MOCK_USAGE };
   }
 
   private throwIfAborted(request: LlmRequest, signal: AbortSignal | undefined): void {

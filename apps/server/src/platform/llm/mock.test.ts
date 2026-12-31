@@ -50,17 +50,23 @@ describe('LlmProvider port', () => {
 });
 
 describe('MockLlmProvider', () => {
-  it('returns the fixture parsed by the schema the caller passed', async () => {
+  it('returns the fixture parsed by the schema the caller passed, with zero usage', async () => {
     const provider = new MockLlmProvider({
       research: { fixture: aSource, schemaName: 'SourceSchema' },
     });
 
     const result = await provider.complete(request('research'), SourceSchema);
 
-    expect(result).toEqual(aSource);
+    expect(result.value).toEqual(aSource);
     // Parsed, not passed through: parsing produces a new value, so an identical
     // object identity would prove the fixture escaped the schema boundary.
-    expect(result).not.toBe(aSource);
+    expect(result.value).not.toBe(aSource);
+    // The mock bills nothing; the zeros live here, so no stage writes a cost constant.
+    expect(result.usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCost: '0.000000',
+    });
   });
 
   it('refuses a kind it has no fixture for, without inventing one', async () => {

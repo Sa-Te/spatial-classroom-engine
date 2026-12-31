@@ -17,7 +17,14 @@ export interface DirectorLlm {
   complete<T>(
     request: { kind: 'direct'; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T>;
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
 }
 
 /**
@@ -62,6 +69,8 @@ export interface DirectorProvenance {
   readonly model: string;
   readonly promptVersion: string;
   readonly units: number;
+  /** The adapter-computed six-decimal cost string; carried to the ledger unchanged. */
+  readonly estimatedCost: string;
 }
 
 /**
@@ -163,9 +172,12 @@ export async function runDirector(
   };
 
   let answer: CueSheet;
+  let estimatedCost: string;
   try {
     // The real schema is the boundary: model output is parsed, never trusted.
-    answer = await deps.llm.complete(request, CueSheetSchema);
+    const call = await deps.llm.complete(request, CueSheetSchema);
+    answer = call.value;
+    estimatedCost = call.usage.estimatedCost;
   } catch (error) {
     if (isProviderSchemaMismatch(error)) {
       return {
@@ -229,7 +241,12 @@ export async function runDirector(
     utterance,
     // One model call per scene, so this sheet's units is 1; the builder writes
     // that 1 on this scene's cue_sheet ledger row.
-    provenance: { model: deps.model, promptVersion: deps.promptVersion, units: 1 },
+    provenance: {
+      model: deps.model,
+      promptVersion: deps.promptVersion,
+      units: 1,
+      estimatedCost,
+    },
   };
 }
 

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
 import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
-import type { LlmRequest } from '../../platform/llm/provider.js';
+import type { LlmCallResult, LlmRequest, LlmUsage } from '../../platform/llm/provider.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import * as composerModule from '../composer/compose.js';
 import * as directorModule from '../director/direct.js';
@@ -285,13 +285,32 @@ class CeilingCrossingAfterFirstComposeLlm extends MockLlmProvider {
     request: LlmRequest,
     schema: ZodType<T>,
     signal?: AbortSignal,
-  ): Promise<T> {
+  ): Promise<LlmCallResult<T>> {
     const answer = await super.complete(request, schema, signal);
     if (request.kind === 'compose' && !this.crossed) {
       this.crossed = true;
       await this.onCross();
     }
     return answer;
+  }
+}
+
+/** Delegates to the mock and prices the research call, so provenance must carry it. */
+class PricedResearchLlm extends MockLlmProvider {
+  constructor(
+    fixtures: LlmFixtureRegistry,
+    private readonly usage: LlmUsage,
+  ) {
+    super(fixtures);
+  }
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    const result = await super.complete(request, schema, signal);
+    return request.kind === 'research' ? { value: result.value, usage: this.usage } : result;
   }
 }
 
@@ -464,6 +483,30 @@ describe('runBuild', () => {
     expect(composerModule.runComposer).toHaveBeenCalledTimes(1);
     expect(directorModule.runDirector).toHaveBeenCalledTimes(2);
     expect(validatorModule.validateScene).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes the provider usage's estimatedCost into provenance and the ledger instead of a zero constant", async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    // Only the research call is priced: the rest of the ledger stays at the
+    // mock's zeros, so the one priced row proves the builder reads provenance.
+    const llm = new PricedResearchLlm(registry(), {
+      inputTokens: 1000,
+      outputTokens: 200,
+      estimatedCost: '0.000540',
+    });
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(true);
+    const rows = await ledgerFor(session.id);
+    const researchRow = rows.find((row) => row.artefactKind === 'evidence_packet');
+    expect(researchRow?.estimatedCost).toBe('0.000540');
+    const others = rows.filter((row) => row.artefactKind !== 'evidence_packet');
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every((row) => row.estimatedCost === ZERO_COST)).toBe(true);
   });
 
   it('writes one ledger row per persisted artefact — six for two scenes — and every id joins', async () => {

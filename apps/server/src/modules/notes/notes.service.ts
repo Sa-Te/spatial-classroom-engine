@@ -22,8 +22,6 @@ import { runNotes, type NotesDeps, type NotesRefusalCode } from './notes.js';
 
 type Database = NodePgDatabase<typeof schema>;
 
-/** P2/P4 mocks bill nothing; pricing belongs to the adapter (§13.1). */
-const ZERO_COST = '0.000000';
 const RENDERED_FORMAT = 'markdown' as const;
 
 export type NoteFailureCode = 'LESSON_NOT_READY' | 'COST_CEILING_REACHED' | NotesRefusalCode;
@@ -117,7 +115,7 @@ export async function createNote(
       model: result.provenance.model,
       promptVersion: result.provenance.promptVersion,
       units: result.provenance.units,
-      estimatedCost: ZERO_COST,
+      estimatedCost: result.provenance.estimatedCost,
     });
     return inserted;
   });

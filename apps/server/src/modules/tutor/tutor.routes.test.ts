@@ -12,13 +12,15 @@ import {
   TutorAnswerSchema,
   type EvidencePacket,
   type LessonPlan,
+  type ZodType,
 } from '@sce/contracts';
 
 import { buildApp } from '../../app.js';
 import * as schema from '../../db/schema.js';
 import { closeTestDatabase, prepareTestDatabase } from '../../db/test-database.js';
 import { GENEROUS_TEST_LIMITS } from '../../test-helpers/limits.js';
-import { MockLlmProvider } from '../../platform/llm/mock.js';
+import { MockLlmProvider, type LlmFixtureRegistry } from '../../platform/llm/mock.js';
+import type { LlmCallResult, LlmRequest, LlmUsage } from '../../platform/llm/provider.js';
 import { MockTtsProvider } from '../../platform/tts/mock.js';
 import type { BuildDeps } from '../builder/builder.js';
 import { createSession } from '../session/session.js';
@@ -195,11 +197,35 @@ afterAll(async () => {
   await closeTestDatabase();
 });
 
+/** Delegates to the mock and reports the given usage, so the ledger row is priced. */
+class PricedMockLlm extends MockLlmProvider {
+  constructor(
+    registry: LlmFixtureRegistry,
+    private readonly usage: LlmUsage,
+  ) {
+    super(registry);
+  }
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    const result = await super.complete(request, schema, signal);
+    return { value: result.value, usage: this.usage };
+  }
+}
+
 /** One app carrying one mock tutor fixture through the existing build deps seam. */
-function appFor(tutorFixture: unknown): { app: FastifyInstance; llm: MockLlmProvider } {
-  const llm = new MockLlmProvider({
+function appFor(
+  tutorFixture: unknown,
+  usage?: LlmUsage,
+): { app: FastifyInstance; llm: MockLlmProvider } {
+  const registry: LlmFixtureRegistry = {
     tutor: { fixture: tutorFixture, schemaName: 'TutorAnswerSchema' },
-  });
+  };
+  const llm =
+    usage === undefined ? new MockLlmProvider(registry) : new PricedMockLlm(registry, usage);
   const buildDeps: BuildDeps = {
     db,
     llm,
@@ -359,6 +385,28 @@ async function expectRefusal(options: {
 }
 
 describe('POST /api/v1/sessions/:id/questions', () => {
+  it("writes the provider usage's estimatedCost into the ledger row instead of a zero constant", async () => {
+    const { sessionId } = await seedReadyLesson();
+    const { app } = appFor(ANSWER_FIXTURE, {
+      inputTokens: 90,
+      outputTokens: 25,
+      estimatedCost: '0.000780',
+    });
+    try {
+      const response = await postQuestion(app, sessionId, { text: SENTINEL, atMs: 4000 });
+      expect(response.statusCode).toBe(200);
+
+      const costRows = await db
+        .select()
+        .from(schema.costEntries)
+        .where(eq(schema.costEntries.sessionId, sessionId));
+      expect(costRows).toHaveLength(1);
+      expect(single(costRows, 'cost_entries').estimatedCost).toBe('0.000780');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('answers 200, inserts one tutor_answers row and one joined cost_entries row', async () => {
     const { sessionId, lessonId } = await seedReadyLesson();
     const { app, llm } = appFor(ANSWER_FIXTURE);

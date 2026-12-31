@@ -187,21 +187,38 @@ function recordingLlm<K extends string>(
   complete: <T>(
     request: { kind: K; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ) => Promise<T>;
+  ) => Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }>;
   calls: CapturedRequest[];
 } {
   const calls: CapturedRequest[] = [];
   const complete = async <T>(
     request: { kind: K; promptVersion: string; system?: string; user: string },
     schema: ZodType<T>,
-  ): Promise<T> => {
+  ): Promise<{
+    readonly value: T;
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly estimatedCost: string;
+    };
+  }> => {
     calls.push({
       kind: request.kind,
       promptVersion: request.promptVersion,
       system: request.system,
       user: request.user,
     });
-    return schema.parse(answer);
+    return {
+      value: schema.parse(answer),
+      usage: { inputTokens: 0, outputTokens: 0, estimatedCost: '0.000000' },
+    };
   };
   return { complete, calls };
 }
