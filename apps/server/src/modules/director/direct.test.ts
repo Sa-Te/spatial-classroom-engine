@@ -28,7 +28,10 @@ const SCENE: SceneSpec = {
   schemaVersion: 1,
   sceneId: 'seasons/s4',
   anchors: ['earth', 'earth.axis', 'earth.patch', 'teacher.hand.right'],
-  objects: [],
+  objects: [
+    { id: 'earth-sphere', kind: 'sphere' },
+    { id: 'axis-line', kind: 'line' },
+  ],
   lights: [{ id: 'sun', kind: 'sun' }],
   manipulables: [
     { parameter: 'axisTiltDeg', min: 0, max: 90, default: 23.5, unit: 'deg', affordance: 'slider' },
@@ -193,6 +196,55 @@ describe('runDirector', () => {
       'Declared scene anchors: earth, earth.axis, earth.patch, teacher.hand.right',
     );
     expect(user).toContain('Manipulable bounds: axisTiltDeg min=0 max=90 default=23.5 unit=deg');
+  });
+
+  it('states the declared scene objects and the learner.enableGrab membership rule, and says none declared when empty', async () => {
+    const grabRule =
+      "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.";
+
+    const withObjects: string[] = [];
+    {
+      const { tts } = countingTts('withWordTimings');
+      const inner = llmFor(SHEET_WITH_TIMINGS);
+      const llm: DirectorLlm = {
+        async complete(request, schema) {
+          withObjects.push(request.user);
+          return inner.complete(request, schema);
+        },
+      };
+      const result = await runDirector(
+        { sceneSpec: SCENE, narrationText: NARRATION },
+        depsFor({ llm, tts }),
+      );
+      expect(result.ok).toBe(true);
+    }
+    expect(withObjects).toHaveLength(1);
+    const user = withObjects[0] ?? '';
+    // Id and kind for each declared object: a grab naming an undeclared object
+    // (smoke cycle 1 named 'sun', a light) must be ruled out at prompt time.
+    expect(user).toContain('Declared scene objects: earth-sphere (sphere), axis-line (line).');
+    expect(user).toContain(grabRule);
+
+    const emptyObjects: string[] = [];
+    {
+      const { tts } = countingTts('withWordTimings');
+      const inner = llmFor(SHEET_WITH_TIMINGS);
+      const llm: DirectorLlm = {
+        async complete(request, schema) {
+          emptyObjects.push(request.user);
+          return inner.complete(request, schema);
+        },
+      };
+      const result = await runDirector(
+        { sceneSpec: { ...SCENE, objects: [] }, narrationText: NARRATION },
+        depsFor({ llm, tts }),
+      );
+      expect(result.ok).toBe(true);
+    }
+    expect(emptyObjects).toHaveLength(1);
+    const emptyUser = emptyObjects[0] ?? '';
+    expect(emptyUser).toContain('Declared scene objects: none declared.');
+    expect(emptyUser).toContain(grabRule);
   });
 
   it('refuses a scene with no narration, before calling either provider', async () => {

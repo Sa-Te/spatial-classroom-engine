@@ -90,6 +90,15 @@ const ORDERING_RULES = [
 ].join('\n');
 
 /**
+ * The scene-aware membership rule `validateCues` enforces as
+ * `OBJECT_NOT_IN_SCENE`/`PARAMETER_NOT_DECLARED`; stated in the prompt so the
+ * model cannot name a light or undeclared parameter (smoke cycle 1 named `sun`).
+ * One module-level constant: a rule edit is one line, not a template hunt.
+ */
+const LEARNER_GRAB_RULE =
+  "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.";
+
+/**
  * Every way the director refuses. Three codes, because the three are different
  * product facts: nothing to say, a cue anchored to a word that was never spoken,
  * or a sheet that is not the contract's shape. A broken adapter or an aborted
@@ -140,8 +149,8 @@ export type DirectorResult =
  * utterance this call produced.
  *
  * This module is deliberately blind to the scene graph: it does not resolve an
- * anchor or check ordering, and it reads only the scene's declared anchors and
- * manipulable bounds to state what the scene offers in the prompt. Enforcement
+ * anchor or check ordering, and it reads only the scene's declared anchors,
+ * objects and manipulable bounds to state what the scene offers in the prompt. Enforcement
  * stays T24's `validateCues` and `checkOrdering`, where the graph exists to
  * check them against. It writes nothing: the sheet and the measurement are
  * returned, and T25 persists them.
@@ -188,6 +197,10 @@ export async function runDirector(
               `default=${manipulable.default} unit=${manipulable.unit}`,
           )
           .join('; ');
+  const objectsInstruction =
+    sceneSpec.objects.length === 0
+      ? 'none declared'
+      : sceneSpec.objects.map((object) => `${object.id} (${object.kind})`).join(', ');
 
   const request = {
     kind: 'direct' as const,
@@ -199,6 +212,8 @@ export async function runDirector(
       `Cue-sheet ordering rules, every one of them enforced across the sheet:\n` +
       `${ORDERING_RULES}\n` +
       `Declared scene anchors: ${sceneSpec.anchors.join(', ')}.\n` +
+      `Declared scene objects: ${objectsInstruction}.\n` +
+      `${LEARNER_GRAB_RULE}\n` +
       `Manipulable bounds: ${manipulateInstruction}.`,
   };
 
