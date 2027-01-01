@@ -49,10 +49,32 @@ export interface DirectorTts {
   }): Promise<DirectorUtterance>;
 }
 
+/**
+ * One validator problem carried back to the director verbatim
+ * (`P6V-validate-repair`). The rule is the ordering rule sentence, or the
+ * validator's own code when the problem came from another pass.
+ */
+export interface DirectorRepairProblem {
+  readonly cueId: string;
+  readonly rule: string;
+  readonly message: string;
+}
+
+/**
+ * Validation feedback for one refused scene: the sheet the validator refused
+ * and every problem it reported. Optional on the input, so a first director
+ * call and every existing caller send today's request unchanged.
+ */
+export interface DirectorRepairContext {
+  readonly refusedCueSheet: CueSheet;
+  readonly problems: readonly DirectorRepairProblem[];
+}
+
 export interface DirectorInput {
   readonly sceneSpec: SceneSpec;
   /** Spoken from the scene brief (§7's `SceneBrief.narrationText`), not from `SceneSpec`. */
   readonly narrationText?: string;
+  readonly repair?: DirectorRepairContext;
 }
 
 export interface DirectorDeps {
@@ -133,6 +155,15 @@ export class DirectorRefusal {
   readonly cueId?: string;
   readonly wordIndex?: number;
   readonly wordCount?: number;
+  /**
+   * The cost the provider call already spent when the refusal happened after
+   * it: a post-call schema failure or a bad word index. Carried only when the
+   * cost is actually known — best effort for a thrown error that itself
+   * carries a usage block (read structurally below); a production adapter's
+   * repair-exhaustion error carries no usage, so that path stays absent and
+   * unbilled (`P6V-failed-billing`).
+   */
+  readonly estimatedCost?: string;
 
   constructor(
     code: 'NARRATION_MISSING' | 'CUE_WORD_OUT_OF_RANGE' | 'CUE_SHEET_INVALID',
@@ -141,6 +172,7 @@ export class DirectorRefusal {
     cueId?: string,
     wordIndex?: number,
     wordCount?: number,
+    estimatedCost?: string,
   ) {
     this.code = code;
     this.message = message;
@@ -148,6 +180,7 @@ export class DirectorRefusal {
     this.cueId = cueId;
     this.wordIndex = wordIndex;
     this.wordCount = wordCount;
+    this.estimatedCost = estimatedCost;
   }
 }
 
@@ -224,6 +257,18 @@ export async function runDirector(
       ? 'none declared'
       : sceneSpec.objects.map((object) => `${object.id} (${object.kind})`).join(', ');
 
+  const repairInstruction =
+    input.repair === undefined
+      ? ''
+      : `\n\nThe validator refused your previous cue sheet for this scene. ` +
+        `Every problem it reported, verbatim:\n` +
+        input.repair.problems
+          .map((problem) => `- cueId ${problem.cueId}, rule ${problem.rule}: ${problem.message}`)
+          .join('\n') +
+        `\nThe refused cue sheet, verbatim:\n${JSON.stringify(input.repair.refusedCueSheet)}\n` +
+        `Return a complete corrected cue sheet for the whole scene that fixes every problem above. ` +
+        `Do not return a patch or a fragment.`;
+
   const request = {
     kind: 'direct' as const,
     promptVersion: deps.promptVersion,
@@ -237,7 +282,9 @@ export async function runDirector(
       `Declared scene objects: ${objectsInstruction}.\n` +
       `${SCENE_MEMBERSHIP_RULES}\n` +
       `Cue-schema rules, every one of them enforced:\n${CUE_SCHEMA_RULES}\n` +
-      `Manipulable bounds: ${manipulateInstruction}.`,
+      `Manipulable bounds: ${manipulateInstruction}.` +
+      // Empty when absent, so the no-repair request is today's text byte for byte.
+      repairInstruction,
   };
 
   let answer: CueSheet;
@@ -255,6 +302,14 @@ export async function runDirector(
           'CUE_SHEET_INVALID',
           `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
           sceneSpec.sceneId,
+          undefined,
+          undefined,
+          undefined,
+          // Best effort only: an adapter error that itself carries a measured
+          // usage block (test/structural support) is billed; production repair
+          // exhaustion in `platform/llm/repair.ts` throws a ProviderError with
+          // no usage and stays unbilled under `P6V-failed-billing`.
+          measuredCostOf(error),
         ),
       };
     }
@@ -279,6 +334,10 @@ export async function runDirector(
         'CUE_SHEET_INVALID',
         `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
         sceneSpec.sceneId,
+        undefined,
+        undefined,
+        undefined,
+        estimatedCost,
       ),
     };
   }
@@ -299,6 +358,7 @@ export async function runDirector(
           cue.id,
           cue.at.wordIndex,
           wordCount,
+          estimatedCost,
         ),
       };
     }
@@ -308,8 +368,10 @@ export async function runDirector(
     ok: true,
     cueSheet: reparsed.data,
     utterance,
-    // One model call per scene, so this sheet's units is 1; the builder writes
-    // that 1 on this scene's cue_sheet ledger row.
+    // One model call per invocation, so this sheet's units is 1. A repaired
+    // scene's two invocations share one cue_sheet ledger row of units 2; the
+    // builder writes that count and sums the two costs
+    // (`P6V-validate-repair-accounting`).
     provenance: {
       provider: deps.provider,
       model: deps.model,
@@ -330,4 +392,24 @@ function isProviderSchemaMismatch(error: unknown): boolean {
     return false;
   }
   return (error as { readonly code?: unknown }).code === 'PROVIDER_SCHEMA_MISMATCH';
+}
+
+/**
+ * Best-effort read of a usage block on a thrown provider error, without
+ * importing the seam (forbidden outside `platform/`). Used only for structural
+ * support cases; the production repair wrapper's exhausted error carries no
+ * usage, so this returns undefined there and the spend stays unbilled
+ * (`P6V-failed-billing`). A missing or malformed block is "nothing known", not
+ * zero and not a throw.
+ */
+function measuredCostOf(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const usage = (error as { readonly usage?: unknown }).usage;
+  if (typeof usage !== 'object' || usage === null) {
+    return undefined;
+  }
+  const estimatedCost = (usage as { readonly estimatedCost?: unknown }).estimatedCost;
+  return typeof estimatedCost === 'string' ? estimatedCost : undefined;
 }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import type { SceneSpec } from '@sce/contracts';
+import type { CueSheet, SceneSpec } from '@sce/contracts';
 import { resolve } from '@sce/timeline';
 
 import { MockLlmProvider } from '../../platform/llm/mock.js';
@@ -94,6 +94,64 @@ const SHEET_WITHOUT_TIMINGS = {
     },
   ],
 };
+
+/** A schema-valid sheet the validator refused: a point with no preceding lookAt. */
+const REFUSED_SHEET: CueSheet = {
+  schemaVersion: 1,
+  sceneId: SCENE.sceneId,
+  utterances: [{ id: UTTERANCE_ID, text: NARRATION, voiceId: VOICE_ID }],
+  cues: [
+    {
+      id: 'c-point',
+      track: 'teacher',
+      primitive: 'teacher.point',
+      params: { hand: 'right', target: 'earth.patch' },
+      at: { utteranceId: UTTERANCE_ID, wordIndex: 2 },
+    },
+  ],
+};
+
+const REPAIR_PROBLEMS = [
+  {
+    cueId: 'c-point',
+    rule: 'look at the target before pointing at it',
+    message:
+      "cue c-point points at 'earth.patch' at 500ms with no teacher.lookAt on 'earth.patch' at or before that instant",
+  },
+  {
+    cueId: 'c-track',
+    rule: 'cue track matches its primitive track',
+    message: "cue c-track declares track 'audio', but 'teacher.point' is on the 'teacher' track",
+  },
+];
+
+/**
+ * Today's prompt, character for character, with no repair context: a repair
+ * hook must append and never rewrite the base request (the absent case must
+ * stay byte-identical).
+ */
+const BASE_REQUEST =
+  'Direct the cue sheet for scene "seasons/s4". Its narration is "Earth leans about twenty-three degrees, and that lean never changes.", spoken as one utterance with id "seasons/s4:u1". The engine returned 10 word timings for it, so anchor cues to its words with wordIndex from 0 to 9.\n' +
+  'Cue-sheet ordering rules, every one of them enforced across the sheet:\n' +
+  'Every teacher.point on a target needs a teacher.lookAt on the same target at or before that instant; a teacher.lookAt at the same instant as the teacher.point satisfies it.\n' +
+  'A teacher.point must not come after the word that names its target.\n' +
+  'No second scene.setParam on a parameter without an intervening scene.animateParam on that same parameter.\n' +
+  'No non-camera cue inside a learner.holdSilence window other than the hold itself.\n' +
+  "Each cue's track must match its primitive's track.\n" +
+  'Declared scene anchors: earth, earth.axis, earth.patch, teacher.hand.right.\n' +
+  'Declared scene objects: earth-sphere (sphere), axis-line (line).\n' +
+  "Every teacher.lookAt and teacher.point cue's target must name one of the declared scene anchors.\n" +
+  "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.\n" +
+  'Cue-schema rules, every one of them enforced:\n' +
+  "A cue's primitive must be one of the nine closed registry ids: camera.lockOff, camera.cut, teacher.lookAt, teacher.point, scene.setParam, scene.animateParam, light.keyFromSun, learner.holdSilence, learner.enableGrab; its params must match that primitive exactly.\n" +
+  "Every scene.setParam and scene.animateParam cue's parameter must name one of the declared manipulables.\n" +
+  'Every scene.setParam value and every scene.animateParam from and to must lie within the declared [min, max] of its manipulable.\n' +
+  'A camera cue must declare a non-empty motivation.\n' +
+  'A camera cue framing must be one of wideSideProfile, mediumFront, closeUpFace, wideHighAngle, overShoulderBoard.\n' +
+  "A light.keyFromSun cue's sunElevationDeg must be between 1 and 90 inclusive.\n" +
+  "A learner.holdSilence cue's ms must be an integer between 500 and 4000 inclusive.\n" +
+  "Every word-anchored cue's at.utteranceId must be the one utterance id this scene's narration is spoken as.\n" +
+  'Manipulable bounds: axisTiltDeg min=0 max=90 default=23.5 unit=deg.';
 
 interface TtsCall {
   readonly utteranceId: string;
@@ -315,6 +373,88 @@ describe('runDirector', () => {
     }
   });
 
+  it('keeps the request text byte-identical when no repair context is present', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const inner = llmFor(SHEET_WITH_TIMINGS);
+    const requests: string[] = [];
+    const recordingDirectorLlm: DirectorLlm = {
+      async complete(request, schema) {
+        requests.push(request.user);
+        return inner.complete(request, schema);
+      },
+    };
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: recordingDirectorLlm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(requests).toHaveLength(1);
+    // No repair context adds nothing and rewrites nothing: this is today's
+    // request, character for character.
+    expect(requests[0]).toBe(BASE_REQUEST);
+  });
+
+  it('carries the refused cue sheet and every validator problem verbatim and asks for a complete corrected cue sheet', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const inner = llmFor(SHEET_WITH_TIMINGS);
+    const requests: string[] = [];
+    const recordingDirectorLlm: DirectorLlm = {
+      async complete(request, schema) {
+        requests.push(request.user);
+        return inner.complete(request, schema);
+      },
+    };
+
+    const result = await runDirector(
+      {
+        sceneSpec: SCENE,
+        narrationText: NARRATION,
+        repair: { refusedCueSheet: REFUSED_SHEET, problems: REPAIR_PROBLEMS },
+      },
+      depsFor({ llm: recordingDirectorLlm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected a cue sheet');
+    expect(requests).toHaveLength(1);
+    const user = requests[0] ?? '';
+
+    // The original request is still the whole scene request; the feedback is appended.
+    expect(user).toContain('Direct the cue sheet for scene "seasons/s4".');
+    // The refused sheet travels back unchanged, as the JSON the model emitted.
+    expect(user).toContain(JSON.stringify(REFUSED_SHEET));
+    // Every problem's three fields appear verbatim, not summarised.
+    for (const problem of REPAIR_PROBLEMS) {
+      expect(user).toContain(problem.cueId);
+      expect(user).toContain(problem.rule);
+      expect(user).toContain(problem.message);
+    }
+    expect(user).toContain('complete corrected cue sheet');
+    // One director invocation is still one model call: units stays 1 per call.
+    expect(result.provenance.units).toBe(1);
+  });
+
+  it('refuses with NARRATION_MISSING even when a repair context is present, before calling either provider', async () => {
+    const { tts, calls } = countingTts('withWordTimings');
+    const llm = llmFor(SHEET_WITH_TIMINGS);
+
+    const result = await runDirector(
+      {
+        sceneSpec: SCENE,
+        repair: { refusedCueSheet: REFUSED_SHEET, problems: REPAIR_PROBLEMS },
+      },
+      depsFor({ llm, tts }),
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a refusal');
+    expect(result.refusal.code).toBe('NARRATION_MISSING');
+    expect(calls).toHaveLength(0);
+    expect(llm.callCount).toBe(0);
+  });
+
   it('refuses a scene with no narration, before calling either provider', async () => {
     // Absent, empty, and whitespace-only: all three are "there is nothing to say",
     // which is a refusal rather than a zero-length utterance.
@@ -449,6 +589,89 @@ describe('runDirector', () => {
     expect(result.refusal.sceneId).toBe(SCENE.sceneId);
     expect(result.refusal.message).toContain('c6.1');
     expect(result.refusal.message).toContain(String(WORD_COUNT));
+  });
+
+  it('carries the measured estimatedCost on a refusal raised after the provider call, and none when nothing was spent', async () => {
+    const wordOutOfRange: DirectorLlm = {
+      async complete(_request, schema) {
+        return {
+          value: schema.parse({
+            ...SHEET_WITH_TIMINGS,
+            cues: [
+              {
+                id: 'c9.1',
+                track: 'teacher',
+                primitive: 'teacher.lookAt',
+                params: { target: 'earth.axis' },
+                at: { utteranceId: UTTERANCE_ID, wordIndex: WORD_COUNT },
+              },
+            ],
+          }),
+          usage: { inputTokens: 20, outputTokens: 10, estimatedCost: '0.000060' },
+        };
+      },
+    };
+    const { tts } = countingTts('withWordTimings');
+    const outOfRange = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: wordOutOfRange, tts }),
+    );
+
+    expect(outOfRange.ok).toBe(false);
+    if (outOfRange.ok) throw new Error('expected a refusal');
+    expect(outOfRange.refusal.code).toBe('CUE_WORD_OUT_OF_RANGE');
+    // The provider call already spent tokens, so the refusal carries the cost
+    // the builder must still bill on the scene's cue_sheet row.
+    expect(outOfRange.refusal.estimatedCost).toBe('0.000060');
+
+    // A schema mismatch whose adapter error measured usage carries it too.
+    const mismatch: DirectorLlm = {
+      async complete() {
+        throw {
+          code: 'PROVIDER_SCHEMA_MISMATCH',
+          message: 'repair exhausted after 2 attempts',
+          usage: { inputTokens: 30, outputTokens: 5, estimatedCost: '0.000070' },
+        };
+      },
+    };
+    const invalid = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: mismatch, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(invalid.ok).toBe(false);
+    if (invalid.ok) throw new Error('expected a refusal');
+    expect(invalid.refusal.code).toBe('CUE_SHEET_INVALID');
+    expect(invalid.refusal.estimatedCost).toBe('0.000070');
+
+    // Production repair exhaustion (repair.ts) throws a ProviderError with no
+    // usage: there is nothing on the error to bill, so the refusal carries no
+    // cost and the call stays unbilled under P6V-failed-billing.
+    const exhausted: DirectorLlm = {
+      async complete() {
+        throw {
+          code: 'PROVIDER_SCHEMA_MISMATCH',
+          message: 'repair exhausted after 2 attempts: PROVIDER_SCHEMA_MISMATCH',
+        };
+      },
+    };
+    const unbilled = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: exhausted, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(unbilled.ok).toBe(false);
+    if (unbilled.ok) throw new Error('expected a refusal');
+    expect(unbilled.refusal.code).toBe('CUE_SHEET_INVALID');
+    expect(unbilled.refusal.estimatedCost).toBeUndefined();
+
+    // A refusal before any call spent nothing and carries no cost.
+    const noNarration = await runDirector(
+      { sceneSpec: SCENE },
+      depsFor({ llm: wordOutOfRange, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(noNarration.ok).toBe(false);
+    if (noNarration.ok) throw new Error('expected a refusal');
+    expect(noNarration.refusal.code).toBe('NARRATION_MISSING');
+    expect(noNarration.refusal.estimatedCost).toBeUndefined();
   });
 
   it('refuses an atWord cue naming an utterance this director did not create', async () => {

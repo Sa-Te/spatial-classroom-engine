@@ -7,7 +7,7 @@ import { buildSceneGraph } from '@sce/scene/graph';
 import * as schema from '../../db/schema.js';
 import { runComposer, type ComposerLlm } from '../composer/compose.js';
 import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
-import { recordCost } from '../cost/ledger.js';
+import { addCostStrings, amendCost, recordCost } from '../cost/ledger.js';
 import {
   runDirector,
   type DirectorLlm,
@@ -76,6 +76,8 @@ interface SceneWork {
 interface DirectedScene extends SceneWork {
   readonly cueSheet: CueSheet;
   readonly utterance: DirectorUtterance;
+  /** The first director call's cost; a repair call's cost is summed onto it. */
+  readonly cueSheetCost: string;
 }
 
 // Drives queued → ready; the current stage is the unit of failure, so a throw or
@@ -222,7 +224,12 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         durationMs: result.utterance.durationMs,
         wordTimings: result.utterance.wordTimings,
       });
-      directed.push({ ...scene, cueSheet: result.cueSheet, utterance: result.utterance });
+      directed.push({
+        ...scene,
+        cueSheet: result.cueSheet,
+        utterance: result.utterance,
+        cueSheetCost: result.provenance.estimatedCost,
+      });
       // The scene row now carries the sheet, so the cue_sheet artefact exists.
       // TTS wrote an utterance but no ledger row (§13.1, OPEN-1).
       await recordCost(db, {
@@ -243,25 +250,92 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         const message = `scene '${scene.id}' declares a graph that cannot load`;
         return fail(db, sessionId, stage, message, { sceneId: scene.id, rule });
       }
-      const verdict = validateScene({
-        cueSheet: scene.cueSheet,
-        utterances: { [scene.utterance.utteranceId]: scene.utterance },
-        graph: built.graph,
-        sceneSpec: scene.spec,
-        sceneId: scene.id,
-      });
-      if (!verdict.ok) {
-        const [problem] = verdict.refusal.problems;
-        if (problem === undefined) throw new Error('validator refused without a problem');
-        return fail(db, sessionId, stage, problem.detail, {
-          sceneId: problem.sceneId,
-          cueId: problem.cueId,
-          // Ordering problems name a rule; the other passes' code is the identifier.
-          rule: problem.rule ?? problem.code,
+      const validate = (cueSheet: CueSheet, utterance: DirectorUtterance) =>
+        validateScene({
+          cueSheet,
+          utterances: { [utterance.utteranceId]: utterance },
+          graph: built.graph,
+          sceneSpec: scene.spec,
+          sceneId: scene.id,
         });
+      const verdict = validate(scene.cueSheet, scene.utterance);
+      let accepted = scene;
+      if (!verdict.ok) {
+        // One repair for this scene only (`P6V-validate-repair`): the refused
+        // sheet and every problem go back to the director verbatim, and the
+        // other scenes keep their sheets. The shared guard runs first, so the
+        // repair call is never made at or above the ceiling (§17).
+        const repairBudget = await refuseIfOverBudget(db, sessionId);
+        if (repairBudget !== null) return repairBudget;
+        const repaired = await runDirector(
+          {
+            sceneSpec: scene.spec,
+            narrationText: scene.narrationText,
+            repair: {
+              refusedCueSheet: scene.cueSheet,
+              problems: verdict.refusal.problems.map((problem) => ({
+                cueId: problem.cueId,
+                rule: problem.rule ?? problem.code,
+                message: problem.detail,
+              })),
+            },
+          },
+          { llm, tts, provider, model, promptVersion, voiceId },
+        );
+        const repairCost = repaired.ok
+          ? repaired.provenance.estimatedCost
+          : repaired.refusal.estimatedCost;
+        if (repairCost !== undefined) {
+          // Both calls produced (or spent on) this scene's sheet, so its one
+          // cue_sheet row reports two units and the summed cost. Amended before
+          // re-validation: a second refusal, or a repair that refused after the
+          // provider call, still records the spend
+          // (`P6V-validate-repair-accounting`).
+          await amendCost(db, {
+            sessionId,
+            artefactKind: 'cue_sheet',
+            artefactId: scene.id,
+            units: 2,
+            estimatedCost: addCostStrings(
+              scene.cueSheetCost,
+              repairCost,
+              `scene '${scene.id}' cue sheet`,
+            ),
+          });
+        }
+        if (!repaired.ok) return fail(db, sessionId, stage, repaired.refusal.message);
+        const second = validate(repaired.cueSheet, repaired.utterance);
+        if (!second.ok) {
+          const [problem] = second.refusal.problems;
+          if (problem === undefined) throw new Error('validator refused without a problem');
+          return fail(db, sessionId, stage, problem.detail, {
+            sceneId: problem.sceneId,
+            cueId: problem.cueId,
+            // Ordering problems name a rule; the other passes' code is the identifier.
+            rule: problem.rule ?? problem.code,
+          });
+        }
+        // The corrected sheet replaces the refused one only now that
+        // re-validation passed. A refused sheet is never served as accepted:
+        // ready_at stays null until every scene validates, so an exhausted
+        // repair leaves an unready lesson whose scene row still holds the sheet
+        // directing wrote.
+        await db
+          .update(schema.scenes)
+          .set({ cueSheet: repaired.cueSheet })
+          .where(eq(schema.scenes.id, scene.id));
+        await db
+          .update(schema.utterances)
+          .set({
+            startMs: repaired.utterance.startMs,
+            durationMs: repaired.utterance.durationMs,
+            wordTimings: repaired.utterance.wordTimings,
+          })
+          .where(eq(schema.utterances.sceneId, scene.id));
+        accepted = { ...scene, cueSheet: repaired.cueSheet, utterance: repaired.utterance };
       }
       // Utterances only: a future silent beat would need the resolved timeline.
-      durationMs += scene.utterance.durationMs;
+      durationMs += accepted.utterance.durationMs;
     }
 
     // ready_at is set only here, after every scene validated.

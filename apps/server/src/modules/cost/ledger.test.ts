@@ -9,7 +9,14 @@ import type { DirectorProvenance } from '../director/direct.js';
 import type { PlanProvenance } from '../planner/plan.js';
 import type { ResearchProvenance } from '../research/research.js';
 import { createSession } from '../session/session.js';
-import { recordCost, type ArtefactKind, type CostEntry, type Provenance } from './ledger.js';
+import {
+  addCostStrings,
+  amendCost,
+  recordCost,
+  type ArtefactKind,
+  type CostEntry,
+  type Provenance,
+} from './ledger.js';
 
 // Destructive user of `sce_test`, like schema/session/research/builder. One
 // `recordCost` call is one row, and `builder.test.ts` counts those rows, so the
@@ -291,6 +298,93 @@ describe('recordCost', () => {
     expect(joined).toEqual([{ id: answer.id }]);
   });
 
+  it('amends the one existing row for a repaired artefact in place, never appending a second', async () => {
+    const sessionId = await aSession();
+    const sceneId = '66666666-6666-4666-8666-666666666666';
+
+    await recordCost(db, {
+      sessionId,
+      artefactKind: 'cue_sheet',
+      artefactId: sceneId,
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      promptVersion: PROMPT_VERSION,
+      units: 1,
+      estimatedCost: '0.000010',
+    });
+    await amendCost(db, {
+      sessionId,
+      artefactKind: 'cue_sheet',
+      artefactId: sceneId,
+      units: 2,
+      estimatedCost: '0.000040',
+    });
+
+    const rows = await rowsFor(sessionId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      promptVersion: PROMPT_VERSION,
+      artefactKind: 'cue_sheet',
+      artefactId: sceneId,
+      units: 2,
+      estimatedCost: '0.000040',
+    });
+  });
+
+  it('refuses to amend a row that does not exist instead of silently losing the call', async () => {
+    const sessionId = await aSession();
+    const before = await rowsFor(sessionId);
+
+    const error = await captureFailure(() =>
+      amendCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: '77777777-7777-4777-8777-777777777777',
+        units: 2,
+        estimatedCost: '0.000044',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('amendCost');
+    expect(await rowsFor(sessionId)).toHaveLength(before.length);
+  });
+
+  it('refuses to amend when more than one row matches, so a duplicate is never bulk-overwritten', async () => {
+    const sessionId = await aSession();
+    const sceneId = '88888888-8888-4888-8888-888888888888';
+    for (const estimatedCost of ['0.000010', '0.000011']) {
+      await recordCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: sceneId,
+        provider: 'mock',
+        model: MODEL,
+        promptVersion: PROMPT_VERSION,
+        units: 1,
+        estimatedCost,
+      });
+    }
+
+    const error = await captureFailure(() =>
+      amendCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: sceneId,
+        units: 2,
+        estimatedCost: '0.000040',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('amendCost');
+    // Neither duplicate row changed: the guard runs before any update.
+    const rows = (await rowsFor(sessionId)).filter((row) => row.artefactId === sceneId);
+    expect(rows.map((row) => row.estimatedCost).sort()).toEqual(['0.000010', '0.000011']);
+  });
+
   it('records one note row that joins to a real notes row', async () => {
     const sessionId = await aSession();
     const { lessonId } = await seedLessonChain(sessionId);
@@ -334,5 +428,19 @@ describe('recordCost', () => {
       .innerJoin(schema.notes, eq(schema.costEntries.artefactId, schema.notes.id))
       .where(eq(schema.costEntries.artefactKind, 'note'));
     expect(joined).toEqual([{ id: note.id }]);
+  });
+});
+
+describe('addCostStrings', () => {
+  it('sums two six-decimal strings in integer micro-dollars without float drift', () => {
+    expect(addCostStrings('0.100000', '0.200000', 'test')).toBe('0.300000');
+    expect(addCostStrings('0.000010', '0.000030', 'test')).toBe('0.000040');
+    expect(addCostStrings('0.000009', '0.000001', 'test')).toBe('0.000010');
+  });
+
+  it('throws on a malformed cost string rather than entering NaN into a sum', () => {
+    expect(() => addCostStrings('0.000010', 'free', 'scene brief 2')).toThrow(
+      /scene brief 2: estimatedCost "free"/,
+    );
   });
 });
