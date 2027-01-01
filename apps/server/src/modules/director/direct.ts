@@ -90,13 +90,17 @@ const ORDERING_RULES = [
 ].join('\n');
 
 /**
- * The scene-aware membership rule `validateCues` enforces as
- * `OBJECT_NOT_IN_SCENE`/`PARAMETER_NOT_DECLARED`; stated in the prompt so the
- * model cannot name a light or undeclared parameter (smoke cycle 1 named `sun`).
- * One module-level constant: a rule edit is one line, not a template hunt.
+ * The scene-membership rules `validateCues` enforces as
+ * `ANCHOR_NOT_IN_GRAPH`, `OBJECT_NOT_IN_SCENE`/`PARAMETER_NOT_DECLARED`, stated
+ * in the prompt so the model picks from what the scene declares: smoke cycle 1
+ * named `sun` (a light) as a grab object, smoke cycle 2 named
+ * `sky-backdrop-still` as a point target (an anchor the graph lacks). One
+ * module-level constant: a new rule is a one-line edit, not a template hunt.
  */
-const LEARNER_GRAB_RULE =
-  "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.";
+const SCENE_MEMBERSHIP_RULES = [
+  "Every teacher.lookAt and teacher.point cue's target must name one of the declared scene anchors.",
+  "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.",
+].join('\n');
 
 /**
  * Every way the director refuses. Three codes, because the three are different
@@ -213,7 +217,7 @@ export async function runDirector(
       `${ORDERING_RULES}\n` +
       `Declared scene anchors: ${sceneSpec.anchors.join(', ')}.\n` +
       `Declared scene objects: ${objectsInstruction}.\n` +
-      `${LEARNER_GRAB_RULE}\n` +
+      `${SCENE_MEMBERSHIP_RULES}\n` +
       `Manipulable bounds: ${manipulateInstruction}.`,
   };
 

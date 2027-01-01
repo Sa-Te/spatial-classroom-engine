@@ -247,6 +247,39 @@ describe('runDirector', () => {
     expect(emptyUser).toContain(grabRule);
   });
 
+  it('states the anchor membership rule and the learner.enableGrab rule beside the declared anchors', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const inner = llmFor(SHEET_WITH_TIMINGS);
+    const requests: string[] = [];
+    const recordingDirectorLlm: DirectorLlm = {
+      async complete(request, schema) {
+        requests.push(request.user);
+        return inner.complete(request, schema);
+      },
+    };
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: recordingDirectorLlm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(requests).toHaveLength(1);
+    const user = requests[0] ?? '';
+
+    // Smoke cycle 2 pointed at 'sky-backdrop-still', which the scene graph never
+    // declares: the membership rule must be stated so the model picks from the list.
+    expect(user).toContain(
+      "Every teacher.lookAt and teacher.point cue's target must name one of the declared scene anchors.",
+    );
+    expect(user).toContain(
+      "Every learner.enableGrab cue's objectId must name one of the declared scene objects, and its parameter must name one of the declared manipulables.",
+    );
+    expect(user).toContain(
+      'Declared scene anchors: earth, earth.axis, earth.patch, teacher.hand.right.',
+    );
+  });
+
   it('refuses a scene with no narration, before calling either provider', async () => {
     // Absent, empty, and whitespace-only: all three are "there is nothing to say",
     // which is a refusal rather than a zero-length utterance.
