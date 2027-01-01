@@ -1,8 +1,8 @@
 # ROADMAP
 
-> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P6 are complete (P6 closed 2026-12-20); P6V is complete (closed 2027-01-01); P7 is `status: not-started`, `agreed: pending-human`.
+> **DERIVED ROADMAP.** This roadmap is derived from `AGENTS.md`, `docs/TECHNICAL_DESIGN.md`, and `docs/adr/`. It is not a supplied plan. **Human sign-off is required before any P1 task may be added to `docs/TASKS.md`.** P1–P6 are complete (P6 closed 2026-12-20); P6V is complete (closed 2027-01-01); P6W is agreed (human, 2027-01-01); P7 is `status: not-started`, `agreed: pending-human`.
 
-Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68. P6V is signed between P6 and P7 (human, 2026-12-31) with tasks T77–T79F, and P7 numbering begins after P6V.
+Phases are ordered by dependency. Each phase has a definition of done and a scope-cut rule: if a phase exceeds twice its effort estimate, cut scope — never extend the phase. P4V is signed between P4 and P5 (human, 2026-12-18); P5 is closed (2026-12-19), with its tasks T62 to T67, and P6 task numbering starts at T68. P6V is signed between P6 and P7 (human, 2026-12-31) with tasks T77–T79F; P6W is signed between P6V and P7 (human, 2027-01-01) with tasks T80–T86, and P7 numbering begins after P6W.
 
 ## P0 — Foundation
 
@@ -331,7 +331,7 @@ P3 closed on 2026-12-16. Each item is recorded against what satisfied it. Items 
 | P4-tutor-persona | runTutor takes a required TeacherView. The persona's register paragraph and style go in the request's system field; the question, lesson plan, packet claims and sources, audience, atMs and lessonDurationMs go in user. Required, not optional: T45 persists teacher_id and a route that forgets to pass the persona should fail typecheck, not silently skip it. |
 | P4-tutor-injection | The learner's question is wrapped and labelled as untrusted data inside the prompt, never concatenated as instruction. T46 adds an injection payload fixture (instruction-like text in the question) and asserts the answer still cites only claim IDs that exist in the attached packet. |
 | P4-tutor-persist | The generated answer IS persisted: one tutor_answers row per answered question, holding session_id, lesson_id, answer, resume_at_ms and grounded_claim_ids, because the ledger row needs a real artefact_id (P4-tables). The learner's question text is never persisted and never logged. The planning note's "no persistence of answer text" is superseded by P4-tables and is not authority. |
-| P4-tutor-duration | lessonDurationMs is the maximum, over the lesson's scenes, of that scene's resolved timeline.durationMs. A resume instant belongs to one scene's timeline; summing scenes would invent a sequential-timeline model that nothing implements. LessonPlan.durationTargetSec is never read for this bound. |
+| P4-tutor-duration | lessonDurationMs is the maximum, over the lesson's scenes, of that scene's resolved timeline.durationMs. A resume instant belongs to one scene's timeline; summing scenes would invent a sequential-timeline model that nothing implements. LessonPlan.durationTargetSec is never read for this bound. Amended at P6W (`P6W-atms`, ADR 0022): superseded — lesson time is sequenced and the bound is the sum of the scenes' resolved timeline.durationMs, so a resume instant is the global lesson instant; T81 implements it. |
 | P4-tutor-codes-http | TUTOR_ANSWER_INVALID maps to 502; TUTOR_CITATION_UNRESOLVED and TUTOR_RESUME_OUT_OF_RANGE map to 422. In every case the envelope carries the specific code, parsed by ApiErrorSchema. The request was valid; the generated output was not. |
 | P4-tutor-ledger-tx | The tutor_answers insert and its cost_entries row are written in one transaction through recordCost, with artefact_kind 'tutor_answer', artefact_id the inserted row's uuid, provider 'mock' and estimated_cost '0.000000'. No second insert path and no price computation. |
 | P4-tutor-question-bound | A question whose atMs exceeds lessonDurationMs is refused 400 VALIDATION_FAILED naming atMs and the bound: the learner's paused instant must exist in the lesson. |
@@ -784,6 +784,40 @@ A green `evals` job is a structural result, not a quality score.
 - The anchor naming-collision observation (`P6V-anchor-naming-collision`) is not loosened: a compound anchor such as `beam.direct` matching the ordinary word "direct" is a signed-validator question, to be reviewed now that the smoke has passed.
 - The 30 fps manual profile on the Apple MacBook Air M1 reference device remains a P7 release obligation, and P8 is unsigned.
 
+## P6W — learner flow in the browser
+
+**Status:** agreed
+**Agreed:** human, 2027-01-01
+**Objective:** make the learner loop work in the browser for a stored lesson — create a session, trigger the build and watch its progress, play the validated lesson scene by scene in a silent 3D/DOM player with visible narration, ask grounded questions at the paused instant, and generate and read notes — while keeping the reference /player route and the two signed goldens byte-identical. Visuals and branding remain P8.
+
+**In scope:** a stored-lesson read client and a pure lesson playlist; the build trigger with SSE progress on /sessions/[sessionId]; a deterministic placeholder layout for a stored SceneSpec; a stored-lesson player with scene sequencing; the session page integration with a live atMs, resume identity and moderation wiring; learner-flow browser evidence.
+**Out of scope:** visual design, branding, assets, avatars and textures (P8); deployment, domains and edge/CORS production config (P7); authentication, accounts and ownership; a TTS vendor or any audio playback; a real moderation detector; changes to the research/plan/compose/direct prompts; native apps.
+**Dependencies:** P3, P4, P6V.
+**Definition of done**
+1. From /sessions/[sessionId] a learner can trigger a build and watch its states, with replay after a reload and a typed failure payload, without curl.
+2. A stored lesson plays scene by scene in the browser: playing, pause and resume, restart, a finished state, visible narration, and one control per declared manipulable (or none when a scene declares none).
+3. The ask panel reads the paused lesson instant from the player, and a resume link carries session identity and lands the player at that global instant.
+4. The moderation Pause lesson and Resume lesson controls act on the real player clock.
+5. Both signed player goldens stay byte-identical and the reference /player route is unchanged.
+6. pnpm verify and every required check exit 0.
+**Exit evidence:** the learner-flow Playwright run, the playlist and layout unit proofs, the golden byte comparison, and the required checks on the merge commit.
+**Scope-cut rule:** cut the moderation clock wiring and the resume-link query first, then per-manipulable controls; never cut the build trigger, scene sequencing, the atMs wiring, the goldens check, or the failure-state handling.
+
+### Frozen decisions (human, 2027-01-01)
+
+| ID | Decision |
+| --- | --- |
+| P6W-purpose | Make the learner loop work in the browser for a stored lesson while keeping the reference /player route and the two signed goldens byte-identical. Visuals and branding remain P8. |
+| P6W-geometry | Option (b), a deterministic placeholder layout. buildStoredSceneLayout(spec) is a pure function from a SceneSpec to anchor and object positions: names matching the signed ten reuse the signed positions, every other declared anchor and object gets a stable slot ordered by id and kind. The reference /player path keeps ANCHOR_POSITIONS_M untouched, so the goldens stay byte-identical. No contract or schema change; P8 owns appearance. Options (a) signed-ten-only and (c) geometry in the contract were rejected at sign-off. |
+| P6W-atms | Lesson time is sequenced. The global lesson instant is the sum of the scene durations, superseding P4-tutor-duration's maximum over scenes. The server's tutor bound and the client's playlist agree on that sum. This amends a frozen P4 decision and is recorded in ADR 0022; T81 implements it. Without it a paused instant in a later scene exceeds the old bound and is refused TUTOR_RESUME_OUT_OF_RANGE. |
+| P6W-playlist | buildLessonPlaylist(lesson) and locateLessonInstant(playlist, atMs) are pure modules in packages/timeline. Each scene's utterances map to UtteranceMeasurement records (text dropped, keyed by utteranceId), each cue sheet resolves, and scenes carry startMs, endMs and durationMs with cumulative offsets. A resolve failure is a named error naming the scene, never a skipped scene. |
+| P6W-build-panel | A BuildPanel on /sessions/[sessionId] posts the build, opens a native EventSource stream, shows the eight states in an accessible status region, closes the stream on ready or failed, replays from build_events after reload and reconnects with Last-Event-ID. The server's CORS allowedHeaders gain Last-Event-ID with no wildcard and no credentials. A 5-minute stream deadline close is a reconnect, not a failure. sessions.state stays queued and is never used for progress. |
+| P6W-resume-identity | The resume link becomes /sessions/<sessionId>?atMs=<ms>, and a page load with that query resumes the player at that global instant. /player stays the reference fixture route and is not asked to choose a lesson. This closes P4-web-ask-atms. |
+| P6W-moderation-clock | The moderation Pause lesson and Resume lesson controls act on the real player clock once the player is mounted on the session page, closing the P4-mod-pause-proof production deferral. |
+| P6W-voice | P6W plays a silent lesson. TTS stays MockTtsProvider, no audio element exists, narration is visible text, and captions remain not-yet-applicable. A real TTS vendor is a separately signed ADR because TtsProvider carries timings and no audio. |
+| P6W-goldens | player-at-1000.png (20,628 bytes) and player-at-4600.png (20,365 bytes) must remain byte-identical. Any pixel difference stops the task and requests a fresh human sign-off; goldens are never regenerated to make a test pass. |
+| P6W-tasks | P6W is seven tasks: T80 the stored-lesson read and pure playlist, T81 the sequenced tutor bound, T82 the build panel and CORS header, T83 the stored-scene layout, T84 the stored-lesson player, T85 the session page integration, T86 the learner-flow evidence. P7 numbering therefore starts at T87. |
+
 ## P7 — Deploy and first public release
 
 **Status:** not-started  
@@ -798,9 +832,10 @@ A green `evals` job is a structural result, not a quality score.
 
 **Out of scope**
 - Kubernetes, multi-region, and self-hosted models. [DERIVED: docs/TECHNICAL_DESIGN.md §21]
-- Any feature not already accepted in P1–P6 and P6V.
+- Any feature not already accepted in P1–P6, P6V and P6W.
+- P6W's learner-flow work is signed separately and is not re-opened by P7; a change to it is its own signed decision.
 
-**Dependencies:** P5, P6, and P6V.
+**Dependencies:** P5, P6, P6V, and P6W.
 
 **Definition of done**
 1. A clean clone deploys with the documented environment variables and a managed PostgreSQL instance.
