@@ -21,7 +21,7 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 ### T79F — Validation-feedback repair: one corrected cue sheet per refused scene
 
 - **Status:** ready
-- **Files:** apps/server/src/modules/director/direct.ts, apps/server/src/modules/director/direct.test.ts, apps/server/src/modules/builder/builder.ts, apps/server/src/modules/builder/builder.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §9 and §15, docs/TASKS.md.
+- **Files:** apps/server/src/modules/director/direct.ts, apps/server/src/modules/director/direct.test.ts, apps/server/src/modules/builder/builder.ts, apps/server/src/modules/builder/builder.test.ts, apps/server/src/modules/cost/ledger.ts, apps/server/src/modules/cost/ledger.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §9, §13, §15 and §17, docs/TASKS.md.
 - **Contract:** No public contract change: `packages/contracts` untouched, no validator, ordering rule, schema, threshold, ceiling, migration, dependency or lockfile change. The schema-mismatch repair path in `platform/llm/repair.ts` is untouched.
 - **Done when:**
   - The director accepts an optional repair context — the refused cue sheet and the validator's problems — and, when present, its request carries both verbatim and asks for a complete corrected cue sheet. When absent, the request is byte-identical to today's (assert both).
