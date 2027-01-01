@@ -203,6 +203,28 @@ describe('runComposer', () => {
     expect(result.provenance.estimatedCost).toBe('0.360000');
   });
 
+  it('states the anchor-name rule with examples, non-empty anchors and manipulable ordering in every compose request', async () => {
+    const { llm, calls } = recordingLlm((callIndex) => sceneFor(callIndex));
+
+    const result = await runComposer(PLAN, AUDIENCE, depsFor(llm));
+
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(PLAN.scenes.length);
+    const rules = [
+      'Every anchor name is a short identifier-like name: lowercase ASCII letters and digits in dot-separated segments, at most 32 characters, no spaces, no colons, no claim ids and no sentences - for example sun, earth.axis, board.surface.',
+      'The scene must declare at least one anchor: anchors is a non-empty list of those names.',
+      'Anchor names must be unique: no name may appear twice in the anchors list.',
+      'Every manipulable must satisfy min <= default <= max, with min <= max.',
+    ];
+    // Every brief's request, not just the first: a rule built once per stage
+    // still has to survive each call.
+    for (const call of calls) {
+      for (const rule of rules) {
+        expect(call.user, rule).toContain(rule);
+      }
+    }
+  });
+
   it('throws on an estimatedCost that is not a decimal cost string, never summing garbage', async () => {
     const { llm } = recordingLlm(
       (callIndex) => sceneFor(callIndex),

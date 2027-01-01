@@ -97,6 +97,21 @@ function costStringOf(micros: number): string {
 }
 
 /**
+ * The SceneSpec rules `SceneSpecSchema` enforces, stated in the prompt so the
+ * model composes a spec the schema accepts. One module-level constant: a new
+ * rule is a one-line edit, not a template hunt. The anchor-name rule exists
+ * because the names the composer emits are what every downstream cue must cite
+ * by exact equality (`P6V-anchor-names`): the schema and validator are unchanged,
+ * so the prompt carries the naming convention and examples.
+ */
+const SCENE_SPEC_RULES = [
+  'Every anchor name is a short identifier-like name: lowercase ASCII letters and digits in dot-separated segments, at most 32 characters, no spaces, no colons, no claim ids and no sentences - for example sun, earth.axis, board.surface.',
+  'The scene must declare at least one anchor: anchors is a non-empty list of those names.',
+  'Anchor names must be unique: no name may appear twice in the anchors list.',
+  'Every manipulable must satisfy min <= default <= max, with min <= max.',
+].join('\n');
+
+/**
  * Composes one scene spec per scene brief, in brief order.
  *
  * One call per brief: a scene is the unit a cue sheet and a renderer consume, so
@@ -129,7 +144,8 @@ export async function runComposer(
         `${brief.participation ?? 'unspecified'}. Target duration: ` +
         `${brief.durationTargetSec} seconds. Audience: ${audience.ageBand} learner ` +
         `at ${audience.readingLevel} reading level, with ${audience.priorKnowledge} ` +
-        `prior knowledge, paced ${audience.pace}.`,
+        `prior knowledge, paced ${audience.pace}.\n` +
+        `Scene spec rules, every one of them enforced:\n${SCENE_SPEC_RULES}`,
     };
 
     let scene: SceneSpec;

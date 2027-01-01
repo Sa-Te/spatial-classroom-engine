@@ -280,6 +280,41 @@ describe('runDirector', () => {
     );
   });
 
+  it('states the cue-schema rules: closed primitives, declared parameters, in-range values, framing, motivation, keyFromSun and holdSilence bounds', async () => {
+    const { tts } = countingTts('withWordTimings');
+    const inner = llmFor(SHEET_WITH_TIMINGS);
+    const requests: string[] = [];
+    const recordingDirectorLlm: DirectorLlm = {
+      async complete(request, schema) {
+        requests.push(request.user);
+        return inner.complete(request, schema);
+      },
+    };
+
+    const result = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: recordingDirectorLlm, tts }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(requests).toHaveLength(1);
+    const user = requests[0] ?? '';
+
+    const schemaRules = [
+      "A cue's primitive must be one of the nine closed registry ids: camera.lockOff, camera.cut, teacher.lookAt, teacher.point, scene.setParam, scene.animateParam, light.keyFromSun, learner.holdSilence, learner.enableGrab; its params must match that primitive exactly.",
+      "Every scene.setParam and scene.animateParam cue's parameter must name one of the declared manipulables.",
+      'Every scene.setParam value and every scene.animateParam from and to must lie within the declared [min, max] of its manipulable.',
+      'A camera cue must declare a non-empty motivation.',
+      'A camera cue framing must be one of wideSideProfile, mediumFront, closeUpFace, wideHighAngle, overShoulderBoard.',
+      "A light.keyFromSun cue's sunElevationDeg must be between 1 and 90 inclusive.",
+      "A learner.holdSilence cue's ms must be an integer between 500 and 4000 inclusive.",
+      "Every word-anchored cue's at.utteranceId must be the one utterance id this scene's narration is spoken as.",
+    ];
+    for (const rule of schemaRules) {
+      expect(user, rule).toContain(rule);
+    }
+  });
+
   it('refuses a scene with no narration, before calling either provider', async () => {
     // Absent, empty, and whitespace-only: all three are "there is nothing to say",
     // which is a refusal rather than a zero-length utterance.

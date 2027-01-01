@@ -216,6 +216,26 @@ describe('runPlanner', () => {
     expect(system.toLowerCase()).toContain('do not invent claim ids');
   });
 
+  it('states the estimatedMinutes and durationTargetSec ranges in the system prompt', async () => {
+    const { llm, calls } = recordingLlm(PLAN);
+
+    await runPlanner(PACKET, AUDIENCE, depsFor(llm));
+
+    const call = calls[0];
+    if (call === undefined) throw new Error('the planner made no provider call');
+    const system = call.system ?? '';
+    const rules = [
+      'estimatedMinutes is an integer from 5 to 12 inclusive.',
+      "Each scene brief's durationTargetSec is an integer from 60 to 90 inclusive.",
+      "Each scene brief's narrationText must be non-blank text.",
+    ];
+    // Each rule is stated verbatim: a rule dropped from the module-level
+    // constant fails here, not silently at schema parse time.
+    for (const rule of rules) {
+      expect(system, rule).toContain(rule);
+    }
+  });
+
   it('sends every claim id of an eleven-claim packet and no claim the packet lacks', async () => {
     // T79's real packet carried eleven claims (c1..c11) and the plan cited
     // "claim-distance-not-cause-1"; a prompt with only a sample of ids, or none,
