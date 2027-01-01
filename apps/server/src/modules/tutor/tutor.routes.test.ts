@@ -636,21 +636,22 @@ describe('POST /api/v1/sessions/:id/questions', () => {
 
   it('discriminating: accepts atMs 5500, above the old per-scene max 5000 and below the sequenced sum 6000', async () => {
     const { sessionId } = await seedReadyLesson();
-    const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 5500 } });
-    try {
-      // Scene durations are 1000 ms + 5000 ms: the old max bound was 5000 and the
-      // sequenced sum is 6000. 5500, 5000 and 6000 must all be accepted.
-      for (const atMs of [5500, 5000, 6000]) {
+    // Scene durations are 1000 ms + 5000 ms: the old max bound was 5000 and the
+    // sequenced sum is 6000. 5500, 5000 and 6000 must all be accepted, and an
+    // answer resume equal to each accepted instant must parse and round-trip.
+    for (const atMs of [5500, 5000, 6000]) {
+      const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs } });
+      try {
         const accepted = await postQuestion(app, sessionId, {
           text: 'When is the lean fixed?',
           atMs,
         });
         expect(accepted.statusCode, `atMs ${atMs}`).toBe(200);
         const body = TutorAnswerSchema.parse(accepted.json());
-        expect(body.resume.atMs).toBe(5500);
+        expect(body.resume.atMs, `resume at atMs ${atMs}`).toBe(atMs);
+      } finally {
+        await app.close();
       }
-    } finally {
-      await app.close();
     }
   });
 
