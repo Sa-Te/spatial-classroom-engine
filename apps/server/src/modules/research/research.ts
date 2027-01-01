@@ -78,6 +78,17 @@ export class ResearchError extends Error {
 }
 
 /**
+ * The evidence-packet rules `EvidencePacketSchema` and the empty-claims refusal
+ * enforce, stated in the prompt so the model emits a packet that grounds a
+ * lesson. One module-level constant: a new rule is a one-line edit, not a
+ * template hunt.
+ */
+const EVIDENCE_RULES = [
+  'The packet must carry at least one claim.',
+  'Every claim must have a non-empty websiteRefs list with at least one URL.',
+].join('\n');
+
+/**
  * Runs one research pass and appends one `evidence_packets` row.
  *
  * Append-only is a property of this module's exported surface, not of the
@@ -93,7 +104,9 @@ export async function runResearch(topic: TopicRef, deps: ResearchDeps): Promise<
   const request = {
     kind: 'research' as const,
     promptVersion: deps.promptVersion,
-    user: `Research the topic "${topic.rawText}" and return an evidence packet.`,
+    user:
+      `Research the topic "${topic.rawText}" and return an evidence packet.\n` +
+      `Evidence packet rules, every one of them enforced:\n${EVIDENCE_RULES}`,
   };
 
   let answer: EvidencePacket;

@@ -103,6 +103,23 @@ const SCENE_MEMBERSHIP_RULES = [
 ].join('\n');
 
 /**
+ * The cue-schema and scene-aware rules `CueSheetSchema` and `validateCues`
+ * enforce, stated in the prompt so the model emits cues these checks accept
+ * (`P6V-prompt-or-validator`). The ordering and membership rules above stay
+ * unchanged in their own constants. One module-level constant: a new rule is a
+ * one-line edit, not a template hunt.
+ */
+const CUE_SCHEMA_RULES = [
+  "A cue's primitive must be one of the nine closed registry ids: camera.lockOff, camera.cut, teacher.lookAt, teacher.point, scene.setParam, scene.animateParam, light.keyFromSun, learner.holdSilence, learner.enableGrab; its params must match that primitive exactly.",
+  "Every scene.setParam and scene.animateParam cue's parameter must name one of the declared manipulables.",
+  'Every scene.setParam value and every scene.animateParam from and to must lie within the declared [min, max] of its manipulable.',
+  'A camera cue must declare a non-empty motivation.',
+  'A camera cue framing must be one of wideSideProfile, mediumFront, closeUpFace, wideHighAngle, overShoulderBoard.',
+  "A light.keyFromSun cue's sunElevationDeg must be between 1 and 90 inclusive.",
+  "A learner.holdSilence cue's ms must be an integer between 500 and 4000 inclusive.",
+].join('\n');
+
+/**
  * Every way the director refuses. Three codes, because the three are different
  * product facts: nothing to say, a cue anchored to a word that was never spoken,
  * or a sheet that is not the contract's shape. A broken adapter or an aborted
@@ -218,6 +235,7 @@ export async function runDirector(
       `Declared scene anchors: ${sceneSpec.anchors.join(', ')}.\n` +
       `Declared scene objects: ${objectsInstruction}.\n` +
       `${SCENE_MEMBERSHIP_RULES}\n` +
+      `Cue-schema rules, every one of them enforced:\n${CUE_SCHEMA_RULES}\n` +
       `Manipulable bounds: ${manipulateInstruction}.`,
   };
 

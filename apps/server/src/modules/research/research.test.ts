@@ -124,6 +124,20 @@ function depsFor(
   };
 }
 
+/** Captures each request so the prompt rules can be asserted verbatim. */
+class CapturingResearchLlm extends MockLlmProvider {
+  readonly requests: LlmRequest[] = [];
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    this.requests.push(request);
+    return super.complete(request, schema, signal);
+  }
+}
+
 /** Delegates to the mock and reports a non-zero price, so provenance must carry it. */
 class PricedResearchLlm extends MockLlmProvider {
   override async complete<T>(
@@ -242,6 +256,30 @@ describe('runResearch', () => {
 
     const appended = afterSecondRun.find((row) => row.id !== firstRow?.id);
     expect(EvidencePacketSchema.parse(appended?.payload).researchedAt).toBe(secondInstant);
+  });
+
+  it('states the non-empty claim and websiteRefs rules in the research prompt', async () => {
+    const topic = await insertTopic('Why does Earth have seasons?');
+    const fixture = packetFixture(topic);
+    const capturing = new CapturingResearchLlm({
+      research: { fixture, schemaName: 'EvidencePacketSchema' },
+    });
+
+    await runResearch(topic, {
+      ...depsFor(fixture, () => new Date(FIXTURE_RESEARCHED_AT)),
+      llm: capturing,
+    });
+
+    expect(capturing.requests).toHaveLength(1);
+    const request = capturing.requests[0];
+    if (request === undefined) throw new Error('research made no provider call');
+    const rules = [
+      'The packet must carry at least one claim.',
+      'Every claim must have a non-empty websiteRefs list with at least one URL.',
+    ];
+    for (const rule of rules) {
+      expect(request.user, rule).toContain(rule);
+    }
   });
 
   it('refuses a claim with empty websiteRefs as EVIDENCE_INVALID and writes no row', async () => {

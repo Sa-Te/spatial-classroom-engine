@@ -69,17 +69,29 @@ export type PlanResult =
   | { readonly ok: false; readonly refusal: PlanRefusal };
 
 /**
- * Builds the one provider request. `system` carries the trusted grounding rule;
- * `user` carries the topic, all four audience values and the packet's claims.
- * The citation gate below requires every `evidenceClaimIds` entry to exist in
- * the packet, so the model must be shown those ids — a topic-and-audience-only
- * prompt produced invented ids in the T79 smoke (PLAN_FAILED).
+ * The plan range rules `LessonPlanSchema` enforces, stated in the prompt so the
+ * model emits a plan the schema accepts. One module-level constant: a new rule
+ * is a one-line edit, not a template hunt.
+ */
+const PLAN_RULES = [
+  'estimatedMinutes is an integer from 5 to 12 inclusive.',
+  "Each scene brief's durationTargetSec is an integer from 60 to 90 inclusive.",
+].join('\n');
+
+/**
+ * Builds the one provider request. `system` carries the trusted grounding rule
+ * and the plan range rules; `user` carries the topic, all four audience values
+ * and the packet's claims. The citation gate below requires every
+ * `evidenceClaimIds` entry to exist in the packet, so the model must be shown
+ * those ids — a topic-and-audience-only prompt produced invented ids in the T79
+ * smoke (PLAN_FAILED).
  */
 function buildRequest(packet: EvidencePacket, audience: AudienceProfile, promptVersion: string) {
   const system =
     'Plan the lesson only from the attached evidence packet. Every evidenceClaimIds entry ' +
     'in every scene brief must be a claim id from that packet: use the exact id and do not ' +
-    'invent claim ids.';
+    'invent claim ids.\n' +
+    `Plan rules, every one of them enforced:\n${PLAN_RULES}`;
 
   const user =
     `Plan one lesson on "${packet.topic.rawText}" for a ${audience.ageBand} learner ` +
