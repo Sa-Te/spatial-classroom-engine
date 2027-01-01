@@ -92,7 +92,6 @@ export function BuildPanel({
   startBuild,
   eventSourceFactory,
 }: BuildPanelProps) {
-  const probeLesson = getLesson ?? fetchLesson ?? apiGetLesson;
   const beginBuild = startBuild ?? apiStartBuild;
   const createSource = eventSourceFactory ?? browserEventSourceFactory;
 
@@ -104,10 +103,16 @@ export function BuildPanel({
   const progressRef = useRef<BuildProgress>(INITIAL_BUILD_PROGRESS);
   const sourceRef = useRef<BuildEventSource | null>(null);
   const mountedRef = useRef(true);
-
+  // The mount probe runs once per sessionId: a consumer passing a fresh inline
+  // getLesson each render must not trigger another probe.
+  const probeRef = useRef<LessonProbe>(apiGetLesson);
+  useEffect(() => {
+    probeRef.current = getLesson ?? fetchLesson ?? apiGetLesson;
+  });
   useEffect(() => {
     let cancelled = false;
-    void probeLesson(sessionId)
+    const probe = probeRef.current;
+    void probe(sessionId)
       .then((outcome) => {
         if (cancelled) return;
         if (outcome.ok) setProbe({ kind: 'ready' });
@@ -120,7 +125,7 @@ export function BuildPanel({
     return () => {
       cancelled = true;
     };
-  }, [probeLesson, sessionId]);
+  }, [sessionId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -181,7 +186,11 @@ export function BuildPanel({
     return 'Build state: unavailable. The lesson check failed.';
   }
 
-  const showButton = probe.kind === 'not-built' || progress.current !== null;
+  // Once the stream reached ready there is no Build lesson button: the server
+  // POST has no ready guard, so a second click would start another paid build.
+  const showButton =
+    (probe.kind === 'not-built' && progress.current === null) ||
+    (progress.current !== null && progress.current !== 'ready');
   const failed = progress.current === 'failed';
   const failure = failed && progress.event !== null ? failureText(progress.event.payload) : null;
 

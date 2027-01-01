@@ -213,6 +213,25 @@ describe('BuildPanel', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('probes once per sessionId even when the injected getLesson prop changes identity', async () => {
+    const first = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => NOT_READY);
+    const second = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => NOT_READY);
+    const build = vi.fn<(sessionId: string) => Promise<BuildOutcome>>(async () => started());
+    const { rerender } = render(
+      <BuildPanel sessionId={SESSION_ID} getLesson={(id) => first(id)} startBuild={build} />,
+    );
+    await screen.findByRole('button', { name: 'Build lesson' });
+    expect(first).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <BuildPanel sessionId={SESSION_ID} getLesson={(id) => second(id)} startBuild={build} />,
+    );
+    await Promise.resolve();
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it('accepts fetchLesson as the probe alias when getLesson is absent', async () => {
     const probe = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => READY);
     render(<BuildPanel sessionId={SESSION_ID} fetchLesson={probe} />);
@@ -296,6 +315,22 @@ describe('BuildPanel', () => {
     expect(status.textContent).toContain('queued 1');
     expect(source.closed).toBe(true);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hides the Build lesson button after ready so the UI cannot start a second build', async () => {
+    const { streams, build } = await openStreamFromClick(async () => started());
+    const source = streamOf(streams.sources);
+
+    act(() => {
+      source.emit(1, 'queued');
+      source.emit(2, 'ready');
+    });
+
+    expect(screen.getByRole('status').textContent).toContain('Build state: ready.');
+    expect(screen.queryByRole('button', { name: 'Build lesson' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry build' })).toBeNull();
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(source.closed).toBe(true);
   });
 
   it('opens the EventSource attach path on 409 BUILD_ALREADY_RUNNING and renders the sequence from seq 1', async () => {
@@ -402,7 +437,7 @@ describe('BuildPanel', () => {
     expect(status.textContent).toContain('researching 1');
   });
 
-  it('reconnect at Last-Event-ID 3 delivers seq 4 and 5 with no state shown twice', async () => {
+  it('continues from seq 4 and 5 after a stream error without duplicating states or showing a failure', async () => {
     const { source } = await openStreamFromClick(async () => attach());
 
     act(() => {
@@ -414,9 +449,21 @@ describe('BuildPanel', () => {
 
     act(() => {
       source.error();
+    });
+    // The same EventSource auto-reconnects with the last event id; the panel
+    // keeps the last named state, renders no alert and does not close it.
+    expect(screen.getByRole('status').textContent).toContain('Build state: planning.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(source.closed).toBe(false);
+
+    act(() => {
       source.emit(4, 'composing');
+    });
+    expect(source.lastEventId).toBe('4');
+    act(() => {
       source.emit(5, 'directing');
     });
+    expect(source.lastEventId).toBe('5');
 
     expect(screen.getByText(/^Seen states:/).textContent).toBe(
       'Seen states: queued, researching, planning, composing, directing',
