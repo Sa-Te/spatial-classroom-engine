@@ -85,7 +85,11 @@ function SceneContents({
   return (
     <>
       {description.anchors.map((anchor) => (
-        <object3D key={anchor.name} name={anchor.name} position={anchor.positionM} />
+        <object3D
+          key={anchor.name}
+          name={anchor.name}
+          position={requireAnchorPositionM(anchorPositionsM, anchor.name)}
+        />
       ))}
       {description.surfaces.map((surface) => (
         <Surface

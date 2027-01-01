@@ -220,6 +220,9 @@ describe('anchor positions enter the renderer only through the supplied map', ()
     const scene = sourceOf('scene.tsx');
     expect(scene).toContain('anchorPositionsM: AnchorPositionMap');
     expect(scene).toContain('requireAnchorPositionM(anchorPositionsM, pose.target)');
+    expect(scene).toContain('name={anchor.name}');
+    expect(scene).toContain('position={requireAnchorPositionM(anchorPositionsM, anchor.name)}');
+    expect(scene).not.toContain('position={anchor.positionM}');
     expect(scene).not.toContain('ANCHOR_POSITIONS_M');
 
     const teacher = sourceOf('teacher.tsx');
