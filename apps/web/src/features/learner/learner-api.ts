@@ -1,6 +1,7 @@
 import {
   ApiErrorSchema,
   AudienceProfileSchema,
+  LessonViewSchema,
   ModerationDecisionSchema,
   ModerationSignalSchema,
   NoteViewSchema,
@@ -9,6 +10,7 @@ import {
   TutorAnswerSchema,
   TutorQuestionSchema,
   type AudienceProfile,
+  type LessonView,
   type ModerationDecision,
   type ModerationSignal,
   type NoteView,
@@ -269,6 +271,45 @@ export async function generateNotes(sessionId: string): Promise<NoteOutcome> {
 export async function getNote(noteId: string): Promise<NoteOutcome> {
   return noteOutcome(
     await exchangeJson(`${API_BASE}/api/v1/notes/${noteId}`, { method: 'GET', cache: 'no-store' }),
+  );
+}
+
+export type LessonOutcome =
+  | { readonly ok: true; readonly lesson: LessonView }
+  | { readonly ok: false; readonly code: string | null; readonly message: string };
+
+/** Generic copy for a failed lesson GET or a response the contracts cannot read. */
+export const GENERIC_LESSON_ERROR = 'The lesson could not be loaded. Try again.';
+
+function lessonOutcome(exchange: JsonExchange | null): LessonOutcome {
+  if (exchange === null) {
+    return { ok: false, code: null, message: GENERIC_LESSON_ERROR };
+  }
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
+      return { ok: false, code: null, message: GENERIC_LESSON_ERROR };
+    }
+    return { ok: false, code: error.code, message: error.message };
+  }
+  const lesson = LessonViewSchema.safeParse(exchange.payload);
+  if (!lesson.success) {
+    return { ok: false, code: null, message: GENERIC_LESSON_ERROR };
+  }
+  return { ok: true, lesson: lesson.data };
+}
+
+/**
+ * GET /api/v1/sessions/:id/lesson, the first web client of the stored-lesson read
+ * (docs/TECHNICAL_DESIGN.md §14, T80). `LESSON_NOT_READY` and `SESSION_NOT_FOUND`
+ * pass through from the envelope; a malformed 200 or a network failure is generic.
+ */
+export async function getLesson(sessionId: string): Promise<LessonOutcome> {
+  return lessonOutcome(
+    await exchangeJson(`${API_BASE}/api/v1/sessions/${sessionId}/lesson`, {
+      method: 'GET',
+      cache: 'no-store',
+    }),
   );
 }
 

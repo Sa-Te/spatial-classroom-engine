@@ -47,3 +47,13 @@ export {
 } from './executor.js';
 export { executorTable } from './executors/index.js';
 export { createPlayer, PlayerError, type Player, type PlayerOptions } from './player.js';
+export {
+  buildLessonPlaylist,
+  LessonInstantError,
+  LessonPlaylistError,
+  locateLessonInstant,
+  type LessonInstantLocation,
+  type LessonInstantRefusal,
+  type LessonPlaylist,
+  type LessonPlaylistScene,
+} from './lesson-playlist.js';

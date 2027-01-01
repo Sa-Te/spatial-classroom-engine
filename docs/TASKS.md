@@ -18,7 +18,22 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T80 — Stored lesson read and the pure lesson playlist
+
+- **Status:** ready
+- **Files:** packages/timeline/src/lesson-playlist.ts, packages/timeline/src/lesson-playlist.test.ts, packages/timeline/src/index.ts, apps/web/src/features/learner/learner-api.ts, apps/web/src/features/learner/learner-api.test.ts, docs/TECHNICAL_DESIGN.md §10 and §14, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change. Adds a pure module to `packages/timeline` and the first lesson read client in `apps/web`.
+- **Done when:**
+  - `getLesson(sessionId)` calls `GET ${API_BASE}/api/v1/sessions/:id/lesson` with the same base URL, the same single envelope parser and `cache: 'no-store'` that `getNote` uses, parses `LessonViewSchema`, and returns `{ ok: true, lesson }` or a typed `{ ok: false, code, message }` that preserves `LESSON_NOT_READY` and handles an unparseable body and a network failure with a generic message.
+  - `buildLessonPlaylist(lesson)` maps each scene's utterances array to `Record<utteranceId, { startMs, durationMs, wordTimings }>` (text dropped), resolves each scene's `cueSheet` through the existing `resolve`, and returns ordered scenes carrying `sceneId`, `index`, `startMs`, `endMs`, `durationMs`, plus a lesson total. A resolve failure throws a named error naming the scene — never a skipped or defaulted scene.
+  - `locateLessonInstant(playlist, atMs)` maps a global instant to `{ sceneIndex, localMs }` with defined boundaries: 0, an exact scene boundary, the total, and out-of-range behaviour. Tests use a 2-scene fixture and a 7-scene fixture.
+  - The playlist module is pure: no DOM, no network, no clock, no randomness — the existing purity scan covers it and is not weakened. It imports only `@sce/contracts` and the package's own modules.
+  - No player, page, component, server or contract change. Web tests rise only by the new `learner-api.test.ts` cases.
+  - `§10` records the playlist shape and the boundary rules; `§14` records `GET /lesson`'s first web client.
+- **Out of scope:** player/UI components or pages, server changes (the sequenced tutor bound is T81), contract/schema changes, dependencies, smoke reruns.
+- **Proving command:** `pnpm --filter @sce/timeline exec vitest run src/lesson-playlist.test.ts && pnpm --filter @sce/web exec vitest run src/features/learner/learner-api.test.ts && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development.
+- **Estimated:** about 180 non-test lines. If the extraction puts it over 260, stop and report.
 
 ## In Review
 
