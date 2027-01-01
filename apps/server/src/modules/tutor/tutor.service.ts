@@ -13,7 +13,7 @@ import {
   type TutorAnswer,
   type TutorQuestion,
 } from '@sce/contracts';
-import { resolve, type UtteranceMeasurement } from '@sce/timeline';
+import { buildLessonPlaylist, LessonPlaylistError } from '@sce/timeline';
 
 import * as schema from '../../db/schema.js';
 import { checkSessionBudget, PER_SESSION_COST_CEILING_USD } from '../cost/budget.js';
@@ -33,7 +33,7 @@ export type TutorAnswerOutcome =
 /**
  * Runs one tutor turn around the pure `runTutor` (§13, §14): loads the newest
  * ready lesson, its attached packet and the session's persona and audience,
- * derives `lessonDurationMs` from the resolved scenes, and persists a successful
+ * derives `lessonDurationMs` from the sequenced lesson playlist, and persists a successful
  * answer with its paired ledger row in one transaction. Grounding, citation and
  * resume gates live only in `runTutor`; this module only carries and stores.
  *
@@ -55,14 +55,25 @@ export async function answerTutorQuestion(
     };
   }
 
-  const lessonDurationMs = resolveLessonDurationMs(lesson);
+  let lessonDurationMs: number;
+  try {
+    lessonDurationMs = resolveLessonDurationMs(lesson);
+  } catch (error) {
+    if (error instanceof LessonPlaylistError) {
+      // A ready lesson whose scene will not resolve is unplayable (ADR 0022, T81):
+      // the existing refuse path names the lesson, the scene and every code rather
+      // than throwing a raw error through the route.
+      return { ok: false, code: 'VALIDATION_FAILED', message: error.message };
+    }
+    throw error;
+  }
   if (question.atMs > lessonDurationMs) {
     return {
       ok: false,
       code: 'VALIDATION_FAILED',
       message:
         `\`atMs\` ${question.atMs} is outside [0, ${lessonDurationMs}], ` +
-        "the lesson's resolved duration in milliseconds.",
+        "the lesson's sequenced duration in milliseconds.",
     };
   }
 
@@ -139,34 +150,15 @@ export async function answerTutorQuestion(
 }
 
 /**
- * §14: `lessonDurationMs` is the maximum `timeline.durationMs` over the lesson's
- * scenes, resolved at request time against each scene's stored utterances.
- * `LessonPlan.durationTargetSec` is a target, not the truth, and is never read.
- * A ready lesson resolved cleanly at validation, so a refusal here throws as
- * corrupt stored data rather than falling back to a default.
+ * §14: `lessonDurationMs` is the sequenced lesson duration — `buildLessonPlaylist`
+ * lays the stored scenes end to end and sums each scene's resolved
+ * `timeline.durationMs` (ADR 0022, `P6W-atms`, T81). One number, the same sum
+ * the client playlist uses, feeds both the question `atMs` bound and the answer
+ * resume bound. `LessonPlan.durationTargetSec` is a target, not the truth, and
+ * is never read.
  */
 function resolveLessonDurationMs(lesson: LessonView): number {
-  let durationMs = 0;
-  for (const scene of lesson.scenes) {
-    const utterances: Record<string, UtteranceMeasurement> = {};
-    for (const utterance of scene.utterances) {
-      utterances[utterance.utteranceId] = {
-        startMs: utterance.startMs,
-        durationMs: utterance.durationMs,
-        wordTimings: utterance.wordTimings,
-      };
-    }
-
-    const resolved = resolve({ cueSheet: scene.cueSheet, utterances });
-    if (!resolved.ok) {
-      const codes = resolved.problems.map((problem) => problem.code).join(', ');
-      throw new Error(
-        `stored scene ${scene.id} in lesson ${lesson.id} does not resolve (${codes})`,
-      );
-    }
-    durationMs = Math.max(durationMs, resolved.timeline.durationMs);
-  }
-  return durationMs;
+  return buildLessonPlaylist(lesson).durationMs;
 }
 
 /**

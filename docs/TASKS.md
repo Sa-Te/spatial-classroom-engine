@@ -18,7 +18,23 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T81 — The sequenced tutor bound
+
+- **Status:** ready
+- **Files:** apps/server/src/modules/tutor/tutor.service.ts, apps/server/src/modules/tutor/tutor.routes.ts only if the bound is read there, apps/server/src/modules/tutor/tutor.test.ts, apps/server/src/modules/tutor/tutor.routes.test.ts, docs/TECHNICAL_DESIGN.md §14, docs/ROADMAP.md, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency, lockfile, client or playlist change. Server-side bound change only.
+- **Done when:**
+  - `resolveLessonDurationMs` returns the sum of the lesson's scene durations by calling `buildLessonPlaylist` over the lesson view and reading its `durationMs` — not a second loop of `resolve` calls, and not a max. A source scan or the diff shows no second summation.
+  - One bound value feeds both the question `atMs` check (`400 VALIDATION_FAILED` naming `atMs` and the bound) and the resume check (`422 TUTOR_RESUME_OUT_OF_RANGE` naming value and bound). An instant exactly at the sum is accepted; sum + 1 is refused with the code each path already used.
+  - The discriminating case exists by name: two scenes of different durations where an instant above the old maximum but below the sum is accepted. Report the durations and the three instants chosen.
+  - Existing tests that asserted the old max bound are updated, not deleted, and named individually in the report. No assertion is removed without a replacement at the new bound.
+  - If `buildLessonPlaylist` throws for a lesson (resolve failure), the service maps it to the existing refusal path rather than throwing a raw error through the route; the code is unchanged.
+  - `docs/ROADMAP.md` P6W frozen decisions carry `P6W-tutor-bound-reuse` verbatim; `docs/TECHNICAL_DESIGN.md` §14 records that lesson time is sequenced and the bound is the sum of scene durations (ADR 0022, `P6W-atms`), citing T81.
+  - No contract, schema, migration, dependency, lockfile, client or playlist change.
+- **Out of scope:** player/UI/client changes, playlist changes, contract/schema changes, dependencies, smoke reruns, T82.
+- **Proving command:** `pnpm db:up && pnpm --filter @sce/server exec vitest run src/modules/tutor && pnpm typecheck && pnpm format:check`
+- **Skill:** test-driven-development.
+- **Estimated:** about 70 non-test lines. If the extraction puts it over 200, stop and report.
 
 ## In Review
 
@@ -103,6 +119,8 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 - **DeepSeek thinking-mode lever (T79C, carried):** disabling thinking (`thinking: {"type": "disabled"}` / `reasoning_effort: "none"`) would cut latency and output cost; not added without a signature.
 - **Anchor naming-word collision observation (T79F, carried, no change made):** the `POINT_AFTER_WORD` naming-word rule takes an anchor's last dotted segment, so a compound anchor such as `beam.direct` matches the ordinary word `direct` anywhere in the narration (budget-2 cycle 1). Whether that is a legitimate naming or a false positive is a signed-validator question to review once the smoke passes; the rule is not loosened now.
 - **T79F accounting caveat (carried, 2027-01-01):** T79F's billing guarantee covers calls whose usage reaches the stage and has a `cue_sheet` row to amend — accepted calls and repair calls for a scene whose row already exists (including post-call `CUE_SHEET_INVALID` / `CUE_WORD_OUT_OF_RANGE` repair refusals). An initial director call that refuses post-call with a measured `DirectorRefusal.estimatedCost` returns before any `cue_sheet` row exists, so that usage is also dropped; and a production adapter repair-exhaustion maps `completeWithRepair`'s `REPAIR_EXHAUSTED` refusal to a new usage-less `ProviderError` (`deepseek.ts:290`). Both paths remain unbilled under `P6V-failed-billing`; read `P6V-validate-repair-accounting` together with `P6V-failed-billing` and `P6V-failed-billing-confirmed`.
+- **T80 carried low (2027-01-01):** a zero-duration last scene returns `localMs 0` at `atMs === totalMs`, a tension with §10.6's "a zero-duration scene owns no instant"; no fixture exercises it and the closed-total rule otherwise defines the edge.
+- **T80 test-load observation (2027-01-01):** one full `pnpm test` run timed out two existing web tests (`ask-panel`, `learner-entry`) under parallel load while web alone (248 tests) and a full `pnpm verify` rerun were green with no test changed; recorded, not a defect claim.
 
 ## Done
 

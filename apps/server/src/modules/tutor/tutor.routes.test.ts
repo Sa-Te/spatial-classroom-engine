@@ -247,7 +247,8 @@ function appFor(
  * Seeds the real P2/P4 rows a ready lesson needs: session (age-gate consent),
  * topic, frozen packet, ready lesson with the two-scene plan, two scenes with
  * their sheets, and each scene's measured utterance. Scene 0 resolves to
- * 1000 ms and scene 1 to 5000 ms, so the lesson's duration is the max (5000).
+ * 1000 ms and scene 1 to 5000 ms, so the lesson's sequenced duration is the
+ * sum (6000), not the per-scene max (5000).
  */
 async function seedReadyLesson(): Promise<{ sessionId: string; lessonId: string }> {
   const session = await createSession(db, {
@@ -310,6 +311,42 @@ async function seedReadyLesson(): Promise<{ sessionId: string; lessonId: string 
   }
 
   return { sessionId: session.id, lessonId: lesson.id };
+}
+
+/**
+ * A ready lesson whose scene 0 cue sheet names an utterance that has no
+ * measurement, so `buildLessonPlaylist` throws `LessonPlaylistError` with
+ * TIMINGS_MISSING. The cue is schema-valid, so the stored row still parses as
+ * a LessonView and reaches the playlist step.
+ */
+async function seedUnresolvableLesson(): Promise<{ sessionId: string; lessonId: string }> {
+  const seeded = await seedReadyLesson();
+  const [scene] = await db
+    .select({ id: schema.scenes.id })
+    .from(schema.scenes)
+    .where(eq(schema.scenes.lessonId, seeded.lessonId))
+    .orderBy(schema.scenes.index)
+    .limit(1);
+  if (scene === undefined) throw new Error('seedReadyLesson wrote no scene row');
+  await db
+    .update(schema.scenes)
+    .set({
+      cueSheet: {
+        ...SCENE_0.cueSheet,
+        cues: [
+          {
+            id: 'c0-ghost',
+            track: 'camera',
+            primitive: 'camera.lockOff',
+            params: { framing: 'wideSideProfile' },
+            at: { utteranceId: 'seasons/s0:missing', wordIndex: 0 },
+            motivation: 'hold the frame while the tilt is explained',
+          },
+        ],
+      },
+    })
+    .where(eq(schema.scenes.id, scene.id));
+  return seeded;
 }
 
 /** Priced rows are seeded by SQL: every mock provider writes ZERO_COST '0.000000'. */
@@ -568,17 +605,17 @@ describe('POST /api/v1/sessions/:id/questions', () => {
     }
   });
 
-  it('accepts atMs equal to the max resolved scene duration and refuses the next millisecond', async () => {
+  it('accepts atMs equal to the sequenced lesson duration and refuses the next millisecond', async () => {
     const { sessionId } = await seedReadyLesson();
-    const { app, llm } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 5000 } });
+    const { app, llm } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 6000 } });
     try {
       const accepted = await postQuestion(app, sessionId, {
         text: 'When is the lean fixed?',
-        atMs: 5000,
+        atMs: 6000,
       });
       expect(accepted.statusCode).toBe(200);
       const body = TutorAnswerSchema.parse(accepted.json());
-      expect(body.resume.atMs).toBe(5000);
+      expect(body.resume.atMs).toBe(6000);
       expect(llm.callCount).toBe(1);
 
       // The bound refused the call before the provider saw it; the message names
@@ -586,14 +623,35 @@ describe('POST /api/v1/sessions/:id/questions', () => {
       await expectRefusal({
         app,
         sessionId,
-        payload: { text: 'When is the lean fixed?', atMs: 5001 },
+        payload: { text: 'When is the lean fixed?', atMs: 6001 },
         status: 400,
         code: 'VALIDATION_FAILED',
-        messageIncludes: ['atMs', '5001', '[0, 5000]'],
+        messageIncludes: ['atMs', '6001', '[0, 6000]'],
       });
       expect(llm.callCount).toBe(1);
     } finally {
       await app.close();
+    }
+  });
+
+  it('discriminating: accepts atMs 5500, above the old per-scene max 5000 and below the sequenced sum 6000', async () => {
+    const { sessionId } = await seedReadyLesson();
+    // Scene durations are 1000 ms + 5000 ms: the old max bound was 5000 and the
+    // sequenced sum is 6000. 5500, 5000 and 6000 must all be accepted, and an
+    // answer resume equal to each accepted instant must parse and round-trip.
+    for (const atMs of [5500, 5000, 6000]) {
+      const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs } });
+      try {
+        const accepted = await postQuestion(app, sessionId, {
+          text: 'When is the lean fixed?',
+          atMs,
+        });
+        expect(accepted.statusCode, `atMs ${atMs}`).toBe(200);
+        const body = TutorAnswerSchema.parse(accepted.json());
+        expect(body.resume.atMs, `resume at atMs ${atMs}`).toBe(atMs);
+      } finally {
+        await app.close();
+      }
     }
   });
 
@@ -715,9 +773,21 @@ describe('POST /api/v1/sessions/:id/questions', () => {
     }
   });
 
+  it('accepts a resume atMs equal to the sequenced lesson duration (6000)', async () => {
+    const { sessionId } = await seedReadyLesson();
+    const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 6000 } });
+    try {
+      const accepted = await postQuestion(app, sessionId, { text: 'Why?', atMs: 0 });
+      expect(accepted.statusCode).toBe(200);
+      expect(TutorAnswerSchema.parse(accepted.json()).resume.atMs).toBe(6000);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('maps TUTOR_RESUME_OUT_OF_RANGE to 422 when the resume exceeds the resolved duration', async () => {
     const { sessionId } = await seedReadyLesson();
-    const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 5001 } });
+    const { app } = appFor({ ...ANSWER_FIXTURE, resume: { atMs: 6001 } });
     try {
       await expectRefusal({
         app,
@@ -725,8 +795,26 @@ describe('POST /api/v1/sessions/:id/questions', () => {
         payload: { text: 'Why?', atMs: 0 },
         status: 422,
         code: 'TUTOR_RESUME_OUT_OF_RANGE',
-        messageIncludes: ['5001', '[0, 5000]'],
+        messageIncludes: ['6001', '[0, 6000]'],
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 400 VALIDATION_FAILED naming lesson, scene and code when a stored scene does not resolve, with zero rows', async () => {
+    const { sessionId, lessonId } = await seedUnresolvableLesson();
+    const { app, llm } = appFor(ANSWER_FIXTURE);
+    try {
+      await expectRefusal({
+        app,
+        sessionId,
+        payload: { text: 'Why?', atMs: 0 },
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        messageIncludes: [lessonId, 'seasons/s0', 'TIMINGS_MISSING'],
+      });
+      expect(llm.callCount).toBe(0);
     } finally {
       await app.close();
     }
@@ -821,6 +909,14 @@ describe('tutor route and service source scan', () => {
     expect(specifiersIn(SERVICE_SOURCE)).toContain('../cost/ledger.js');
     expect(specifiersIn(ROUTES_SOURCE)).toContain('./tutor.service.js');
     expect(specifiersIn(ROUTES_SOURCE)).toContain('@sce/contracts');
+  });
+
+  it('takes the lesson bound from buildLessonPlaylist with no hand-written summation or second resolve loop', () => {
+    expect(SERVICE_SOURCE).toContain('buildLessonPlaylist(lesson).durationMs');
+    expect(SERVICE_SOURCE).not.toContain('Math.max(');
+    expect(SERVICE_SOURCE).not.toMatch(/\bresolve\s*\(/);
+    expect(SERVICE_SOURCE).not.toContain('UtteranceMeasurement');
+    expect(specifiersIn(SERVICE_SOURCE)).toContain('@sce/timeline');
   });
 
   it('contains no console, logger or request.log in either file', () => {
