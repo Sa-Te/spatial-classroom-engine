@@ -76,6 +76,7 @@ export type PlanResult =
 const PLAN_RULES = [
   'estimatedMinutes is an integer from 5 to 12 inclusive.',
   "Each scene brief's durationTargetSec is an integer from 60 to 90 inclusive.",
+  "Each scene brief's narrationText must be non-blank text.",
 ].join('\n');
 
 /**

@@ -117,6 +117,7 @@ const CUE_SCHEMA_RULES = [
   'A camera cue framing must be one of wideSideProfile, mediumFront, closeUpFace, wideHighAngle, overShoulderBoard.',
   "A light.keyFromSun cue's sunElevationDeg must be between 1 and 90 inclusive.",
   "A learner.holdSilence cue's ms must be an integer between 500 and 4000 inclusive.",
+  "Every word-anchored cue's at.utteranceId must be the one utterance id this scene's narration is spoken as.",
 ].join('\n');
 
 /**

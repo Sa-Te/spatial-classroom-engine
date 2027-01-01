@@ -227,6 +227,7 @@ describe('runPlanner', () => {
     const rules = [
       'estimatedMinutes is an integer from 5 to 12 inclusive.',
       "Each scene brief's durationTargetSec is an integer from 60 to 90 inclusive.",
+      "Each scene brief's narrationText must be non-blank text.",
     ];
     // Each rule is stated verbatim: a rule dropped from the module-level
     // constant fails here, not silently at schema parse time.

@@ -213,6 +213,7 @@ describe('runComposer', () => {
     const rules = [
       'Every anchor name is a short identifier-like name: lowercase ASCII letters and digits in dot-separated segments, at most 32 characters, no spaces, no colons, no claim ids and no sentences - for example sun, earth.axis, board.surface.',
       'The scene must declare at least one anchor: anchors is a non-empty list of those names.',
+      'Anchor names must be unique: no name may appear twice in the anchors list.',
       'Every manipulable must satisfy min <= default <= max, with min <= max.',
     ];
     // Every brief's request, not just the first: a rule built once per stage
