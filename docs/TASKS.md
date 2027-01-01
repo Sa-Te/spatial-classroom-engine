@@ -18,7 +18,29 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T82 — Build trigger, SSE progress panel and the CORS Last-Event-ID header
+
+- **Status:** ready
+- **Files:** apps/web/src/features/learner/learner-api.ts, apps/web/src/features/learner/learner-api.test.ts, apps/web/src/features/learner/build-events.ts (new), apps/web/src/features/learner/build-events.test.ts (new), apps/web/src/features/learner/build-panel.tsx (new), apps/web/src/features/learner/build-panel.test.tsx (new), apps/web/src/app/sessions/[sessionId]/page.tsx, apps/web/src/features/learner/ask-panel.test.tsx, apps/web/src/features/learner/learner-entry.test.tsx, apps/server/src/app.ts, apps/server/src/app.cors.test.ts, apps/web/e2e/a11y.spec.ts, apps/web/e2e/session-layout.spec.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §14 and §19, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change; new web build panel + parser + CORS allowed header; no player mount, no lesson playback.
+- **Done when:**
+  - `startBuild(sessionId)` in `learner-api.ts` posts `POST /api/v1/sessions/:id/build` with the existing base URL and single envelope parser, returning a typed outcome: 202 started, 409 `BUILD_ALREADY_RUNNING` as the attach signal, 400/404 with the error code, and a generic network failure. No second fetch helper and no second error parser.
+  - `build-events.ts` is pure: `parseBuildEventFrame(text)` validates id/event/data against `BuildEventViewSchema` and rejects a malformed frame; a reducer applies frames by seq into the eight states `queued, researching, planning, composing, directing, validating, ready, failed`, tracking the last seq cursor and ignoring a seq already applied. No DOM, no fetch, no clock.
+  - `BuildPanel` takes `{ sessionId, getLesson?, startBuild?, eventSourceFactory?, fetchLesson? }` with real defaults and a labelled `Build lesson` button. On mount it probes `getLesson`: 200 → ready state, 404 `LESSON_NOT_READY` → not-built state, anything else → a `role="alert"` message.
+  - Pressing `Build lesson` calls `startBuild`: 202 opens the EventSource; 409 opens the EventSource (attach); 400/404 render the error code in `role="alert"` and leave the button usable.
+  - The stream shows the states in an accessible status region (`aria-live="polite"`): current state and the counts, including a visible failed state with the payload code and message in `role="alert"` and a retry button that re-runs `startBuild`. It never shows an indeterminate loading state without a state name or a failure message.
+  - The EventSource is closed on `ready`, on `failed` and on unmount. A close with no terminal event is treated as a reconnect: the panel keeps the last state and does not render a failure.
+  - Reload replay is covered: a fresh panel whose stream starts from seq 1 renders the whole sequence already recorded; a reconnect carrying `Last-Event-ID: N` continues from seq N and no state is shown twice.
+  - `app.ts` CORS `allowedHeaders` becomes `['Content-Type', 'Last-Event-ID']`; origin list, `credentials: false` and methods unchanged; `app.cors.test.ts` asserts a preflight asking for content-type and last-event-id succeeds and that no wildcard and no credentials header appears.
+  - `/sessions/[sessionId]/page.tsx` mounts `BuildPanel` alongside the existing panels; the page stays a thin server component with no fetch at prerender (GOTCHAS 3.5). Nothing in `/player` changes.
+  - `a11y.spec.ts` and `session-layout.spec.ts` are updated for the new control: the tab order list includes `Build lesson`, the control counts and 24 px target assertions include it, and no existing assertion is deleted or weakened. §19 gains rows for the new button, the progress region and the failed-state alert with the same three T37 statuses.
+  - `docs/ROADMAP.md` P6W frozen decisions carry the four T82 rows verbatim; `docs/TECHNICAL_DESIGN.md` §14 and §19 record the build panel/stream/CORS and the new §19 rows.
+  - Both signed goldens stay byte-identical (`player-at-1000.png` 20,628 bytes, `player-at-4600.png` 20,365 bytes); no player or player-surface file is touched.
+  - No contract change, no new dependency, no lockfile change, no player mount, no lesson playback.
+- **Out of scope:** stored-lesson player mount (T84), scene layout (T83), changes to `/player`, lesson playback, contract/schema changes, dependencies, T83+.
+- **Proving command:** `pnpm --filter @sce/web exec vitest run src/features/learner/build-panel.test.tsx src/features/learner/build-events.test.ts src/features/learner/learner-api.test.ts && pnpm --filter @sce/server exec vitest run src/app.cors.test.ts && pnpm typecheck && pnpm format:check && pnpm build && pnpm --filter @sce/web exec playwright test e2e/a11y.spec.ts e2e/session-layout.spec.ts`
+- **Skill:** frontend-ui-engineering, then test-driven-development.
+- **Estimated:** about 220 non-test lines. If the extraction puts it over 300, stop and report before writing code; the pre-approved split is T82A (learner-api `startBuild`, build-events parser/reducer, the CORS header) and T82B (BuildPanel, the session page mount, the a11y/session-layout spec updates).
 
 ## In Review
 
@@ -105,6 +127,8 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 - **T79F accounting caveat (carried, 2027-01-01):** T79F's billing guarantee covers calls whose usage reaches the stage and has a `cue_sheet` row to amend — accepted calls and repair calls for a scene whose row already exists (including post-call `CUE_SHEET_INVALID` / `CUE_WORD_OUT_OF_RANGE` repair refusals). An initial director call that refuses post-call with a measured `DirectorRefusal.estimatedCost` returns before any `cue_sheet` row exists, so that usage is also dropped; and a production adapter repair-exhaustion maps `completeWithRepair`'s `REPAIR_EXHAUSTED` refusal to a new usage-less `ProviderError` (`deepseek.ts:290`). Both paths remain unbilled under `P6V-failed-billing`; read `P6V-validate-repair-accounting` together with `P6V-failed-billing` and `P6V-failed-billing-confirmed`.
 - **T80 carried low (2027-01-01):** a zero-duration last scene returns `localMs 0` at `atMs === totalMs`, a tension with §10.6's "a zero-duration scene owns no instant"; no fixture exercises it and the closed-total rule otherwise defines the edge.
 - **T80 test-load observation (2027-01-01):** one full `pnpm test` run timed out two existing web tests (`ask-panel`, `learner-entry`) under parallel load while web alone (248 tests) and a full `pnpm verify` rerun were green with no test changed; recorded, not a defect claim.
+- **T82 control-list update (2027-01-01):** the new `Build lesson` control changes the tab order and control lists asserted by `a11y.spec.ts` and `session-layout.spec.ts`; both specs are updated in T82 for the new control and no existing assertion is dropped or weakened.
+- **T82 overage waiver (human, 2027-01-01):** the non-test extraction was 395 raw added lines (~353 non-blank) over the 300-line gate; the human waived the pre-approved T82A/T82B split and accepted one PR, still inside the ~400-line PR policy. The two out-of-list test files (`ask-panel.test.tsx`, `learner-entry.test.tsx`) are in T82's Files list and TD §14 as source-scan allowlist/scoping updates with existing assertions intact.
 
 ## Done
 

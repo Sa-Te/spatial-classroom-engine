@@ -18,6 +18,7 @@ const PAGE_PATH = join(WEB_ROOT, 'src/app/sessions/[sessionId]/page.tsx');
 const ASK_PATH = join(WEB_ROOT, 'src/features/learner/ask-panel.tsx');
 const NOTES_PATH = join(WEB_ROOT, 'src/features/learner/notes-view.tsx');
 const MODERATION_PATH = join(WEB_ROOT, 'src/features/learner/moderation-controls.tsx');
+const BUILD_PANEL_PATH = join(WEB_ROOT, 'src/features/learner/build-panel.tsx');
 
 const SESSION_ID = '6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
 const ANSWER_ID = '0f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f71';
@@ -94,16 +95,17 @@ function noteView(): unknown {
 interface StubCounts {
   questions: number;
   notes: number;
+  lesson: number;
   other: number;
 }
 
 /** Stubs every /api/v1 call the session page can make; no request reaches a server. */
 async function stubSessionApi(page: Page): Promise<StubCounts> {
-  const counts: StubCounts = { questions: 0, notes: 0, other: 0 };
+  const counts: StubCounts = { questions: 0, notes: 0, lesson: 0, other: 0 };
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Last-Event-ID',
     'Access-Control-Allow-Private-Network': 'true',
   };
   await page.route('**/api/v1/**', async (route) => {
@@ -112,6 +114,24 @@ async function stubSessionApi(page: Page): Promise<StubCounts> {
     const pathname = new URL(request.url()).pathname;
     if (method === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    // T82: the build panel probes getLesson on mount; 404 LESSON_NOT_READY
+    // leaves it in the not-built state with the Build lesson button.
+    if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
+      counts.lesson += 1;
+      await route.fulfill({
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          error: {
+            code: 'LESSON_NOT_READY',
+            message: 'Session has no ready lesson yet.',
+            requestId: 'req-t82-fixture',
+            retryable: false,
+          },
+        }),
+      });
       return;
     }
     if (method === 'POST' && pathname === `/api/v1/sessions/${SESSION_ID}/questions`) {
@@ -212,6 +232,7 @@ async function openSessionWithContent(page: Page, label: string): Promise<void> 
   );
   expect(counts.questions, 'question POST stubbed once').toBe(1);
   expect(counts.notes, 'notes POST stubbed once').toBe(1);
+  expect(counts.lesson, 'build panel lesson probe stubbed once').toBe(1);
   expect(counts.other, 'no unstubbed API call').toBe(0);
 }
 
@@ -358,6 +379,7 @@ function viewportSuite(
         ['Report button', page.getByRole('button', { name: 'Report' })],
         ['Pause lesson button', page.getByRole('button', { name: 'Pause lesson' })],
         ['Resume lesson button', page.getByRole('button', { name: 'Resume lesson' })],
+        ['Build lesson button', page.getByRole('button', { name: 'Build lesson' })],
       ];
 
       for (const [name, control] of controls) {
@@ -473,7 +495,7 @@ function viewportSuite(
       }
     });
 
-    test('keeps the heading hierarchy h1 -> h2 Transcript -> h2 Notes -> h3 title -> h4 section -> h2 Moderation', async ({
+    test('keeps the heading hierarchy h1 -> h2 Transcript -> h2 Notes -> h3 title -> h4 section -> h2 Moderation -> h2 Build', async ({
       page,
     }) => {
       await openSessionWithContent(page, label);
@@ -494,6 +516,7 @@ function viewportSuite(
         { level: 3, text: NOTE_TITLE },
         { level: 4, text: SECTION_HEADING },
         { level: 2, text: 'Moderation' },
+        { level: 2, text: 'Build' },
       ]);
     });
   });
@@ -827,6 +850,7 @@ test.describe('session surface source scans', () => {
     const ask = readSource(ASK_PATH);
     const notes = readSource(NOTES_PATH);
     const moderation = readSource(MODERATION_PATH);
+    const buildPanel = readSource(BUILD_PANEL_PATH);
     const page = readSource(PAGE_PATH);
     const sources: ReadonlyArray<readonly [string, string]> = [
       ['session.module.css', cssModules[0]?.[1] ?? ''],
@@ -834,6 +858,7 @@ test.describe('session surface source scans', () => {
       ['ask-panel.tsx', ask],
       ['notes-view.tsx', notes],
       ['moderation-controls.tsx', moderation],
+      ['build-panel.tsx', buildPanel],
       ['sessions/[sessionId]/page.tsx', page],
     ];
 
@@ -865,6 +890,11 @@ test.describe('session surface source scans', () => {
     expect((moderation.match(/type="submit"/g) ?? []).length, 'report submit button').toBe(1);
     expect((moderation.match(/type="button"/g) ?? []).length, 'pause and resume buttons').toBe(2);
     expect((notes.match(/type="button"/g) ?? []).length, 'generate notes button').toBe(1);
+    expect((buildPanel.match(/type="button"/g) ?? []).length, 'build lesson button').toBe(1);
+    expect(buildPanel, 'build panel status region is a polite live region').toContain(
+      'aria-live="polite"',
+    );
+    expect(buildPanel, 'build panel failed state exposes role=alert').toContain('role="alert"');
     for (const [name, source] of sources) {
       expect(source, `${name} rewrites no role to textbox/button/link`).not.toMatch(
         /role\s*=\s*"(?:textbox|button|link)"/,

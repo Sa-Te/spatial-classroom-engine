@@ -233,7 +233,9 @@ export function buildApp({
     },
     credentials: false,
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type'],
+    // Last-Event-ID is the SSE replay cursor the browser sends on reconnect
+    // (P6W-build-cors); no wildcard and credentials stay false.
+    allowedHeaders: ['Content-Type', 'Last-Event-ID'],
     maxAge: 600,
   });
 

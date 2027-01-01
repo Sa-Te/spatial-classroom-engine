@@ -32,7 +32,7 @@ const MARKDOWN = [
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Last-Event-ID',
   'Access-Control-Allow-Private-Network': 'true',
 };
 
@@ -90,13 +90,27 @@ function notStubbed(route: Route): Promise<void> {
 /** Stubs every /api/v1 call the session page can make; shape from session-layout.spec.ts. */
 async function stubSessionApi(
   page: Page,
-): Promise<{ questions: number; notes: number; other: number }> {
-  const counts = { questions: 0, notes: 0, other: 0 };
+): Promise<{ questions: number; notes: number; lesson: number; other: number }> {
+  const counts = { questions: 0, notes: 0, lesson: 0, other: 0 };
   await page.route('**/api/v1/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
     if (method === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    // T82: the build panel probes getLesson on mount; 404 LESSON_NOT_READY
+    // leaves it in the not-built state with the Build lesson button.
+    if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
+      counts.lesson += 1;
+      await reply(route, 404, {
+        error: {
+          code: 'LESSON_NOT_READY',
+          message: 'Session has no ready lesson yet.',
+          requestId: 'req-t76',
+          retryable: false,
+        },
+      });
       return;
     }
     if (method === 'POST' && pathname === `/api/v1/sessions/${SESSION_ID}/questions`) {
@@ -166,9 +180,10 @@ async function openRoute(page: Page, route: RouteKey, fillQuestion = false): Pro
     const note = page.getByRole('article', { name: `Note ${NOTE_ID}` });
     await expect(note, 'note document rendered').toBeVisible();
     await expect(note.getByRole('heading', { level: 3, name: NOTE_TITLE })).toBeVisible();
-    expect(counts, 'one stubbed question and note, no other call').toEqual({
+    expect(counts, 'one stubbed lesson probe, question and note, no other call').toEqual({
       questions: 1,
       notes: 1,
+      lesson: 1,
       other: 0,
     });
     if (fillQuestion) {
@@ -219,6 +234,7 @@ const EXPECTED_CONTROLS: Record<RouteKey, readonly ControlExpectation[]> = {
     { role: 'button', name: 'Report' },
     { role: 'button', name: 'Pause lesson' },
     { role: 'button', name: 'Resume lesson' },
+    { role: 'button', name: 'Build lesson' },
   ],
   notes: [{ role: 'link', name: SOURCE_URL }],
   player: [
@@ -678,6 +694,59 @@ test('T76 /sessions/[sessionId]: transcript entry is visible text and not aria-h
   expect(evidence.text).toContain(QUESTION);
   expect(evidence.text).toContain(ANSWER_TEXT);
   expect(own).not.toBe('true');
+});
+
+test('T82 /sessions/[sessionId]: build panel exposes its heading, polite progress status and refused-build alert', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    if (method === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
+      await reply(route, 404, {
+        error: {
+          code: 'LESSON_NOT_READY',
+          message: 'Session has no ready lesson yet.',
+          requestId: 'req-t82',
+          retryable: false,
+        },
+      });
+      return;
+    }
+    if (method === 'POST' && pathname === `/api/v1/sessions/${SESSION_ID}/build`) {
+      await reply(route, 400, {
+        error: {
+          code: 'VALIDATION_FAILED',
+          message: 'The build request was refused.',
+          requestId: 'req-t82',
+          retryable: false,
+        },
+      });
+      return;
+    }
+    await notStubbed(route);
+  });
+  await page.goto(`/sessions/${SESSION_ID}`);
+  await page.waitForLoadState('networkidle');
+
+  const buildRegion = page.getByRole('region', { name: 'Build' });
+  await expect(buildRegion.getByRole('heading', { level: 2, name: 'Build' })).toBeVisible();
+  const status = buildRegion.getByRole('status').filter({ hasText: 'Build state: not built.' });
+  await expect(status).toBeVisible();
+  await expect(status).toHaveAttribute('aria-live', 'polite');
+  const alert = buildRegion.getByRole('alert');
+  await expect(alert).toHaveCount(0);
+  const buildButton = buildRegion.getByRole('button', { name: 'Build lesson' });
+  await expect(buildButton).toBeEnabled();
+
+  await buildButton.click();
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('VALIDATION_FAILED: The build request was refused.');
+  await expect(buildButton).toBeEnabled();
 });
 
 // Text contrast from resolved computed colour and background. Evidence for the

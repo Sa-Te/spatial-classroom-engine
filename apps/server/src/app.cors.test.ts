@@ -11,6 +11,7 @@ import { GENEROUS_TEST_LIMITS } from './test-helpers/limits.js';
 const DEFAULT_ORIGIN = 'http://localhost:3000';
 const SECOND_ORIGIN = 'https://app.example';
 const FOREIGN_ORIGIN = 'http://evil.example';
+const SESSION_ID = '6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
 
 const ORIGINAL_CORS_ORIGINS = process.env.CORS_ORIGINS;
 
@@ -121,13 +122,46 @@ describe('CORS allowlist for the learner web origin', () => {
       expect(headerValue(response, 'access-control-allow-origin')).toBe(DEFAULT_ORIGIN);
       expect(headerValue(response, 'access-control-allow-methods')).toBe('GET, POST, OPTIONS');
       expect(headerValue(response, 'access-control-allow-methods') ?? '').toMatch(/\bPOST\b/);
-      expect(headerValue(response, 'access-control-allow-headers')).toBe('Content-Type');
+      expect(headerValue(response, 'access-control-allow-headers')).toBe(
+        'Content-Type, Last-Event-ID',
+      );
       expect(headerValue(response, 'access-control-allow-headers')?.toLowerCase() ?? '').toContain(
         'content-type',
       );
       expect(headerValue(response, 'access-control-max-age')).toBe('600');
       expect(headerValue(response, 'vary') ?? '').toMatch(/\bOrigin\b/i);
       expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('allows a preflight requesting content-type and last-event-id with no wildcard and no credentials', async () => {
+    const app = teachersApp();
+
+    try {
+      const response = await app.inject({
+        method: 'OPTIONS',
+        url: `/api/v1/sessions/${SESSION_ID}/build/events`,
+        headers: {
+          origin: DEFAULT_ORIGIN,
+          'access-control-request-method': 'GET',
+          'access-control-request-headers': 'content-type, last-event-id',
+        },
+      });
+
+      expect(response.statusCode).toBe(204);
+      const allowOrigin = headerValue(response, 'access-control-allow-origin');
+      expect(allowOrigin).toBe(DEFAULT_ORIGIN);
+      expect(allowOrigin).not.toBe('*');
+      const allowHeaders = headerValue(response, 'access-control-allow-headers') ?? '';
+      expect(allowHeaders).toBe('Content-Type, Last-Event-ID');
+      expect(allowHeaders.toLowerCase()).toContain('content-type');
+      expect(allowHeaders.toLowerCase()).toContain('last-event-id');
+      expect(allowHeaders).not.toContain('*');
+      expect(headerValue(response, 'access-control-allow-methods')).toBe('GET, POST, OPTIONS');
+      expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+      expect(accessControlHeaders(response)).not.toContain('access-control-allow-credentials');
     } finally {
       await app.close();
     }
@@ -316,5 +350,7 @@ describe('CORS allowlist for the learner web origin', () => {
     expect(source).not.toMatch(/origin:\s*['"]\*['"]/);
     expect(source).not.toMatch(/credentials:\s*true/);
     expect(source).not.toMatch(/access-control-allow-credentials/i);
+    expect(source).toContain("allowedHeaders: ['Content-Type', 'Last-Event-ID']");
+    expect(source).not.toMatch(/allowedHeaders:[^\n]*\*/);
   });
 });

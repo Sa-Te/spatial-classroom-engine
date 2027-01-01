@@ -572,7 +572,11 @@ describe('learner entry source', () => {
     expect(buildPathsIn(plantedBuild)).toContain('/build');
 
     for (const [path, source] of shippedSources()) {
-      expect(buildPathsIn(source), path).toEqual([]);
+      // T82 adds the build endpoint to learner-api; the entry, the age gate and
+      // the start page still call no build endpoint.
+      if (path !== 'src/features/learner/learner-api.ts') {
+        expect(buildPathsIn(source), path).toEqual([]);
+      }
       if (path !== 'src/features/learner/learner-entry.tsx') {
         expect(source, path).not.toMatch(/\bhref\s*=/);
       }
