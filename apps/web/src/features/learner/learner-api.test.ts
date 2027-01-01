@@ -285,7 +285,7 @@ describe('startBuild — the build trigger', () => {
     });
   });
 
-  it('returns the generic failure for a 409 with another code or an unparseable envelope', async () => {
+  it('keeps a 409 with another code as its server code and returns the generic failure for an unparseable envelope', async () => {
     stubFetch(() => jsonResponse(409, errorEnvelope('SESSION_NOT_FOUND')));
     expect(await learnerApi.startBuild(SESSION_ID)).toEqual({
       ok: false,

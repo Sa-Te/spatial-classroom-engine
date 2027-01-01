@@ -164,7 +164,7 @@ export function BuildPanel({
   }
 
   async function handleBuild(): Promise<void> {
-    if (busy) return;
+    if (busy || streaming) return;
     setBusy(true);
     setActionError(null);
     const outcome = await beginBuild(sessionId);
@@ -202,7 +202,7 @@ export function BuildPanel({
           className={styles.submit}
           type="button"
           onClick={() => void handleBuild()}
-          disabled={busy}
+          disabled={busy || streaming}
         >
           {failed ? 'Retry build' : 'Build lesson'}
         </button>

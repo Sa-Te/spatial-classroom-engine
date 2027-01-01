@@ -294,6 +294,10 @@ describe('BuildPanel', () => {
 
     expect(build).toHaveBeenCalledWith(SESSION_ID);
     expect(source.url).toBe(`${API_BASE}/api/v1/sessions/${SESSION_ID}/build/events`);
+    const buildButton = screen.getByRole('button', { name: 'Build lesson' });
+    expect(buildButton).toBeDisabled();
+    fireEvent.click(buildButton);
+    expect(build).toHaveBeenCalledTimes(1);
 
     const successStates: readonly BuildState[] = [
       'queued',
@@ -348,6 +352,7 @@ describe('BuildPanel', () => {
     expect(build).toHaveBeenCalledTimes(1);
     expect(streams.sources).toHaveLength(1);
     expect(source.closed).toBe(false);
+    expect(screen.getByRole('button', { name: 'Build lesson' })).toBeDisabled();
   });
 
   it('replays the whole recorded sequence seq 1..3 on a fresh panel stream', async () => {
@@ -409,9 +414,40 @@ describe('BuildPanel', () => {
     expect(source.closed).toBe(true);
 
     const retry = screen.getByRole('button', { name: 'Retry build' });
+    expect(retry).toBeEnabled();
     fireEvent.click(retry);
     await waitFor(() => expect(build).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(streams.sources).toHaveLength(2));
+    const second = streams.sources[1];
+    if (second === undefined) throw new Error('retry opened no second EventSource');
+
+    // The new stream replays the old terminal row (seq 3 <= cursor): ignored,
+    // no new alert and the new stream stays open.
+    act(() => {
+      second.emit(3, 'failed', {
+        code: 'PLAN_FAILED',
+        message: 'the PLAN_FAILED stage failed',
+      });
+    });
+    expect(second.closed).toBe(false);
+    expect(screen.getByRole('status').textContent).toContain('Build state: failed.');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    act(() => {
+      second.emit(4, 'researching');
+    });
+    expect(second.closed).toBe(false);
+    expect(screen.getByRole('status').textContent).toContain('Build state: researching.');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    act(() => {
+      second.emit(5, 'ready');
+    });
+    expect(second.closed).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('Build state: ready.');
+    expect(screen.getByText(/^Seen states:/).textContent).toBe(
+      'Seen states: queued, researching, failed, researching, ready',
+    );
   });
 
   it('keeps the last state and renders no failure when the stream closes without a terminal event', async () => {
