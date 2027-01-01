@@ -4,9 +4,9 @@ Phase: **P6V — real provider seam (agreed, T77 first)**
 
 Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-31)". P6's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P6V is six tasks (T77 to T79D); T77 is the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
+**P6V is seven tasks (T77 to T79E); T77 is the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
 
-**P7 remains unsigned; P6V occupies T77–T79D and P7 numbering begins after P6V; P8 is recorded and unsigned with no task number.**
+**P7 remains unsigned; P6V occupies T77–T79E and P7 numbering begins after P6V; P8 is recorded and unsigned with no task number.**
 
 **P2 is complete (human, 2026-12-05).**
 
@@ -18,7 +18,22 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T79E — The prompt-rule audit and the composer anchor-name rule
+
+- **Status:** ready
+- **Files:** apps/server/src/modules/composer/compose.ts, apps/server/src/modules/composer/compose.test.ts, whichever other stage prompt files the audit finds omissions in and their tests, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §7/§8.1 if a prompt rule is documented there, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, contract, validator, ceiling, migration, dependency or lockfile change. Prompt content only in the stage modules and their tests; the validator is never weakened.
+- **Done when:**
+  - The audit table exists in the report and names, for each rejection the build path can raise on model-produced content: the rule, the stage whose output it constrains, whether that stage's prompt states it, and the quoted line or the word ABSENT. Cover at least: the resolve codes (`WORD_INDEX_OUT_OF_RANGE`, `TIMINGS_MISSING`, `TIMINGS_OUT_OF_ORDER`, `TIMINGS_OVERLAP`), the five ordering rules (`TRACK_MISMATCH`, `POINT_WITHOUT_LOOKAT`, `POINT_AFTER_WORD`, `SETPARAM_OVERLAP`, `NON_CAMERA_IN_SILENCE`), the five cue-validation codes (`ANCHOR_NOT_IN_GRAPH`, `PARAMETER_NOT_DECLARED`, `OBJECT_NOT_IN_SCENE`, `PARAMETER_OUT_OF_RANGE`, `UNKNOWN_PRIMITIVE`), and the schema constraints a model can violate (claims need non-empty `websiteRefs`; `estimatedMinutes` 5 to 12; `durationTargetSec` 60 to 90; `SceneSpec` anchors non-empty; `Manipulable` min <= default <= max; the closed camera framing set; `keyFromSun` 1 to 90; `holdSilence` 500 to 4000).
+  - Every ABSENT rule is stated in the prompt of its producing stage in this same PR — including the composer anchor-name rule: lowercase letters and digits in dot-separated segments, at most 32 characters, no spaces, no colons, no claim ids, no sentences, with at least two examples. The rule text lives in one module-level constant per stage, not inline in a template literal.
+  - Rules already stated are left unchanged and cited by line in the audit table; no prompt text is reworded for style.
+  - No validator, schema, contract, ceiling, migration or dependency change. The validator is never weakened.
+  - Each newly stated rule gets a captured-request assertion (`expect(user or system).toContain(rule)`) in that stage's test, in the style of T79D's `ORDERING_RULES` assertions.
+  - `docs/ROADMAP.md` P6V frozen decisions carry the three T79E rows verbatim (`P6V-anchor-names`, `P6V-smoke-budget-2`, `P6V-sse-deadline`), the P6V-tasks row names seven task records (T77–T79E) and line 5 says `T77–T79E`; `docs/TECHNICAL_DESIGN.md` §7/§8.1 records the anchor-name rule if documented there.
+- **Out of scope:** validator or schema changes, contract relaxation, adapter changes, TTS, smoke rerun in the PR, any cost-ceiling change, re-wording already-stated prompt rules for style.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/composer src/modules/director src/modules/planner src/modules/research && pnpm typecheck && pnpm format:check` (plus `pnpm --filter @sce/server test` for the touched stage tests).
+- **Skill:** test-driven-development.
+- **Estimated:** about 180 non-test lines. If the extraction puts it over 280, stop and report before writing code.
 
 ## In Review
 
@@ -97,6 +112,8 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 - **T79 unbilled failed-call cost:** two provider attempts were made during the failed T79 run and zero `cost_entries` rows exist, so a failed build costs real money and records none of it (unbilled repair attempts) — for later, not this task (recorded as `P6V-failed-billing`, deferred).
 - **T79C carried comment wording, not fixed (2026-12-31):** the `deepseek.ts` comment above the schema-render fallback lists `(refinements, transforms, dates)` as schemas that cannot be rendered; the "refinements" wording is inaccurate — transforms and custom types throw there, refinements do not. Carried as a comment-only defect; T79D does not fix it and no behaviour changes.
 - **T79 cycle-2 SSE idle-timeout exemption already merged:** the SSE build-stream idle-socket timer disarm (`connectionTimeout` mapped onto Node's idle socket timeout) is merged at `87848ef` (PR #188, commit `3e6ba71`), with its `app.limits.test.ts` coverage. No further T79C work is owed for it.
+- **T79 real build cost to date (2026-12-31 → 2027-01-01):** three smoke sessions cost `$0.100823` (16 rows), `$0.126872` (18 rows) and `$0.073353` (14 rows), each comfortably under the $0.75 per-session ceiling; the $1.00 all-sessions stop line stood at 84 rows / `$0.379877` before the T79E budget.
+- **T79 failures were all prompt omissions (why T79E is an audit):** every smoke cycle so far failed at a validation rule absent from the stage prompt that produced the artefact (cycle 1 `OBJECT_NOT_IN_SCENE`, cycle 2 `ANCHOR_NOT_IN_GRAPH`, cycle 3 `ANCHOR_NOT_IN_GRAPH` with prose anchors from the composer prompt), so T79E audits the whole build-path rule set against the stage prompts rather than adding one more line.
 - **Thinking-mode observation (DeepSeek docs, 2026-12-31):** DeepSeek docs document thinking-mode control for `deepseek-flash` via `thinking: {"type": "enabled" | "disabled"}` (default enabled, high effort) and `reasoning_effort: "none"` to disable; `reasoning_content` is returned separately for thinking mode. Not added to the adapter without a signature (not this task).
 
 ## Done
