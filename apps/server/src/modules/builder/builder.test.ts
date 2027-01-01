@@ -316,6 +316,70 @@ class PricedResearchLlm extends MockLlmProvider {
   }
 }
 
+interface ScriptedDirectAnswer {
+  readonly fixture: unknown;
+  readonly estimatedCost: string;
+}
+
+/**
+ * Answers each `direct` call from a script, one entry per call, and prices
+ * every call it makes so both the summed repair cost and the session total are
+ * checkable against the ledger. Other kinds delegate to the real mock with a
+ * per-kind price, so the session's ledger sum can only match if every call is
+ * billed exactly once.
+ */
+class ScriptedDirectLlm extends MockLlmProvider {
+  readonly reported: LlmUsage[] = [];
+  directCallCount = 0;
+  private readonly priceByKind: Record<string, string> = {
+    research: '0.000100',
+    plan: '0.000200',
+    compose: '0.000300',
+  };
+
+  constructor(
+    fixtures: LlmFixtureRegistry,
+    private readonly script: readonly ScriptedDirectAnswer[],
+  ) {
+    super(fixtures);
+  }
+
+  override async complete<T>(
+    request: LlmRequest,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<LlmCallResult<T>> {
+    if (request.kind !== 'direct') {
+      const answer = await super.complete(request, schema, signal);
+      const usage: LlmUsage = {
+        inputTokens: 10,
+        outputTokens: 5,
+        estimatedCost: this.priceByKind[request.kind] ?? '0.000000',
+      };
+      this.reported.push(usage);
+      return { value: answer.value, usage };
+    }
+    const scripted = this.script[this.directCallCount];
+    if (scripted === undefined) {
+      throw new Error(`direct call ${this.directCallCount + 1} has no scripted answer`);
+    }
+    this.directCallCount += 1;
+    const usage: LlmUsage = {
+      inputTokens: 10,
+      outputTokens: 5,
+      estimatedCost: scripted.estimatedCost,
+    };
+    this.reported.push(usage);
+    return { value: schema.parse(scripted.fixture), usage };
+  }
+}
+
+/** Cost strings compared in integer micro-dollars, never as floats. */
+function micros(estimatedCost: string): number {
+  const [whole = '0', fraction = ''] = estimatedCost.split('.');
+  return Number(whole) * 1_000_000 + Number(fraction.padEnd(6, '0'));
+}
+
 type ArtefactKindCounts = Record<'evidence_packet' | 'lesson' | 'scene_spec' | 'cue_sheet', number>;
 
 /**
@@ -696,6 +760,159 @@ describe('runBuild', () => {
     // Every artefact was persisted before validation ran, so all six rows exist.
     const persisted = await assertLedgerMatchesPersisted(sessionId);
     expect(persisted).toEqual({ evidence_packet: 1, lesson: 1, scene_spec: 2, cue_sheet: 2 });
+  });
+
+  it('repairs only the refused scene once, persists the accepted sheet and bills both director calls on its one ledger row', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    const llm = new ScriptedDirectLlm(registry(), [
+      { fixture: SHEET_POINT_ONLY, estimatedCost: '0.000010' }, // scene 0, refused
+      { fixture: SHEET, estimatedCost: '0.000020' }, // scene 1, accepted first time
+      { fixture: SHEET, estimatedCost: '0.000030' }, // the one repair for scene 0
+    ]);
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(result.ok).toBe(true);
+
+    // Only the refused scene was regenerated: it ran twice, the other scene once.
+    const directInputs = vi.mocked(directorModule.runDirector).mock.calls.map((call) => call[0]);
+    expect(directInputs).toHaveLength(3);
+    expect(directInputs.map((input) => input.narrationText)).toEqual([
+      PLAN.scenes[0]?.narrationText,
+      PLAN.scenes[1]?.narrationText,
+      PLAN.scenes[0]?.narrationText,
+    ]);
+    expect(directInputs[0]?.repair).toBeUndefined();
+    expect(directInputs[1]?.repair).toBeUndefined();
+
+    // The repair context is the refused sheet itself and the validator's problem
+    // verbatim — cueId, rule and message.
+    const repair = directInputs[2]?.repair;
+    expect(repair?.refusedCueSheet.cues).toEqual(SHEET_POINT_ONLY.cues);
+    expect(repair?.refusedCueSheet.utterances[0]?.text).toBe(PLAN.scenes[0]?.narrationText);
+    expect(repair?.problems).toHaveLength(1);
+    expect(repair?.problems[0]?.cueId).toBe('c-point');
+    expect(repair?.problems[0]?.rule).toBe('look at the target before pointing at it');
+    expect(repair?.problems[0]?.message).toContain("cue c-point points at 'earth.patch' at 0ms");
+
+    const lessons = await lessonsFor(session.id);
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''))
+      .orderBy(schema.scenes.index);
+
+    // Validation ran twice on the refused scene and once on the other.
+    expect(validatorModule.validateScene).toHaveBeenCalledTimes(3);
+    expect(
+      vi.mocked(validatorModule.validateScene).mock.calls.map((call) => call[0].sceneId),
+    ).toEqual([scenes[0]?.id, scenes[0]?.id, scenes[1]?.id]);
+
+    // The persisted row carries the accepted repaired sheet, never the refused one.
+    expect(scenes[0]?.cueSheet).toMatchObject({ cues: SHEET.cues });
+    expect(scenes[0]?.cueSheet).toMatchObject({
+      utterances: [
+        {
+          id: `${SCENE.sceneId}:u1`,
+          text: PLAN.scenes[0]?.narrationText,
+          voiceId: VOICE_ID,
+        },
+      ],
+    });
+    expect(scenes[1]?.cueSheet).toMatchObject({ cues: SHEET.cues });
+
+    // The repair updated the scene's one utterance row instead of inserting a second.
+    for (const scene of scenes) {
+      const utterances = await db
+        .select({ id: schema.utterances.id })
+        .from(schema.utterances)
+        .where(eq(schema.utterances.sceneId, scene.id));
+      expect(utterances).toHaveLength(1);
+    }
+
+    // Accounting: still one cue_sheet row per scene; the repaired scene's row
+    // reports the two calls that produced its accepted sheet and their summed cost.
+    const rows = await ledgerFor(session.id);
+    expect(countKinds(rows)).toEqual({
+      evidence_packet: 1,
+      lesson: 1,
+      scene_spec: 2,
+      cue_sheet: 2,
+    });
+    const cueRows = rows.filter((row) => row.artefactKind === 'cue_sheet');
+    const repairedRow = cueRows.find((row) => row.artefactId === scenes[0]?.id);
+    expect(repairedRow?.units).toBe(2);
+    expect(repairedRow?.estimatedCost).toBe('0.000040');
+    const otherRow = cueRows.find((row) => row.artefactId === scenes[1]?.id);
+    expect(otherRow?.units).toBe(1);
+    expect(otherRow?.estimatedCost).toBe('0.000020');
+
+    // Every provider call is billed exactly once: the session ledger sums to
+    // every usage the fake reported, including both director calls of the repair.
+    expect(rows.reduce((sum, row) => sum + micros(row.estimatedCost), 0)).toBe(
+      llm.reported.reduce((sum, usage) => sum + micros(usage.estimatedCost), 0),
+    );
+  });
+
+  it('caps one repair per scene: a second refusal ends VALIDATION_FAILED after two director calls for that scene and still records both calls', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    const llm = new ScriptedDirectLlm(registry(), [
+      { fixture: SHEET_POINT_ONLY, estimatedCost: '0.000011' }, // scene 0, refused
+      { fixture: SHEET, estimatedCost: '0.000022' }, // scene 1, never validated
+      { fixture: SHEET_POINT_ONLY, estimatedCost: '0.000033' }, // the one repair, refused again
+    ]);
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(failureOf(result).code).toBe('VALIDATION_FAILED');
+    const payload = await failedEventOf(session.id, 'VALIDATION_FAILED');
+    expect(payload['cueId']).toBe('c-point');
+    expect(payload['rule']).toBe('look at the target before pointing at it');
+    expect(payload['message']).toBe(
+      "cue c-point points at 'earth.patch' at 0ms with no teacher.lookAt on 'earth.patch' at or before that instant",
+    );
+
+    // Exactly two director calls for the refused scene and no third; the other
+    // scene was directed once and its sheet never validated.
+    const directInputs = vi.mocked(directorModule.runDirector).mock.calls.map((call) => call[0]);
+    expect(directInputs).toHaveLength(3);
+    expect(
+      directInputs.filter((input) => input.narrationText === PLAN.scenes[0]?.narrationText),
+    ).toHaveLength(2);
+    expect(directInputs.filter((input) => input.repair !== undefined)).toHaveLength(1);
+    expect(llm.directCallCount).toBe(3);
+    expect(validatorModule.validateScene).toHaveBeenCalledTimes(2);
+
+    const lessons = await lessonsFor(session.id);
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''))
+      .orderBy(schema.scenes.index);
+
+    // Both calls made for the scene are recorded on its one cue_sheet row even
+    // though the repair was refused, and the session total still equals all usage.
+    const rows = await ledgerFor(session.id);
+    const cueRows = rows.filter((row) => row.artefactKind === 'cue_sheet');
+    expect(cueRows).toHaveLength(2);
+    const repairedRow = cueRows.find((row) => row.artefactId === scenes[0]?.id);
+    expect(repairedRow?.units).toBe(2);
+    expect(repairedRow?.estimatedCost).toBe('0.000044');
+    expect(cueRows.find((row) => row.artefactId === scenes[1]?.id)?.estimatedCost).toBe('0.000022');
+    expect(rows.reduce((sum, row) => sum + micros(row.estimatedCost), 0)).toBe(
+      llm.reported.reduce((sum, usage) => sum + micros(usage.estimatedCost), 0),
+    );
+
+    // No half-built lesson became ready.
+    expect(lessons).toHaveLength(1);
+    expect(lessons[0]?.readyAt).toBeNull();
+    expect(lessons[0]?.status).toBe('building');
   });
 
   it('writes fixed copy, not a thrown message, into the failed event', async () => {

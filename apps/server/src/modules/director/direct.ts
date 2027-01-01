@@ -49,10 +49,32 @@ export interface DirectorTts {
   }): Promise<DirectorUtterance>;
 }
 
+/**
+ * One validator problem carried back to the director verbatim
+ * (`P6V-validate-repair`). The rule is the ordering rule sentence, or the
+ * validator's own code when the problem came from another pass.
+ */
+export interface DirectorRepairProblem {
+  readonly cueId: string;
+  readonly rule: string;
+  readonly message: string;
+}
+
+/**
+ * Validation feedback for one refused scene: the sheet the validator refused
+ * and every problem it reported. Optional on the input, so a first director
+ * call and every existing caller send today's request unchanged.
+ */
+export interface DirectorRepairContext {
+  readonly refusedCueSheet: CueSheet;
+  readonly problems: readonly DirectorRepairProblem[];
+}
+
 export interface DirectorInput {
   readonly sceneSpec: SceneSpec;
   /** Spoken from the scene brief (§7's `SceneBrief.narrationText`), not from `SceneSpec`. */
   readonly narrationText?: string;
+  readonly repair?: DirectorRepairContext;
 }
 
 export interface DirectorDeps {
@@ -224,6 +246,18 @@ export async function runDirector(
       ? 'none declared'
       : sceneSpec.objects.map((object) => `${object.id} (${object.kind})`).join(', ');
 
+  const repairInstruction =
+    input.repair === undefined
+      ? ''
+      : `\n\nThe validator refused your previous cue sheet for this scene. ` +
+        `Every problem it reported, verbatim:\n` +
+        input.repair.problems
+          .map((problem) => `- cueId ${problem.cueId}, rule ${problem.rule}: ${problem.message}`)
+          .join('\n') +
+        `\nThe refused cue sheet, verbatim:\n${JSON.stringify(input.repair.refusedCueSheet)}\n` +
+        `Return a complete corrected cue sheet for the whole scene that fixes every problem above. ` +
+        `Do not return a patch or a fragment.`;
+
   const request = {
     kind: 'direct' as const,
     promptVersion: deps.promptVersion,
@@ -237,7 +271,9 @@ export async function runDirector(
       `Declared scene objects: ${objectsInstruction}.\n` +
       `${SCENE_MEMBERSHIP_RULES}\n` +
       `Cue-schema rules, every one of them enforced:\n${CUE_SCHEMA_RULES}\n` +
-      `Manipulable bounds: ${manipulateInstruction}.`,
+      `Manipulable bounds: ${manipulateInstruction}.` +
+      // Empty when absent, so the no-repair request is today's text byte for byte.
+      repairInstruction,
   };
 
   let answer: CueSheet;
@@ -308,8 +344,10 @@ export async function runDirector(
     ok: true,
     cueSheet: reparsed.data,
     utterance,
-    // One model call per scene, so this sheet's units is 1; the builder writes
-    // that 1 on this scene's cue_sheet ledger row.
+    // One model call per invocation, so this sheet's units is 1. A repaired
+    // scene's two invocations share one cue_sheet ledger row of units 2; the
+    // builder writes that count and sums the two costs
+    // (`P6V-validate-repair-accounting`).
     provenance: {
       provider: deps.provider,
       model: deps.model,

@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { AudienceProfileSchema, type CueSheet, type SceneSpec } from '@sce/contracts';
@@ -76,6 +76,8 @@ interface SceneWork {
 interface DirectedScene extends SceneWork {
   readonly cueSheet: CueSheet;
   readonly utterance: DirectorUtterance;
+  /** The first director call's cost; a repair call's cost is summed onto it. */
+  readonly cueSheetCost: string;
 }
 
 // Drives queued → ready; the current stage is the unit of failure, so a throw or
@@ -222,7 +224,12 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         durationMs: result.utterance.durationMs,
         wordTimings: result.utterance.wordTimings,
       });
-      directed.push({ ...scene, cueSheet: result.cueSheet, utterance: result.utterance });
+      directed.push({
+        ...scene,
+        cueSheet: result.cueSheet,
+        utterance: result.utterance,
+        cueSheetCost: result.provenance.estimatedCost,
+      });
       // The scene row now carries the sheet, so the cue_sheet artefact exists.
       // TTS wrote an utterance but no ledger row (§13.1, OPEN-1).
       await recordCost(db, {
@@ -243,25 +250,81 @@ export async function runBuild(sessionId: string, deps: BuildDeps): Promise<Buil
         const message = `scene '${scene.id}' declares a graph that cannot load`;
         return fail(db, sessionId, stage, message, { sceneId: scene.id, rule });
       }
-      const verdict = validateScene({
-        cueSheet: scene.cueSheet,
-        utterances: { [scene.utterance.utteranceId]: scene.utterance },
-        graph: built.graph,
-        sceneSpec: scene.spec,
-        sceneId: scene.id,
-      });
-      if (!verdict.ok) {
-        const [problem] = verdict.refusal.problems;
-        if (problem === undefined) throw new Error('validator refused without a problem');
-        return fail(db, sessionId, stage, problem.detail, {
-          sceneId: problem.sceneId,
-          cueId: problem.cueId,
-          // Ordering problems name a rule; the other passes' code is the identifier.
-          rule: problem.rule ?? problem.code,
+      const validate = (cueSheet: CueSheet, utterance: DirectorUtterance) =>
+        validateScene({
+          cueSheet,
+          utterances: { [utterance.utteranceId]: utterance },
+          graph: built.graph,
+          sceneSpec: scene.spec,
+          sceneId: scene.id,
         });
+      const verdict = validate(scene.cueSheet, scene.utterance);
+      let accepted = scene;
+      if (!verdict.ok) {
+        // One repair for this scene only (`P6V-validate-repair`): the refused
+        // sheet and every problem go back to the director verbatim, and the
+        // other scenes keep their sheets.
+        const repaired = await runDirector(
+          {
+            sceneSpec: scene.spec,
+            narrationText: scene.narrationText,
+            repair: {
+              refusedCueSheet: scene.cueSheet,
+              problems: verdict.refusal.problems.map((problem) => ({
+                cueId: problem.cueId,
+                rule: problem.rule ?? problem.code,
+                message: problem.detail,
+              })),
+            },
+          },
+          { llm, tts, provider, model, promptVersion, voiceId },
+        );
+        if (!repaired.ok) return fail(db, sessionId, stage, repaired.refusal.message);
+        // Both calls produced this scene's sheet, so its one cue_sheet row
+        // reports two units and the summed cost. Recorded before re-validation:
+        // a second refusal still spent the call (`P6V-validate-repair-accounting`).
+        await db
+          .update(schema.costEntries)
+          .set({
+            units: 2,
+            estimatedCost: sumCostStrings(scene.cueSheetCost, repaired.provenance.estimatedCost),
+          })
+          .where(
+            and(
+              eq(schema.costEntries.sessionId, sessionId),
+              eq(schema.costEntries.artefactKind, 'cue_sheet'),
+              eq(schema.costEntries.artefactId, scene.id),
+            ),
+          );
+        const second = validate(repaired.cueSheet, repaired.utterance);
+        if (!second.ok) {
+          const [problem] = second.refusal.problems;
+          if (problem === undefined) throw new Error('validator refused without a problem');
+          return fail(db, sessionId, stage, problem.detail, {
+            sceneId: problem.sceneId,
+            cueId: problem.cueId,
+            // Ordering problems name a rule; the other passes' code is the identifier.
+            rule: problem.rule ?? problem.code,
+          });
+        }
+        // Only now is the corrected sheet the accepted one: the refused sheet
+        // is overwritten, never persisted as accepted.
+        await db
+          .update(schema.scenes)
+          .set({ cueSheet: repaired.cueSheet })
+          .where(eq(schema.scenes.id, scene.id));
+        await db
+          .update(schema.utterances)
+          .set({
+            startMs: repaired.utterance.startMs,
+            durationMs: repaired.utterance.durationMs,
+            wordTimings: repaired.utterance.wordTimings,
+          })
+          .where(eq(schema.utterances.sceneId, scene.id));
+        accepted = { ...scene, cueSheet: repaired.cueSheet, utterance: repaired.utterance };
       }
       // Utterances only: a future silent beat would need the resolved timeline.
-      durationMs += scene.utterance.durationMs;
+      durationMs += accepted.utterance.durationMs;
     }
 
     // ready_at is set only here, after every scene validated.
@@ -315,6 +378,26 @@ async function fail(
   const payload: BuildFailurePayload = { code, message, ...detail };
   await recordBuildEvent(db, sessionId, 'failed', { ...payload });
   return { ok: false, code, payload };
+}
+
+/**
+ * Sums two six-decimal cost strings in integer micro-dollars, so the repaired
+ * scene's one cue_sheet row carries both calls' cost exactly. A malformed
+ * string throws rather than entering the ledger as NaN.
+ */
+function sumCostStrings(first: string, second: string): string {
+  const totalMicros = costMicros(first) + costMicros(second);
+  const whole = Math.floor(totalMicros / 1_000_000);
+  const fraction = String(totalMicros % 1_000_000).padStart(6, '0');
+  return `${whole}.${fraction}`;
+}
+
+function costMicros(estimatedCost: string): number {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(estimatedCost);
+  if (match === null) {
+    throw new Error(`cost "${estimatedCost}" is not a decimal cost string`);
+  }
+  return Number(match[1] ?? '0') * 1_000_000 + Number((match[2] ?? '').padEnd(6, '0'));
 }
 
 /**
