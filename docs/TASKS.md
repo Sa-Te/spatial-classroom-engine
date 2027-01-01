@@ -4,9 +4,9 @@ Phase: **P6V — real provider seam (agreed, T77 first)**
 
 Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-31)". P6's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P6V is seven tasks (T77 to T79E); T77 is the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
+**P6V is eight tasks (T77 to T79F); T77 is the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
 
-**P7 remains unsigned; P6V occupies T77–T79E and P7 numbering begins after P6V; P8 is recorded and unsigned with no task number.**
+**P7 remains unsigned; P6V occupies T77–T79F and P7 numbering begins after P6V; P8 is recorded and unsigned with no task number.**
 
 **P2 is complete (human, 2026-12-05).**
 
@@ -18,7 +18,24 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T79F — Validation-feedback repair: one corrected cue sheet per refused scene
+
+- **Status:** ready
+- **Files:** apps/server/src/modules/director/direct.ts, apps/server/src/modules/director/direct.test.ts, apps/server/src/modules/builder/builder.ts, apps/server/src/modules/builder/builder.test.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §9 and §15, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no validator, ordering rule, schema, threshold, ceiling, migration, dependency or lockfile change. The schema-mismatch repair path in `platform/llm/repair.ts` is untouched.
+- **Done when:**
+  - The director accepts an optional repair context — the refused cue sheet and the validator's problems — and, when present, its request carries both verbatim and asks for a complete corrected cue sheet. When absent, the request is byte-identical to today's (assert both).
+  - On a `validateScene` refusal in the builder: exactly one director call for that scene with the repair context, then re-validate. On acceptance, the corrected sheet is persisted for that scene and the pipeline continues. On a second refusal the build stops with `VALIDATION_FAILED` carrying the second refusal's rule, cueId and message, exactly as today.
+  - Only the refused scene is regenerated: a spy proves the director ran twice for that scene and once for every other scene.
+  - The cap is asserted with a scripted fake that refuses both times: exactly two director calls for the scene, no third, build ends `VALIDATION_FAILED`.
+  - Accounting: the repaired scene's `cue_sheet` ledger row reports units equal to the director call count for that sheet and the summed `estimated_cost`; an exhausted repair still records the calls made; the session's summed `cost_entries` equals the sum of all usage the fake reported. No new artefact kind and no ledger shape change.
+  - A refused sheet is never persisted as accepted: assert the persisted scenes row carries the accepted sheet, not the refused one.
+  - `docs/ROADMAP.md` P6V frozen decisions carry the five T79F rows verbatim and the P6V-tasks row names eight task records (T77–T79F) with line 5 at `T77–T79F`; `docs/TECHNICAL_DESIGN.md` §9 and §15 record the validate repair and its accounting.
+  - No change to the validator, ordering rules, schemas, ceiling, contract, migration or dependency.
+- **Out of scope:** validator or schema relaxation, prompt-line additions, changes to the generic schema-mismatch repair in `platform/llm/repair.ts`, TTS, smoke rerun in the PR, anchor naming-word rule changes.
+- **Proving command:** `pnpm --filter @sce/server exec vitest run src/modules/builder src/modules/director && pnpm typecheck && pnpm format:check` (plus `pnpm --filter @sce/server test` for the touched tests).
+- **Skill:** test-driven-development.
+- **Estimated:** about 170 non-test lines. If the extraction puts it over 280, stop and report.
 
 ## In Review
 
@@ -100,6 +117,8 @@ Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recor
 - **T79 real build cost to date (2026-12-31 → 2027-01-01):** three smoke sessions cost `$0.100823` (16 rows), `$0.126872` (18 rows) and `$0.073353` (14 rows), each comfortably under the $0.75 per-session ceiling; the $1.00 all-sessions stop line stood at 84 rows / `$0.379877` before the T79E budget.
 - **T79 failures were all prompt omissions (why T79E is an audit):** every smoke cycle so far failed at a validation rule absent from the stage prompt that produced the artefact (cycle 1 `OBJECT_NOT_IN_SCENE`, cycle 2 `ANCHOR_NOT_IN_GRAPH`, cycle 3 `ANCHOR_NOT_IN_GRAPH` with prose anchors from the composer prompt), so T79E audits the whole build-path rule set against the stage prompts rather than adding one more line.
 - **Thinking-mode observation (DeepSeek docs, 2026-12-31):** DeepSeek docs document thinking-mode control for `deepseek-flash` via `thinking: {"type": "enabled" | "disabled"}` (default enabled, high effort) and `reasoning_effort: "none"` to disable; `reasoning_content` is returned separately for thinking mode. Not added to the adapter without a signature (not this task).
+- **DeepSeek thinking-mode lever (T79C, carried):** disabling thinking (`thinking: {"type": "disabled"}` / `reasoning_effort: "none"`) would cut latency and output cost; not added without a signature.
+- **Anchor naming-word collision observation (T79F, carried, no change made):** the `POINT_AFTER_WORD` naming-word rule takes an anchor's last dotted segment, so a compound anchor such as `beam.direct` matches the ordinary word `direct` anywhere in the narration (budget-2 cycle 1). Whether that is a legitimate naming or a false positive is a signed-validator question to review once the smoke passes; the rule is not loosened now.
 
 ## Done
 
