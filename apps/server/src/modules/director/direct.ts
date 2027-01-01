@@ -155,6 +155,13 @@ export class DirectorRefusal {
   readonly cueId?: string;
   readonly wordIndex?: number;
   readonly wordCount?: number;
+  /**
+   * The cost the provider call already spent when the refusal happened after
+   * it (a post-call schema failure, a bad word index, or an adapter error that
+   * measured usage). Absent when no provider call was made or none was priced.
+   * The caller still bills it rather than losing measured spend.
+   */
+  readonly estimatedCost?: string;
 
   constructor(
     code: 'NARRATION_MISSING' | 'CUE_WORD_OUT_OF_RANGE' | 'CUE_SHEET_INVALID',
@@ -163,6 +170,7 @@ export class DirectorRefusal {
     cueId?: string,
     wordIndex?: number,
     wordCount?: number,
+    estimatedCost?: string,
   ) {
     this.code = code;
     this.message = message;
@@ -170,6 +178,7 @@ export class DirectorRefusal {
     this.cueId = cueId;
     this.wordIndex = wordIndex;
     this.wordCount = wordCount;
+    this.estimatedCost = estimatedCost;
   }
 }
 
@@ -291,6 +300,12 @@ export async function runDirector(
           'CUE_SHEET_INVALID',
           `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
           sceneSpec.sceneId,
+          undefined,
+          undefined,
+          undefined,
+          // An adapter error that measured a usage block (a schema mismatch
+          // after tokens were spent) carries it so the caller can still bill it.
+          measuredCostOf(error),
         ),
       };
     }
@@ -315,6 +330,10 @@ export async function runDirector(
         'CUE_SHEET_INVALID',
         `scene '${sceneSpec.sceneId}' produced a cue sheet that fails CueSheetSchema`,
         sceneSpec.sceneId,
+        undefined,
+        undefined,
+        undefined,
+        estimatedCost,
       ),
     };
   }
@@ -335,6 +354,7 @@ export async function runDirector(
           cue.id,
           cue.at.wordIndex,
           wordCount,
+          estimatedCost,
         ),
       };
     }
@@ -368,4 +388,22 @@ function isProviderSchemaMismatch(error: unknown): boolean {
     return false;
   }
   return (error as { readonly code?: unknown }).code === 'PROVIDER_SCHEMA_MISMATCH';
+}
+
+/**
+ * A provider error that measured usage before refusing carries it structurally
+ * (`ProviderError.usage`); read it without importing the seam, which the
+ * boundary scan forbids outside `platform/`. A missing or malformed block is
+ * "nothing measured", not zero and not a throw.
+ */
+function measuredCostOf(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const usage = (error as { readonly usage?: unknown }).usage;
+  if (typeof usage !== 'object' || usage === null) {
+    return undefined;
+  }
+  const estimatedCost = (usage as { readonly estimatedCost?: unknown }).estimatedCost;
+  return typeof estimatedCost === 'string' ? estimatedCost : undefined;
 }

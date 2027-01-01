@@ -591,6 +591,69 @@ describe('runDirector', () => {
     expect(result.refusal.message).toContain(String(WORD_COUNT));
   });
 
+  it('carries the measured estimatedCost on a refusal raised after the provider call, and none when nothing was spent', async () => {
+    const wordOutOfRange: DirectorLlm = {
+      async complete(_request, schema) {
+        return {
+          value: schema.parse({
+            ...SHEET_WITH_TIMINGS,
+            cues: [
+              {
+                id: 'c9.1',
+                track: 'teacher',
+                primitive: 'teacher.lookAt',
+                params: { target: 'earth.axis' },
+                at: { utteranceId: UTTERANCE_ID, wordIndex: WORD_COUNT },
+              },
+            ],
+          }),
+          usage: { inputTokens: 20, outputTokens: 10, estimatedCost: '0.000060' },
+        };
+      },
+    };
+    const { tts } = countingTts('withWordTimings');
+    const outOfRange = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: wordOutOfRange, tts }),
+    );
+
+    expect(outOfRange.ok).toBe(false);
+    if (outOfRange.ok) throw new Error('expected a refusal');
+    expect(outOfRange.refusal.code).toBe('CUE_WORD_OUT_OF_RANGE');
+    // The provider call already spent tokens, so the refusal carries the cost
+    // the builder must still bill on the scene's cue_sheet row.
+    expect(outOfRange.refusal.estimatedCost).toBe('0.000060');
+
+    // A schema mismatch whose adapter error measured usage carries it too.
+    const mismatch: DirectorLlm = {
+      async complete() {
+        throw {
+          code: 'PROVIDER_SCHEMA_MISMATCH',
+          message: 'repair exhausted after 2 attempts',
+          usage: { inputTokens: 30, outputTokens: 5, estimatedCost: '0.000070' },
+        };
+      },
+    };
+    const invalid = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: mismatch, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(invalid.ok).toBe(false);
+    if (invalid.ok) throw new Error('expected a refusal');
+    expect(invalid.refusal.code).toBe('CUE_SHEET_INVALID');
+    expect(invalid.refusal.estimatedCost).toBe('0.000070');
+
+    // A refusal before any call spent nothing and carries no cost.
+    const noNarration = await runDirector(
+      { sceneSpec: SCENE },
+      depsFor({ llm: wordOutOfRange, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(noNarration.ok).toBe(false);
+    if (noNarration.ok) throw new Error('expected a refusal');
+    expect(noNarration.refusal.code).toBe('NARRATION_MISSING');
+    expect(noNarration.refusal.estimatedCost).toBeUndefined();
+  });
+
   it('refuses an atWord cue naming an utterance this director did not create', async () => {
     const { tts } = countingTts('withWordTimings');
     const llm = llmFor({

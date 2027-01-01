@@ -185,6 +185,22 @@ const SHEET_POINT_ONLY = {
   ],
 };
 
+/** Schema-valid, but anchored past the last word the repaired call measured. */
+const SHEET_WORD_OUT_OF_RANGE = {
+  schemaVersion: 1,
+  sceneId: 'seasons/s1',
+  utterances: [],
+  cues: [
+    {
+      id: 'c-bad-word',
+      track: 'teacher',
+      primitive: 'teacher.lookAt',
+      params: { target: 'earth.patch' },
+      at: { utteranceId: 'seasons/s1:u1', wordIndex: 99 },
+    },
+  ],
+};
+
 function registry(overrides: Partial<LlmFixtureRegistry> = {}): LlmFixtureRegistry {
   return {
     research: { fixture: PACKET, schemaName: 'EvidencePacketSchema' },
@@ -340,6 +356,7 @@ class ScriptedDirectLlm extends MockLlmProvider {
   constructor(
     fixtures: LlmFixtureRegistry,
     private readonly script: readonly ScriptedDirectAnswer[],
+    private readonly afterDirectCall?: (ordinal: number) => Promise<void>,
   ) {
     super(fixtures);
   }
@@ -370,6 +387,7 @@ class ScriptedDirectLlm extends MockLlmProvider {
       estimatedCost: scripted.estimatedCost,
     };
     this.reported.push(usage);
+    await this.afterDirectCall?.(this.directCallCount);
     return { value: schema.parse(scripted.fixture), usage };
   }
 }
@@ -913,6 +931,96 @@ describe('runBuild', () => {
     expect(lessons).toHaveLength(1);
     expect(lessons[0]?.readyAt).toBeNull();
     expect(lessons[0]?.status).toBe('building');
+
+    // The exhausted path leaves the scene row with the first refused sheet (it
+    // was written at directing) and the other scene's sheet untouched; a refused
+    // sheet is never served as accepted because ready_at stays null.
+    expect(scenes[0]?.cueSheet).toMatchObject({ cues: SHEET_POINT_ONLY.cues });
+    expect(scenes[1]?.cueSheet).toMatchObject({ cues: SHEET.cues });
+  });
+
+  it('bills the repair call on the scene row even when the repaired director refuses after measuring usage', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    const llm = new ScriptedDirectLlm(registry(), [
+      { fixture: SHEET_POINT_ONLY, estimatedCost: '0.000011' }, // scene 0, refused
+      { fixture: SHEET, estimatedCost: '0.000022' }, // scene 1, directed once
+      { fixture: SHEET_WORD_OUT_OF_RANGE, estimatedCost: '0.000033' }, // repair, refused post-call
+    ]);
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(failureOf(result).code).toBe('VALIDATION_FAILED');
+    const payload = await failedEventOf(session.id, 'VALIDATION_FAILED');
+    expect(payload['message']).toContain('c-bad-word');
+    expect(payload['message']).toContain('99');
+    // The repair call returned a refusal, not a sheet: the build stops there.
+    expect(llm.directCallCount).toBe(3);
+    expect(directorModule.runDirector).toHaveBeenCalledTimes(3);
+
+    const lessons = await lessonsFor(session.id);
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''))
+      .orderBy(schema.scenes.index);
+    const rows = await ledgerFor(session.id);
+    const cueRows = rows.filter((row) => row.artefactKind === 'cue_sheet');
+    expect(cueRows).toHaveLength(2);
+    // The post-call refusal's measured usage is on the scene's one cue_sheet
+    // row: two director calls, both costs summed.
+    const repairedRow = cueRows.find((row) => row.artefactId === scenes[0]?.id);
+    expect(repairedRow?.units).toBe(2);
+    expect(repairedRow?.estimatedCost).toBe('0.000044');
+    expect(rows.reduce((sum, row) => sum + micros(row.estimatedCost), 0)).toBe(
+      llm.reported.reduce((sum, usage) => sum + micros(usage.estimatedCost), 0),
+    );
+    expect(lessons[0]?.readyAt).toBeNull();
+  });
+
+  it('refuses with COST_CEILING_REACHED before the repair director call when directing crosses the ceiling', async () => {
+    const session = await createSession(db, {
+      topic: 'Why does Earth have seasons?',
+      audience: AUDIENCE,
+    });
+    const llm = new ScriptedDirectLlm(
+      registry(),
+      [
+        { fixture: SHEET_POINT_ONLY, estimatedCost: '0.000010' }, // scene 0, refused
+        { fixture: SHEET, estimatedCost: '0.000020' }, // scene 1; crossing happens here
+      ],
+      async (ordinal) => {
+        if (ordinal === 2) await seedSpentCost(session.id, '0.750000');
+      },
+    );
+
+    const result = await runBuild(session.id, depsWith(llm));
+
+    expect(failureOf(result).code).toBe('COST_CEILING_REACHED');
+    const payload = await failedEventOf(session.id, 'COST_CEILING_REACHED');
+    expect(payload['message']).toContain('0.750930');
+
+    // The repair provider call never happened: the shared guard stopped it.
+    expect(llm.directCallCount).toBe(2);
+    expect(directorModule.runDirector).toHaveBeenCalledTimes(2);
+    const directInputs = vi.mocked(directorModule.runDirector).mock.calls.map((call) => call[0]);
+    expect(directInputs.every((input) => input.repair === undefined)).toBe(true);
+    expect(validatorModule.validateScene).toHaveBeenCalledTimes(1);
+
+    // The refused scene's cue_sheet row was never amended: only the first call billed.
+    const lessons = await lessonsFor(session.id);
+    const scenes = await db
+      .select()
+      .from(schema.scenes)
+      .where(eq(schema.scenes.lessonId, lessons[0]?.id ?? ''))
+      .orderBy(schema.scenes.index);
+    const cueRows = (await ledgerFor(session.id)).filter((row) => row.artefactKind === 'cue_sheet');
+    const refusedRow = cueRows.find((row) => row.artefactId === scenes[0]?.id);
+    expect(refusedRow?.units).toBe(1);
+    expect(refusedRow?.estimatedCost).toBe('0.000010');
+    expect(lessons[0]?.readyAt).toBeNull();
   });
 
   it('writes fixed copy, not a thrown message, into the failed event', async () => {

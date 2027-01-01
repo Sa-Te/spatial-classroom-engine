@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import * as schema from '../../db/schema.js';
@@ -53,4 +54,64 @@ export async function recordCost(db: LedgerWriter, entry: CostEntry): Promise<vo
     units: entry.units,
     estimatedCost: entry.estimatedCost,
   });
+}
+
+/** What amending an existing row updates: the call count and the summed cost only. */
+export interface CostAmendment {
+  readonly sessionId: string;
+  readonly artefactKind: ArtefactKind;
+  readonly artefactId: string;
+  readonly units: number;
+  readonly estimatedCost: string;
+}
+
+/**
+ * Amends the one provenance row an artefact already has, in place
+ * (`P6V-validate-repair-accounting`). A validation repair makes one more
+ * director call for the same cue sheet: that scene's single `cue_sheet` row
+ * gains the call and its summed cost, and no second row is appended. Provider,
+ * model and prompt version are unchanged because both calls used the same
+ * stage configuration. A missing row throws: amending nothing would lose a
+ * measured call silently.
+ */
+export async function amendCost(db: Database, entry: CostAmendment): Promise<void> {
+  const updated = await db
+    .update(schema.costEntries)
+    .set({ units: entry.units, estimatedCost: entry.estimatedCost })
+    .where(
+      and(
+        eq(schema.costEntries.sessionId, entry.sessionId),
+        eq(schema.costEntries.artefactKind, entry.artefactKind),
+        eq(schema.costEntries.artefactId, entry.artefactId),
+      ),
+    )
+    .returning({ id: schema.costEntries.id });
+  if (updated.length === 0) {
+    throw new Error(`amendCost: no cost_entries row for ${entry.artefactKind} ${entry.artefactId}`);
+  }
+}
+
+const MICROS_PER_DOLLAR = 1_000_000;
+
+/**
+ * Adds two six-decimal cost strings in integer micro-dollars: binary floating
+ * point would drift, and a malformed string throws instead of entering a
+ * ledger row as NaN. Shared by the builder's repair sum and the composer's
+ * per-brief sum so the two cannot drift apart.
+ */
+export function addCostStrings(first: string, second: string, context: string): string {
+  const micros = costMicros(first, context) + costMicros(second, context);
+  const whole = Math.floor(micros / MICROS_PER_DOLLAR);
+  const fraction = String(micros % MICROS_PER_DOLLAR).padStart(6, '0');
+  return `${whole}.${fraction}`;
+}
+
+function costMicros(estimatedCost: string, context: string): number {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(estimatedCost);
+  if (match === null) {
+    throw new Error(`${context}: estimatedCost "${estimatedCost}" is not a decimal cost string`);
+  }
+  const whole = Number(match[1] ?? '0');
+  const fraction = (match[2] ?? '').padEnd(6, '0');
+  return whole * MICROS_PER_DOLLAR + Number(fraction);
 }
