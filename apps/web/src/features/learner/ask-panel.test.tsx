@@ -491,7 +491,12 @@ describe('ask panel source', () => {
 
   it('calls no build, moderation or history endpoint and keeps fetch only in learner-api', () => {
     for (const [path, source] of shippedSources()) {
-      expect(source, path).not.toContain('/build');
+      // T82 adds the build endpoint to learner-api and mounts BuildPanel on the
+      // page (whose import path names build-panel); neither the page nor the
+      // ask panel calls a build endpoint itself.
+      if (path !== 'src/features/learner/learner-api.ts') {
+        expect(source, path).not.toMatch(/\/api\/v1\/[^'"`]*\/build\b/);
+      }
       // T55 adds the signals endpoint to learner-api; the ask panel itself
       // still calls no moderation endpoint.
       if (path !== 'src/features/learner/learner-api.ts') {
@@ -529,6 +534,8 @@ describe('ask panel source', () => {
       '@/features/learner/learner-shell',
       '@/features/learner/moderation-controls',
       '@/features/learner/notes-view',
+      // T82 mounts the build panel on the session page.
+      '@/features/learner/build-panel',
       // T60 adds the session surface CSS module to the page and ask panel.
       './session.module.css',
       '@/features/learner/session.module.css',

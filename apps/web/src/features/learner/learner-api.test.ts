@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { ApiErrorSchema, LessonViewSchema, type LessonView } from '@sce/contracts';
+import {
+  ApiErrorSchema,
+  LessonViewSchema,
+  SessionViewSchema,
+  type LessonView,
+} from '@sce/contracts';
 import { API_BASE, GENERIC_LESSON_ERROR, getLesson } from './learner-api';
+import * as learnerApi from './learner-api';
 
 // The stored lesson read (docs/TECHNICAL_DESIGN.md §14, T80). fetch is stubbed:
 // nothing here touches the network. The fixture is parsed by the real contract,
@@ -209,3 +217,139 @@ describe('getLesson — the stored lesson read', () => {
     expect(GENERIC_LESSON_ERROR).not.toMatch(/undefined|\[object/i);
   });
 });
+
+const BUILD_CREATED_AT = '2027-01-01T00:00:00.000Z';
+
+function sessionViewBody() {
+  return {
+    id: SESSION_ID,
+    topic: 'Why does Earth have seasons?',
+    audience: {
+      ageBand: '16+',
+      readingLevel: 'intro',
+      priorKnowledge: 'none',
+      pace: 'standard',
+    },
+    state: 'queued',
+    createdAt: BUILD_CREATED_AT,
+    expiresAt: null,
+  };
+}
+
+describe('startBuild — the build trigger', () => {
+  it('exports startBuild as a function', () => {
+    expect(typeof learnerApi.startBuild).toBe('function');
+  });
+
+  it('POSTs the build URL with an empty JSON body and parses the 202 SessionView', async () => {
+    const expected = SessionViewSchema.parse(sessionViewBody());
+    const fetchMock = stubFetch(() => jsonResponse(202, sessionViewBody()));
+
+    const outcome = await learnerApi.startBuild(SESSION_ID);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [call] = fetchMock.mock.calls;
+    if (call === undefined) throw new Error('startBuild sent no request');
+    expect(call[0]).toBe(`${API_BASE}/api/v1/sessions/${SESSION_ID}/build`);
+    expect(call[1]?.method).toBe('POST');
+    expect(call[1]?.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(call[1]?.body).toBe('{}');
+    expect(outcome).toEqual({ ok: true, kind: 'started', session: expected });
+  });
+
+  it('returns the attach signal for 409 BUILD_ALREADY_RUNNING', async () => {
+    stubFetch(() => jsonResponse(409, errorEnvelope('BUILD_ALREADY_RUNNING')));
+
+    const outcome = await learnerApi.startBuild(SESSION_ID);
+
+    expect(outcome).toEqual({
+      ok: true,
+      kind: 'attach',
+      code: 'BUILD_ALREADY_RUNNING',
+      message: 'The lesson read was refused by the server.',
+    });
+  });
+
+  it.each([
+    ['VALIDATION_FAILED', 400],
+    ['SESSION_NOT_FOUND', 404],
+  ] as const)('returns ok:false with the server code and message for %s', async (code, status) => {
+    stubFetch(() => jsonResponse(status, errorEnvelope(code)));
+
+    const outcome = await learnerApi.startBuild(SESSION_ID);
+
+    expect(outcome).toEqual({
+      ok: false,
+      code,
+      message: 'The lesson read was refused by the server.',
+    });
+  });
+
+  it('returns the generic failure for a 409 with another code or an unparseable envelope', async () => {
+    stubFetch(() => jsonResponse(409, errorEnvelope('SESSION_NOT_FOUND')));
+    expect(await learnerApi.startBuild(SESSION_ID)).toEqual({
+      ok: false,
+      code: 'SESSION_NOT_FOUND',
+      message: 'The lesson read was refused by the server.',
+    });
+    vi.unstubAllGlobals();
+
+    for (const body of [{ error: { code: 'BUILD_ALREADY_RUNNING' } }, null, 'not json']) {
+      stubFetch(() => jsonResponse(409, body));
+      expect(await learnerApi.startBuild(SESSION_ID)).toEqual({
+        ok: false,
+        code: null,
+        message: learnerApi.GENERIC_BUILD_ERROR,
+      });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns the generic failure when the 202 body fails SessionViewSchema', async () => {
+    for (const body of [
+      {},
+      { ...sessionViewBody(), id: 'not-a-uuid' },
+      { ...sessionViewBody(), state: '' },
+    ]) {
+      stubFetch(() => jsonResponse(202, body));
+
+      const outcome = await learnerApi.startBuild(SESSION_ID);
+
+      expect(outcome).toEqual({
+        ok: false,
+        code: null,
+        message: learnerApi.GENERIC_BUILD_ERROR,
+      });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns the generic failure on a non-202 success and on a network failure', async () => {
+    stubFetch(() => jsonResponse(200, sessionViewBody()));
+    expect(await learnerApi.startBuild(SESSION_ID)).toEqual({
+      ok: false,
+      code: null,
+      message: learnerApi.GENERIC_BUILD_ERROR,
+    });
+    vi.unstubAllGlobals();
+
+    stubFetch(() => Promise.reject(new Error('network down')));
+    expect(await learnerApi.startBuild(SESSION_ID)).toEqual({
+      ok: false,
+      code: null,
+      message: learnerApi.GENERIC_BUILD_ERROR,
+    });
+  });
+
+  it('reuses the one fetch exchange and the one ApiErrorSchema parser in learner-api', () => {
+    const source = readSource('src/features/learner/learner-api.ts');
+    expect(source.match(/ApiErrorSchema\.safeParse/g) ?? []).toHaveLength(1);
+    const fetchCalls = source.split('\n').filter((line) => /\bfetch\s*\(/.test(line));
+    expect(fetchCalls).toHaveLength(2);
+    expect(source).toContain('`${API_BASE}/api/v1/sessions/${sessionId}/build`');
+  });
+});
+
+function readSource(relativePath: string): string {
+  return readFileSync(join(process.cwd(), relativePath), 'utf8');
+}

@@ -313,6 +313,45 @@ export async function getLesson(sessionId: string): Promise<LessonOutcome> {
   );
 }
 
+export type BuildOutcome =
+  | { readonly ok: true; readonly kind: 'started'; readonly session: SessionView }
+  | { readonly ok: true; readonly kind: 'attach'; readonly code: string; readonly message: string }
+  | { readonly ok: false; readonly code: string | null; readonly message: string };
+
+/** Generic copy for a failed build POST, a 202 the contracts cannot read, or a network failure. */
+export const GENERIC_BUILD_ERROR = 'The build could not be started. Try again.';
+
+/**
+ * POST /api/v1/sessions/:id/build (docs/TECHNICAL_DESIGN.md §14, §19,
+ * P6W-build-panel-mount). 202 is a started build, 409 BUILD_ALREADY_RUNNING is
+ * the attach signal that opens the event stream, and any other refusal keeps
+ * the server code and message.
+ */
+export async function startBuild(sessionId: string): Promise<BuildOutcome> {
+  const exchange = await postJson(`${API_BASE}/api/v1/sessions/${sessionId}/build`, {});
+  if (exchange === null) {
+    return { ok: false, code: null, message: GENERIC_BUILD_ERROR };
+  }
+  if (!exchange.response.ok) {
+    const error = errorFrom(exchange.payload);
+    if (error === null) {
+      return { ok: false, code: null, message: GENERIC_BUILD_ERROR };
+    }
+    if (exchange.response.status === 409 && error.code === 'BUILD_ALREADY_RUNNING') {
+      return { ok: true, kind: 'attach', code: error.code, message: error.message };
+    }
+    return { ok: false, code: error.code, message: error.message };
+  }
+  if (exchange.response.status !== 202) {
+    return { ok: false, code: null, message: GENERIC_BUILD_ERROR };
+  }
+  const session = SessionViewSchema.safeParse(exchange.payload);
+  if (!session.success) {
+    return { ok: false, code: null, message: GENERIC_BUILD_ERROR };
+  }
+  return { ok: true, kind: 'started', session: session.data };
+}
+
 export type SignalOutcome =
   | { readonly ok: true; readonly decision: ModerationDecision }
   | { readonly ok: false; readonly code: string | null; readonly message: string };
