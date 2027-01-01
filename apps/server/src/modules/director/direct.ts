@@ -157,9 +157,11 @@ export class DirectorRefusal {
   readonly wordCount?: number;
   /**
    * The cost the provider call already spent when the refusal happened after
-   * it (a post-call schema failure, a bad word index, or an adapter error that
-   * measured usage). Absent when no provider call was made or none was priced.
-   * The caller still bills it rather than losing measured spend.
+   * it: a post-call schema failure or a bad word index. Carried only when the
+   * cost is actually known — best effort for a thrown error that itself
+   * carries a usage block (read structurally below); a production adapter's
+   * repair-exhaustion error carries no usage, so that path stays absent and
+   * unbilled (`P6V-failed-billing`).
    */
   readonly estimatedCost?: string;
 
@@ -303,8 +305,10 @@ export async function runDirector(
           undefined,
           undefined,
           undefined,
-          // An adapter error that measured a usage block (a schema mismatch
-          // after tokens were spent) carries it so the caller can still bill it.
+          // Best effort only: an adapter error that itself carries a measured
+          // usage block (test/structural support) is billed; production repair
+          // exhaustion in `platform/llm/repair.ts` throws a ProviderError with
+          // no usage and stays unbilled under `P6V-failed-billing`.
           measuredCostOf(error),
         ),
       };
@@ -391,10 +395,12 @@ function isProviderSchemaMismatch(error: unknown): boolean {
 }
 
 /**
- * A provider error that measured usage before refusing carries it structurally
- * (`ProviderError.usage`); read it without importing the seam, which the
- * boundary scan forbids outside `platform/`. A missing or malformed block is
- * "nothing measured", not zero and not a throw.
+ * Best-effort read of a usage block on a thrown provider error, without
+ * importing the seam (forbidden outside `platform/`). Used only for structural
+ * support cases; the production repair wrapper's exhausted error carries no
+ * usage, so this returns undefined there and the spend stays unbilled
+ * (`P6V-failed-billing`). A missing or malformed block is "nothing known", not
+ * zero and not a throw.
  */
 function measuredCostOf(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) {

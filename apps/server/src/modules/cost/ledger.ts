@@ -75,19 +75,32 @@ export interface CostAmendment {
  * measured call silently.
  */
 export async function amendCost(db: Database, entry: CostAmendment): Promise<void> {
+  const match = and(
+    eq(schema.costEntries.sessionId, entry.sessionId),
+    eq(schema.costEntries.artefactKind, entry.artefactKind),
+    eq(schema.costEntries.artefactId, entry.artefactId),
+  );
+  // Exactly one row, checked before the update: a duplicate artefact row must
+  // never be bulk-overwritten with one call's total.
+  const existing = await db
+    .select({ id: schema.costEntries.id })
+    .from(schema.costEntries)
+    .where(match);
+  const [target] = existing;
+  if (existing.length !== 1 || target === undefined) {
+    throw new Error(
+      `amendCost: expected exactly one cost_entries row for ${entry.artefactKind} ${entry.artefactId}, found ${existing.length}`,
+    );
+  }
   const updated = await db
     .update(schema.costEntries)
     .set({ units: entry.units, estimatedCost: entry.estimatedCost })
-    .where(
-      and(
-        eq(schema.costEntries.sessionId, entry.sessionId),
-        eq(schema.costEntries.artefactKind, entry.artefactKind),
-        eq(schema.costEntries.artefactId, entry.artefactId),
-      ),
-    )
+    .where(eq(schema.costEntries.id, target.id))
     .returning({ id: schema.costEntries.id });
-  if (updated.length === 0) {
-    throw new Error(`amendCost: no cost_entries row for ${entry.artefactKind} ${entry.artefactId}`);
+  if (updated.length !== 1) {
+    throw new Error(
+      `amendCost: expected exactly one cost_entries row updated for ${entry.artefactKind} ${entry.artefactId}, updated ${updated.length}`,
+    );
   }
 }
 
@@ -96,8 +109,8 @@ const MICROS_PER_DOLLAR = 1_000_000;
 /**
  * Adds two six-decimal cost strings in integer micro-dollars: binary floating
  * point would drift, and a malformed string throws instead of entering a
- * ledger row as NaN. Shared by the builder's repair sum and the composer's
- * per-brief sum so the two cannot drift apart.
+ * ledger row as NaN. Used by the builder's repair sum; the composer keeps its
+ * own local helpers rather than importing the ledger (accepted duplication).
  */
 export function addCostStrings(first: string, second: string, context: string): string {
   const micros = costMicros(first, context) + costMicros(second, context);

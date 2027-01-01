@@ -643,6 +643,26 @@ describe('runDirector', () => {
     expect(invalid.refusal.code).toBe('CUE_SHEET_INVALID');
     expect(invalid.refusal.estimatedCost).toBe('0.000070');
 
+    // Production repair exhaustion (repair.ts) throws a ProviderError with no
+    // usage: there is nothing on the error to bill, so the refusal carries no
+    // cost and the call stays unbilled under P6V-failed-billing.
+    const exhausted: DirectorLlm = {
+      async complete() {
+        throw {
+          code: 'PROVIDER_SCHEMA_MISMATCH',
+          message: 'repair exhausted after 2 attempts: PROVIDER_SCHEMA_MISMATCH',
+        };
+      },
+    };
+    const unbilled = await runDirector(
+      { sceneSpec: SCENE, narrationText: NARRATION },
+      depsFor({ llm: exhausted, tts: countingTts('withWordTimings').tts }),
+    );
+    expect(unbilled.ok).toBe(false);
+    if (unbilled.ok) throw new Error('expected a refusal');
+    expect(unbilled.refusal.code).toBe('CUE_SHEET_INVALID');
+    expect(unbilled.refusal.estimatedCost).toBeUndefined();
+
     // A refusal before any call spent nothing and carries no cost.
     const noNarration = await runDirector(
       { sceneSpec: SCENE },

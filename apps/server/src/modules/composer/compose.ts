@@ -6,8 +6,6 @@ import {
   type ZodType,
 } from '@sce/contracts';
 
-import { addCostStrings } from '../cost/ledger.js';
-
 /**
  * The one method the composer needs from the text-generation port. Declared
  * structurally, not imported from `platform/llm/provider.ts`: the T18 boundary
@@ -77,6 +75,28 @@ export type ComposerResult =
   | { readonly ok: false; readonly refusal: ComposerRefusal };
 
 /**
+ * Cost strings are six-decimal numeric strings from the adapter. Summing in
+ * integer micro-dollars keeps the stage total exact — binary floating point
+ * would drift (0.1 + 0.2 + 0.06) — and a malformed string fails loudly instead
+ * of entering provenance as NaN.
+ */
+function costMicros(estimatedCost: string, context: string): number {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(estimatedCost);
+  if (match === null) {
+    throw new Error(`${context}: estimatedCost "${estimatedCost}" is not a decimal cost string`);
+  }
+  const whole = Number(match[1] ?? '0');
+  const fraction = (match[2] ?? '').padEnd(6, '0');
+  return whole * 1_000_000 + Number(fraction);
+}
+
+function costStringOf(micros: number): string {
+  const whole = Math.floor(micros / 1_000_000);
+  const fraction = String(micros % 1_000_000).padStart(6, '0');
+  return `${whole}.${fraction}`;
+}
+
+/**
  * The SceneSpec rules `SceneSpecSchema` enforces, stated in the prompt so the
  * model composes a spec the schema accepts. One module-level constant: a new
  * rule is a one-line edit, not a template hunt. The anchor-name rule exists
@@ -111,7 +131,7 @@ export async function runComposer(
 ): Promise<ComposerResult> {
   const scenes: SceneSpec[] = [];
   const briefCosts: string[] = [];
-  let estimatedCost = '0.000000';
+  let estimatedCostMicros = 0;
 
   for (const brief of plan.scenes) {
     const request = {
@@ -133,13 +153,7 @@ export async function runComposer(
       // The real schema is the boundary: model output is parsed, never trusted.
       const call = await deps.llm.complete(request, SceneSpecSchema);
       scene = call.value;
-      // Validates the cost on the call itself, so a malformed string fails
-      // before the next brief reaches the provider, as it always did.
-      estimatedCost = addCostStrings(
-        estimatedCost,
-        call.usage.estimatedCost,
-        `scene brief ${brief.index}`,
-      );
+      estimatedCostMicros += costMicros(call.usage.estimatedCost, `scene brief ${brief.index}`);
       briefCosts.push(call.usage.estimatedCost);
     } catch (error) {
       if (isProviderSchemaMismatch(error)) {
@@ -170,7 +184,7 @@ export async function runComposer(
       model: deps.model,
       promptVersion: deps.promptVersion,
       units: scenes.length,
-      estimatedCost,
+      estimatedCost: costStringOf(estimatedCostMicros),
     },
   };
 }

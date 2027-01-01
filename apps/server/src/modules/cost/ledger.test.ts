@@ -352,6 +352,39 @@ describe('recordCost', () => {
     expect(await rowsFor(sessionId)).toHaveLength(before.length);
   });
 
+  it('refuses to amend when more than one row matches, so a duplicate is never bulk-overwritten', async () => {
+    const sessionId = await aSession();
+    const sceneId = '88888888-8888-4888-8888-888888888888';
+    for (const estimatedCost of ['0.000010', '0.000011']) {
+      await recordCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: sceneId,
+        provider: 'mock',
+        model: MODEL,
+        promptVersion: PROMPT_VERSION,
+        units: 1,
+        estimatedCost,
+      });
+    }
+
+    const error = await captureFailure(() =>
+      amendCost(db, {
+        sessionId,
+        artefactKind: 'cue_sheet',
+        artefactId: sceneId,
+        units: 2,
+        estimatedCost: '0.000040',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('amendCost');
+    // Neither duplicate row changed: the guard runs before any update.
+    const rows = (await rowsFor(sessionId)).filter((row) => row.artefactId === sceneId);
+    expect(rows.map((row) => row.estimatedCost).sort()).toEqual(['0.000010', '0.000011']);
+  });
+
   it('records one note row that joins to a real notes row', async () => {
     const sessionId = await aSession();
     const { lessonId } = await seedLessonChain(sessionId);
