@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Object3D } from 'three';
 import type { WorldState } from '@sce/timeline';
-import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors';
+import type { Vec3M } from './anchors';
 import { aimFrom, type AimRefusalCode, type ArmAim, type HeadAim } from './aim';
+import { requireAnchorPositionM, type AnchorPositionMap } from './stored-layout';
 import type { WorldStore } from './world-store';
 
 /**
@@ -80,46 +81,31 @@ export function teacherAimProps(
 
 export interface TeacherProps {
   readonly store: WorldStore;
-  /** `teacher.eyes`: the point the head aim was measured from, passed by the scene. */
-  readonly headPositionM: Vec3M;
-  /** `teacher.hand.left`. */
-  readonly leftHandPositionM: Vec3M;
-  /** `teacher.hand.right`, the default hand. */
-  readonly rightHandPositionM: Vec3M;
+  /** Every anchor position for this scene; the rig and the aim read one map. */
+  readonly anchorPositionsM: AnchorPositionMap;
 }
 
 /**
  * Applies the aim to the rig each frame. The world is read through the store and
  * written into the Three.js objects directly, so no React state is involved and
- * a new gaze cue needs no remount (AGENTS.md §1.11, §5.1). The scene passes the
- * positions `aimFrom` measures from; a node left at the origin would aim from a
+ * a new gaze cue needs no remount (AGENTS.md §1.11, §5.1). The scene supplies the
+ * layout map the rig is placed with; a node left at the origin would aim from a
  * point that is not on the rig.
  */
-export function Teacher({
-  store,
-  headPositionM,
-  leftHandPositionM,
-  rightHandPositionM,
-}: TeacherProps) {
+export function Teacher({ store, anchorPositionsM }: TeacherProps) {
   const headRef = useRef<Group | null>(null);
   const handRef = useRef<Object3D | null>(null);
 
-  // One aim map for both the rig placement and `aimFrom`: the props are the
-  // authority on the three teacher anchors, so `teacher.eyes` cannot differ
-  // between the head mesh and the point the gaze is measured from.
-  const aimAnchorPositions = useMemo(
-    () => ({
-      ...ANCHOR_POSITIONS_M,
-      'teacher.eyes': headPositionM,
-      'teacher.hand.left': leftHandPositionM,
-      'teacher.hand.right': rightHandPositionM,
-    }),
-    [headPositionM, leftHandPositionM, rightHandPositionM],
-  );
+  // One map for both the rig placement and `aimFrom`: the layout is the
+  // authority on every anchor, so `teacher.eyes` cannot differ between the head
+  // mesh and the point the gaze is measured from.
+  const headPositionM = requireAnchorPositionM(anchorPositionsM, 'teacher.eyes');
+  const leftHandPositionM = requireAnchorPositionM(anchorPositionsM, 'teacher.hand.left');
+  const rightHandPositionM = requireAnchorPositionM(anchorPositionsM, 'teacher.hand.right');
 
   useFrame(() => {
     const world = store.getSnapshot();
-    const aimProps = teacherAimProps(world, aimAnchorPositions);
+    const aimProps = teacherAimProps(world, anchorPositionsM);
 
     const head = headRef.current;
     if (head !== null) {

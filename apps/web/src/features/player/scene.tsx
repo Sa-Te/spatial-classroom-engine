@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from 'three';
 import type { DirectionalLight } from 'three';
-import { ANCHOR_POSITIONS_M, type Vec3M } from './anchors';
+import type { Vec3M } from './anchors';
 import { cameraPose } from './scene-description';
 import {
   createReferenceScene,
@@ -12,6 +12,7 @@ import {
   type ReferenceSceneDescription,
   type SurfaceDescription,
 } from './reference-scene';
+import { requireAnchorPositionM, type AnchorPositionMap } from './stored-layout';
 import { Teacher } from './teacher';
 import type { WorldStore } from './world-store';
 
@@ -26,12 +27,18 @@ const UNLIT_LIGHT_POSITION_M: Vec3M = [0, 1, 0];
  * component reads the world store once per frame and writes into the Three.js
  * objects directly, so React renders at UI frequency only (AGENTS.md §1.11).
  */
-export function ReferenceScene({ store }: { readonly store: WorldStore }) {
+export function ReferenceScene({
+  store,
+  anchorPositionsM,
+}: {
+  readonly store: WorldStore;
+  readonly anchorPositionsM: AnchorPositionMap;
+}) {
   const description = useMemo(() => createReferenceScene(store.getSnapshot()), [store]);
 
   return (
     <Canvas>
-      <SceneContents store={store} description={description} />
+      <SceneContents store={store} description={description} anchorPositionsM={anchorPositionsM} />
     </Canvas>
   );
 }
@@ -39,9 +46,11 @@ export function ReferenceScene({ store }: { readonly store: WorldStore }) {
 function SceneContents({
   store,
   description,
+  anchorPositionsM,
 }: {
   readonly store: WorldStore;
   readonly description: ReferenceSceneDescription;
+  readonly anchorPositionsM: AnchorPositionMap;
 }) {
   const lightRef = useRef<DirectionalLight | null>(null);
   // `get` reads the renderer's own mutable scene root once per frame; the camera
@@ -68,7 +77,7 @@ function SceneContents({
         camera.fov = pose.fovDeg;
         camera.updateProjectionMatrix();
       }
-      const targetM = ANCHOR_POSITIONS_M[pose.target];
+      const targetM = requireAnchorPositionM(anchorPositionsM, pose.target);
       camera.lookAt(targetM[0], targetM[1], targetM[2]);
     }
   });
@@ -79,14 +88,13 @@ function SceneContents({
         <object3D key={anchor.name} name={anchor.name} position={anchor.positionM} />
       ))}
       {description.surfaces.map((surface) => (
-        <Surface key={surface.anchor} surface={surface} />
+        <Surface
+          key={surface.anchor}
+          surface={surface}
+          positionM={requireAnchorPositionM(anchorPositionsM, surface.anchor)}
+        />
       ))}
-      <Teacher
-        store={store}
-        headPositionM={ANCHOR_POSITIONS_M['teacher.eyes']}
-        leftHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.left']}
-        rightHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.right']}
-      />
+      <Teacher store={store} anchorPositionsM={anchorPositionsM} />
       <directionalLight
         ref={lightRef}
         intensity={description.light.intensity}
@@ -96,9 +104,13 @@ function SceneContents({
   );
 }
 
-function Surface({ surface }: { readonly surface: SurfaceDescription }) {
-  const positionM = ANCHOR_POSITIONS_M[surface.anchor];
-
+function Surface({
+  surface,
+  positionM,
+}: {
+  readonly surface: SurfaceDescription;
+  readonly positionM: Vec3M;
+}) {
   return (
     <mesh position={positionM}>
       {surface.geometry === 'sphere' ? (

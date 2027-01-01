@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '@sce/timeline';
@@ -15,6 +15,15 @@ function sourceOf(file: string): string {
   const source = readFileSync(join(PLAYER_DIR, file), 'utf8');
   expect(source.length, `${file} read as empty`).toBeGreaterThan(0);
   return source;
+}
+
+/** Every non-test player source, so the reference-reader guard cannot miss one. */
+function playerSourceNames(): string[] {
+  return readdirSync(PLAYER_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .filter((name) => /\.(ts|tsx)$/.test(name) && !/\.test\.(ts|tsx)$/.test(name))
+    .sort();
 }
 
 const POSITIONS: Readonly<Record<string, Vec3M>> = {
@@ -133,7 +142,7 @@ describe('teacher.tsx source boundaries', () => {
   it('does no geometry, anchor lookup or React state; it only applies the result', () => {
     const source = sourceOf('teacher.tsx');
     expect(source).not.toMatch(/Math\.(atan2|sin|cos|tan|asin|acos)/);
-    expect(source).not.toContain('ANCHOR_POSITIONS_M[');
+    expect(source).not.toContain('ANCHOR_POSITIONS_M');
     expect(source).not.toMatch(/Object\.hasOwn/);
     expect(source).not.toMatch(/\.find\(/);
     expect(source).not.toContain('useState');
@@ -148,11 +157,12 @@ describe('teacher.tsx source boundaries', () => {
 
   it('places the rig from the anchor positions the scene passes, never from the origin', () => {
     const scene = sourceOf('scene.tsx');
-    expect(scene).toContain("headPositionM={ANCHOR_POSITIONS_M['teacher.eyes']}");
-    expect(scene).toContain("leftHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.left']}");
-    expect(scene).toContain("rightHandPositionM={ANCHOR_POSITIONS_M['teacher.hand.right']}");
+    expect(scene).toContain('anchorPositionsM={anchorPositionsM}');
 
     const teacher = sourceOf('teacher.tsx');
+    expect(teacher).toContain("requireAnchorPositionM(anchorPositionsM, 'teacher.eyes')");
+    expect(teacher).toContain("requireAnchorPositionM(anchorPositionsM, 'teacher.hand.left')");
+    expect(teacher).toContain("requireAnchorPositionM(anchorPositionsM, 'teacher.hand.right')");
     expect(teacher).toContain('position={[headPositionM[0], headPositionM[1], headPositionM[2]]}');
     expect(teacher).toContain('selectedHandPositionM(');
   });
@@ -163,4 +173,58 @@ describe('teacher.tsx source boundaries', () => {
       expect(sourceOf(file)).not.toMatch(/shadowLength|cameraTransition|diveThrough|DomFallback/);
     },
   );
+});
+
+describe('anchor positions enter the renderer only through the supplied map', () => {
+  // The ten signed positions live in anchors.ts, are read by the reference
+  // scene description and by the pure stored layout, and are handed to the
+  // renderer by the /player reference surface. No other component reads the
+  // reference constant directly (P6W-stored-layout-guard).
+  const REFERENCE_READERS = [
+    'anchors.ts',
+    'reference-scene.ts',
+    'stored-layout.ts',
+    'player-surface.tsx',
+  ];
+
+  it('scans a non-vacuous set of player sources', () => {
+    const sources = playerSourceNames();
+    expect(sources.length).toBeGreaterThan(3);
+    for (const name of ['scene.tsx', 'teacher.tsx', 'player-surface.tsx']) {
+      expect(sources).toContain(name);
+    }
+  });
+
+  it('forbids ANCHOR_POSITIONS_M in scene.tsx, teacher.tsx and every other non-reference component', () => {
+    const sources = playerSourceNames();
+    expect(sources.length).toBeGreaterThan(3);
+    for (const name of sources) {
+      if (REFERENCE_READERS.includes(name)) {
+        continue;
+      }
+      const source = sourceOf(name);
+      expect(source.length, `${name} read as empty`).toBeGreaterThan(0);
+      expect(
+        source.includes('ANCHOR_POSITIONS_M'),
+        `${name} reads the reference anchor map directly`,
+      ).toBe(false);
+    }
+  });
+
+  it('has the reference surface supply the map and both renderer components take it as a prop', () => {
+    const surface = sourceOf('player-surface.tsx');
+    expect(surface).toContain("import { ANCHOR_POSITIONS_M } from './anchors'");
+    expect(surface).toContain('anchorPositionsM={ANCHOR_POSITIONS_M}');
+    expect(surface).toContain('<ReferenceScene');
+
+    const scene = sourceOf('scene.tsx');
+    expect(scene).toContain('anchorPositionsM: AnchorPositionMap');
+    expect(scene).toContain('requireAnchorPositionM(anchorPositionsM, pose.target)');
+    expect(scene).not.toContain('ANCHOR_POSITIONS_M');
+
+    const teacher = sourceOf('teacher.tsx');
+    expect(teacher).toContain('anchorPositionsM: AnchorPositionMap');
+    expect(teacher).toContain('teacherAimProps(world, anchorPositionsM)');
+    expect(teacher).not.toContain('ANCHOR_POSITIONS_M');
+  });
 });
