@@ -1,12 +1,12 @@
 # TASKS
 
-Phase: **P6V — real provider seam (complete, 2027-01-01)**
+Phase: **P6W — learner flow in the browser (agreed, T80 first)**
 
-Phase definition of done: `docs/ROADMAP.md` P6V, with the frozen decisions recorded in its "Frozen decisions (human, 2026-12-31)". P6's exit evidence stays recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
+Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recorded in its "Frozen decisions (human, 2027-01-01)". P6's and P6V's exit evidence stay recorded in `docs/ROADMAP.md`. The frozen decisions govern every task below; a task that contradicts one is wrong, not the decision.
 
-**P6V is complete (agreed 2026-12-31; closed 2027-01-01): eight task records (T77 to T79F) are complete and merged; T77 was the first task. P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
+**P6W is seven tasks (T80 to T86); T80 is the first task. P6V is complete (agreed 2026-12-31; closed 2027-01-01); P6 is closed (2026-12-20); P5 is closed (2026-12-19).**
 
-**P7 remains unsigned and its task numbering starts after P6V; P8 is recorded and unsigned with no task number.**
+**P7 remains unsigned and its task numbering starts at T87; P8 is recorded and unsigned with no task number.**
 
 **P2 is complete (human, 2026-12-05).**
 
