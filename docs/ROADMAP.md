@@ -817,6 +817,7 @@ A green `evals` job is a structural result, not a quality score.
 | P6W-voice | P6W plays a silent lesson. TTS stays MockTtsProvider, no audio element exists, narration is visible text, and captions remain not-yet-applicable. A real TTS vendor is a separately signed ADR because TtsProvider carries timings and no audio. |
 | P6W-goldens | player-at-1000.png (20,628 bytes) and player-at-4600.png (20,365 bytes) must remain byte-identical. Any pixel difference stops the task and requests a fresh human sign-off; goldens are never regenerated to make a test pass. |
 | P6W-tasks | P6W is seven tasks: T80 the stored-lesson read and pure playlist, T81 the sequenced tutor bound, T82 the build panel and CORS header, T83 the stored-scene layout, T84 the stored-lesson player, T85 the session page integration, T86 the learner-flow evidence. P7 numbering therefore starts at T87. |
+| P6W-tutor-bound-reuse | The server's lesson bound is computed by calling buildLessonPlaylist from @sce/timeline and reading its durationMs, so the server bound and the client playlist agree on one sum by construction rather than by two implementations of the same arithmetic. The tutor's resume bound (TUTOR_RESUME_OUT_OF_RANGE, 422) and the question atMs bound (VALIDATION_FAILED, 400) both read that one number. |
 
 ## P7 — Deploy and first public release
 
