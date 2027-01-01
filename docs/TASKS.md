@@ -18,7 +18,25 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T83 — The deterministic stored-scene layout and the parameterised renderer
+
+- **Status:** ready
+- **Files:** apps/web/src/features/player/stored-layout.ts (new), apps/web/src/features/player/stored-layout.test.ts (new), apps/web/src/features/player/scene.tsx, apps/web/src/features/player/teacher.tsx, apps/web/src/features/player/scene-description.ts, apps/web/src/features/player/player-surface.tsx and its test, apps/web/src/features/player/teacher.test.tsx and any other player test whose source scan changes, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §11, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change; no server, route, session page, composer or validator change; no camera pose, framing, template, CSS or light change.
+- **Done when:**
+  - `stored-layout.ts` exports `buildStoredSceneLayout(sceneSpec)` returning an anchor position map covering all ten signed anchors plus every anchor the spec declares, and placeholder positions for every declared object (id and kind). It is pure: no `Math.random`, no `Date` or `performance`, no DOM import; a source scan over the new module proves it.
+  - All ten signed anchors are present in the returned map at exactly their reference positions whether or not the spec declares them, asserted for a spec that declares none of them.
+  - A declared anchor whose name is one of the ten maps to the reference position byte-for-byte.
+  - Every other declared anchor gets a finite slot: no NaN, no Infinity, distinct from every other anchor and from the signed ten, stable across two calls with the same spec, and identical when the spec's anchors are declared in a different order.
+  - Declared objects receive finite, distinct, deterministic positions ordered by kind then id, and are order-independent the same way.
+  - `scene.tsx` and `teacher.tsx` take the map as a parameter; no component under `apps/web/src/features/player` except the reference surface that supplies the map imports `ANCHOR_POSITIONS_M` or the reference scene spec. The existing guard is updated, not deleted: a temporary re-import of `ANCHOR_POSITIONS_M` into `teacher.tsx` must make it fail.
+  - The `/player` reference surface passes the reference map, and the rendered output is unchanged: the two signed goldens stay byte-identical and `e2e/player.spec.ts` passes with no regeneration.
+  - No camera pose, framing, template literal, CSS or light value changes. No contract, schema, server, database, route, session page, composer prompt or validator change. T84 and T85 are not started.
+  - `docs/ROADMAP.md` P6W frozen decisions carry the four T83 rows verbatim; `docs/TECHNICAL_DESIGN.md` §11 records the layout contract, the signed-ten rule, the slot rule and that P8 owns appearance. No §19 change is expected because this task adds no control.
+- **Out of scope:** stored-lesson player/mount (T84), session page integration (T85), any camera/framing/CSS/light/template change, validator/composer/contracts/server changes, dependencies, T84+.
+- **Proving command:** `pnpm --filter @sce/web exec vitest run src/features/player/stored-layout.test.ts src/features/player/player-surface.test.tsx src/features/player/teacher.test.tsx && pnpm typecheck && pnpm format:check && pnpm build && pnpm --filter @sce/web exec playwright test e2e/player.spec.ts`
+- **Skill:** test-driven-development, then frontend-ui-engineering.
+- **Estimated:** about 220 non-test lines. If the extraction puts it over 300, stop and report before writing code; the only sensible split is T83A (the pure layout module and its tests) and T83B (the renderer parameterisation and the golden guard).
 
 ## In Review
 

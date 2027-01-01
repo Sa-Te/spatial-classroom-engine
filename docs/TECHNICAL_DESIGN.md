@@ -813,13 +813,53 @@ type AimResult =
   props the component tree receives, and `useFrame` writes the head rotation from
   degrees→radians and one arm `lookAt` into refs, with no React state. It resolves
   no anchor and computes no geometry; a refusal leaves both nodes neutral. The
-  scene passes the rig positions it owns — `headPositionM` from `teacher.eyes` and
-  both hand anchors — so the head group is placed there and the hand node at the
-  anchor `WorldState.teacher.hand` selects (right when `null`); a node left at the
-  origin would aim from a point that is not on the rig. The head Euler is order
-  `'YXZ'` with a negated yaw, because `atan2(dx, -dz)` is positive toward +X while
-  a positive rotation about +Y turns -Z toward -X (ADR 0007): yaw before pitch,
-  opposite sign, or the head turns away from its target.
+  scene supplies the anchor position map, and `teacher.tsx` reads `teacher.eyes`
+  and both hand anchors from that same map, so the head group is placed at
+  `teacher.eyes` and the hand node at the anchor `WorldState.teacher.hand`
+  selects (right when `null`); a node left at the origin would aim from a point
+  that is not on the rig. The head Euler is order `'YXZ'` with a negated yaw,
+  because `atan2(dx, -dz)` is positive toward +X while a positive rotation about
+  +Y turns -Z toward -X (ADR 0007): yaw before pitch, opposite sign, or the head
+  turns away from its target.
+
+**The stored-scene layout (T83).** `stored-layout.ts` exports the pure
+`buildStoredSceneLayout(sceneSpec: SceneSpec): StoredSceneLayout` beside the
+reference anchor map, as plain data with no renderer, DOM, clock or randomness:
+
+```ts
+interface StoredSceneLayout {
+  readonly anchorPositionsM: Readonly<Record<string, Vec3M>>;
+  readonly objectPositions: readonly {
+    id: string;
+    kind: 'sphere' | 'line' | 'label' | 'still';
+    positionM: Vec3M;
+  }[];
+}
+```
+
+- **Signed-ten rule.** The returned `anchorPositionsM` always contains all ten
+  signed anchors at exactly their `ANCHOR_POSITIONS_M` reference positions,
+  whether or not the `SceneSpec` declares them, because the camera poses and the
+  teacher aim read them. A declared anchor whose name is one of the ten reuses
+  that exact position; a declared anchor outside the ten never replaces or
+  shadows one.
+- **Slot rule.** Declared anchors that are not among the ten get deterministic
+  slots ordered by sorted name (code-unit order, no locale), fixed spacing, placed
+  clear of the signed positions, finite and distinct from one another and from
+  the ten. Declared objects get one placement each ordered by kind then id by the
+  same rule. Reversing the spec's declaration order returns an identical layout.
+- **Lookup table, not draw list.** Signed anchors the spec does not declare are
+  in the map for camera and teacher aim, but they are not drawn as scene art; the
+  reference draw path is unchanged. `requireAnchorPositionM` throws on an anchor
+  absent from the map rather than inventing a position.
+- **Parameterised renderer.** `scene.tsx` and `teacher.tsx` read every anchor
+  position from a supplied `anchorPositionsM` map instead of importing
+  `ANCHOR_POSITIONS_M`; `/player`'s reference surface passes the existing
+  reference map, so its rendered pixels are unchanged. Camera poses and framing
+  are not changed to suit stored scenes, and the source guard forbids any other
+  non-reference player component from reading the reference constant directly.
+- **P8 owns appearance.** The slots are placeholders, not art: no contract or
+  schema change, and visual styling of stored scenes remains P8's.
 
 ### 11.1  Deixis mechanics
 

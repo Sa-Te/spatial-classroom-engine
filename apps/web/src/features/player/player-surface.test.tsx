@@ -131,6 +131,10 @@ describe('the /player route and surface stay offline and call no executor', () =
     const source = sourceOf('src/features/player/player-surface.tsx');
 
     expect(source).toContain('ReferenceScene');
+    // The reference surface is the one component that supplies the signed
+    // anchor map; the renderer takes it as a prop (P6W-stored-layout-renderer).
+    expect(source).toContain("import { ANCHOR_POSITIONS_M } from './anchors'");
+    expect(source).toContain('anchorPositionsM={ANCHOR_POSITIONS_M}');
     expect(source).toContain('DomFallback');
     expect(source).toContain('createDriftReporter');
     expect(source).toContain('subscribeFrames');

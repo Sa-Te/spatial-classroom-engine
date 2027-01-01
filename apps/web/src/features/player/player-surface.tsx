@@ -17,6 +17,7 @@ import {
   referenceUtterances,
 } from '../../../../../packages/timeline/fixtures/reference-scene';
 import styles from '@/app/player/player.module.css';
+import { ANCHOR_POSITIONS_M } from './anchors';
 import { announce, type AnnouncementInput } from './announcements';
 import { DomFallback } from './dom-fallback';
 import { createDriftReporter, summarizePlaybackDrift, type PlaybackDriftReport } from './drift';
@@ -279,7 +280,7 @@ function LiveSession({ onRestart }: { readonly onRestart: () => void }) {
   return (
     <>
       <div className={styles.stage}>
-        <ReferenceScene store={store} />
+        <ReferenceScene store={store} anchorPositionsM={ANCHOR_POSITIONS_M} />
       </div>
       <div className={styles.controls}>
         <DomFallback
@@ -335,7 +336,7 @@ function InstantPlayer({ atMs }: { readonly atMs: number }) {
   return (
     <>
       <div className={styles.stage}>
-        <ReferenceScene store={store} />
+        <ReferenceScene store={store} anchorPositionsM={ANCHOR_POSITIONS_M} />
       </div>
       <div className={styles.controls}>
         <DomFallback
