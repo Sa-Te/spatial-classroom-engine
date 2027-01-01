@@ -21,7 +21,7 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 ### T82 — Build trigger, SSE progress panel and the CORS Last-Event-ID header
 
 - **Status:** ready
-- **Files:** apps/web/src/features/learner/learner-api.ts, apps/web/src/features/learner/learner-api.test.ts, apps/web/src/features/learner/build-events.ts (new), apps/web/src/features/learner/build-events.test.ts (new), apps/web/src/features/learner/build-panel.tsx (new), apps/web/src/features/learner/build-panel.test.tsx (new), apps/web/src/app/sessions/[sessionId]/page.tsx, apps/server/src/app.ts, apps/server/src/app.cors.test.ts, apps/web/e2e/a11y.spec.ts, apps/web/e2e/session-layout.spec.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §14 and §19, docs/TASKS.md.
+- **Files:** apps/web/src/features/learner/learner-api.ts, apps/web/src/features/learner/learner-api.test.ts, apps/web/src/features/learner/build-events.ts (new), apps/web/src/features/learner/build-events.test.ts (new), apps/web/src/features/learner/build-panel.tsx (new), apps/web/src/features/learner/build-panel.test.tsx (new), apps/web/src/app/sessions/[sessionId]/page.tsx, apps/web/src/features/learner/ask-panel.test.tsx, apps/web/src/features/learner/learner-entry.test.tsx, apps/server/src/app.ts, apps/server/src/app.cors.test.ts, apps/web/e2e/a11y.spec.ts, apps/web/e2e/session-layout.spec.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §14 and §19, docs/TASKS.md.
 - **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change; new web build panel + parser + CORS allowed header; no player mount, no lesson playback.
 - **Done when:**
   - `startBuild(sessionId)` in `learner-api.ts` posts `POST /api/v1/sessions/:id/build` with the existing base URL and single envelope parser, returning a typed outcome: 202 started, 409 `BUILD_ALREADY_RUNNING` as the attach signal, 400/404 with the error code, and a generic network failure. No second fetch helper and no second error parser.
@@ -128,6 +128,7 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 - **T80 carried low (2027-01-01):** a zero-duration last scene returns `localMs 0` at `atMs === totalMs`, a tension with §10.6's "a zero-duration scene owns no instant"; no fixture exercises it and the closed-total rule otherwise defines the edge.
 - **T80 test-load observation (2027-01-01):** one full `pnpm test` run timed out two existing web tests (`ask-panel`, `learner-entry`) under parallel load while web alone (248 tests) and a full `pnpm verify` rerun were green with no test changed; recorded, not a defect claim.
 - **T82 control-list update (2027-01-01):** the new `Build lesson` control changes the tab order and control lists asserted by `a11y.spec.ts` and `session-layout.spec.ts`; both specs are updated in T82 for the new control and no existing assertion is dropped or weakened.
+- **T82 overage waiver (human, 2027-01-01):** the non-test extraction was 395 raw added lines (~353 non-blank) over the 300-line gate; the human waived the pre-approved T82A/T82B split and accepted one PR, still inside the ~400-line PR policy. The two out-of-list test files (`ask-panel.test.tsx`, `learner-entry.test.tsx`) are in T82's Files list and TD §14 as source-scan allowlist/scoping updates with existing assertions intact.
 
 ## Done
 
