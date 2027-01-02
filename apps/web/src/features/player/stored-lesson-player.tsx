@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import type { LessonView, SceneSpec } from '@sce/contracts';
 import {
   buildLessonPlaylist,
@@ -89,6 +96,7 @@ interface SceneSessionProps {
   readonly startLocalMs?: number;
   readonly autoPlay: boolean;
   readonly narration: string;
+  readonly sceneIndicator: ReactNode;
   readonly boundary: StoredSceneBoundary;
   readonly scheduler: FrameScheduler;
   readonly clock?: Clock;
@@ -103,6 +111,7 @@ function SceneSession({
   startLocalMs,
   autoPlay,
   narration,
+  sceneIndicator,
   boundary: Boundary,
   scheduler,
   clock,
@@ -148,6 +157,7 @@ function SceneSession({
         error={error}
         narrationText={narration}
         manipulables={scene.sceneSpec.manipulables}
+        sceneIndicator={sceneIndicator}
         store={store}
         announcement={announcement}
         onPlay={() => {
@@ -164,7 +174,15 @@ function SceneSession({
   );
 }
 
-export function StoredLessonPlayer({
+/**
+ * A lesson is fixed for one mounted player: a new lesson id or version keys a
+ * fresh body, so position, playing and the active SceneSession never carry over.
+ */
+export function StoredLessonPlayer(props: StoredLessonPlayerProps) {
+  return <LessonPlayerBody key={`${props.lesson.id}:${props.lesson.version}`} {...props} />;
+}
+
+function LessonPlayerBody({
   lesson,
   atMs,
   scene: SceneBoundary = StoredScene,
@@ -216,25 +234,27 @@ export function StoredLessonPlayer({
     throw new Error(`the lesson playlist has no scene at index ${position.sceneIndex}`);
   }
 
+  const sceneIndicator = (
+    <p data-scene-index={position.sceneIndex} data-local-ms-at-entry={position.entryLocalMs}>
+      Scene {position.sceneIndex + 1} of {total}
+    </p>
+  );
+
   return (
-    <>
-      <p data-scene-index={position.sceneIndex} data-local-ms-at-entry={position.entryLocalMs}>
-        Scene {position.sceneIndex + 1} of {total}
-      </p>
-      <SceneSession
-        key={`${position.runKey}-${position.sceneIndex}`}
-        scene={activeScene}
-        last={position.sceneIndex === total - 1}
-        startLocalMs={position.startLocalMs}
-        autoPlay={playing}
-        narration={narrationLines[position.sceneIndex] ?? ''}
-        boundary={SceneBoundary}
-        scheduler={scheduler}
-        clock={clock}
-        onPlayingChange={setPlaying}
-        onSceneEnd={onSceneEnd}
-        onRestart={onRestart}
-      />
-    </>
+    <SceneSession
+      key={`${position.runKey}-${position.sceneIndex}`}
+      scene={activeScene}
+      last={position.sceneIndex === total - 1}
+      startLocalMs={position.startLocalMs}
+      autoPlay={playing}
+      narration={narrationLines[position.sceneIndex] ?? ''}
+      sceneIndicator={sceneIndicator}
+      boundary={SceneBoundary}
+      scheduler={scheduler}
+      clock={clock}
+      onPlayingChange={setPlaying}
+      onSceneEnd={onSceneEnd}
+      onRestart={onRestart}
+    />
   );
 }

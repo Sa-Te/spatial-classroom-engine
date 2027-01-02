@@ -31,6 +31,7 @@ import { createStoredSceneDescription } from './stored-scene-description';
 const PLAYER_DIR = join(process.cwd(), 'src/features/player');
 
 const LESSON_ID = '0f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
+const OTHER_LESSON_ID = '2f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f72';
 const SESSION_ID = '1f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f71';
 const READY_AT = '2027-01-01T00:00:00.000Z';
 
@@ -161,11 +162,14 @@ function rawScene({
   };
 }
 
-function rawLesson(scenes: readonly unknown[]) {
+function rawLesson(
+  scenes: readonly unknown[],
+  meta: { readonly id?: string; readonly version?: number } = {},
+) {
   return {
-    id: LESSON_ID,
+    id: meta.id ?? LESSON_ID,
     sessionId: SESSION_ID,
-    version: 1,
+    version: meta.version ?? 1,
     readyAt: READY_AT,
     plan: PLAN,
     scenes,
@@ -205,6 +209,33 @@ function lesson(): LessonView {
         lines: [{ suffix: 'u1', text: SCENE_THREE_TEXT }],
       }),
     ]),
+  );
+}
+
+/** A different lesson: new id/version, two scenes of 500 ms and 700 ms. */
+function otherLesson(): LessonView {
+  return LessonViewSchema.parse(
+    rawLesson(
+      [
+        rawScene({
+          index: 0,
+          idea: 'New opening',
+          sceneId: 'scene-new-one',
+          durationMs: 500,
+          framing: 'closeUpFace',
+          lines: [{ suffix: 'u1', text: 'A new lesson opens.' }],
+        }),
+        rawScene({
+          index: 1,
+          idea: 'New close',
+          sceneId: 'scene-new-two',
+          durationMs: 700,
+          framing: 'overShoulderBoard',
+          lines: [{ suffix: 'u1', text: 'A new lesson closes.' }],
+        }),
+      ],
+      { id: OTHER_LESSON_ID, version: 2 },
+    ),
   );
 }
 
@@ -257,7 +288,7 @@ function mountPlayer(overrides: Partial<StoredLessonPlayerProps> = {}) {
       {...overrides}
     />,
   );
-  return { clock, scheduler, boundaries, view };
+  return { clock, scheduler, boundaries, placeholderScene: PlaceholderScene, view };
 }
 
 function latestBoundary(boundaries: readonly StoredSceneBoundaryProps[]): StoredSceneBoundaryProps {
@@ -320,6 +351,9 @@ describe('StoredLessonPlayer playback', () => {
     expect(sceneIndicator().textContent).toBe('Scene 1 of 3');
     expect(sceneIndicator().dataset.sceneIndex).toBe('0');
     expect(sceneIndicator().dataset.localMsAtEntry).toBe('0');
+    expect(screen.getByRole('region', { name: 'Lesson player' }).contains(sceneIndicator())).toBe(
+      true,
+    );
     expect(activeSceneId()).toBe('scene-one');
     expect(screen.getByRole('button', { name: 'Play' })).toHaveAttribute('data-status', 'idle');
     expect(screen.getByRole('button', { name: 'Restart' })).toBeInTheDocument();
@@ -453,6 +487,37 @@ describe('StoredLessonPlayer playback', () => {
     step(clock, scheduler, 250);
     expect(restartedStore.getSnapshot().atMs).toBe(250);
     expect(restartedStore.getSnapshot().camera.framing).toBe('wideSideProfile');
+  });
+
+  it('remounts fresh at scene 0 of the new lesson when the lesson prop changes', () => {
+    const { clock, scheduler, boundaries, placeholderScene, view } = mountPlayer();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    step(clock, scheduler, 500);
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveAttribute('data-status', 'playing');
+    expect(sceneIndicator().textContent).toBe('Scene 1 of 3');
+
+    view.rerender(
+      <StoredLessonPlayer
+        lesson={otherLesson()}
+        scene={placeholderScene}
+        scheduler={scheduler}
+        clock={clock}
+      />,
+    );
+
+    expect(sceneIndicator().textContent).toBe('Scene 1 of 2');
+    expect(sceneIndicator().dataset.sceneIndex).toBe('0');
+    expect(sceneIndicator().dataset.localMsAtEntry).toBe('0');
+    expect(activeSceneId()).toBe('scene-new-one');
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveAttribute('data-status', 'idle');
+    expect(scheduler.pendingCount).toBe(0);
+    expect(paragraphWith('A new lesson opens.')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    step(clock, scheduler, 250);
+    const newStore = latestBoundary(boundaries).store;
+    expect(newStore.getSnapshot().atMs).toBe(250);
+    expect(newStore.getSnapshot().camera.framing).toBe('closeUpFace');
   });
 });
 

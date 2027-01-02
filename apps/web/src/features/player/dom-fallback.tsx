@@ -1,6 +1,7 @@
 'use client';
 
 import type { Manipulable } from '@sce/contracts';
+import type { ReactNode } from 'react';
 import type { PlayerError } from '@sce/timeline';
 import { ManipulableControl } from './manipulable';
 import type { PlayerStatus } from './use-player';
@@ -23,6 +24,8 @@ export interface DomFallbackProps {
    * `manipulable` when both are supplied; absent and empty both render none.
    */
   readonly manipulables?: readonly Manipulable[];
+  /** Optional scene position text rendered at the top of the Lesson player landmark (T84). */
+  readonly sceneIndicator?: ReactNode;
   readonly store: WorldStore;
   readonly announcement: string | null;
   readonly onPlay: () => void;
@@ -46,6 +49,7 @@ export function DomFallback({
   narrationText,
   manipulable,
   manipulables,
+  sceneIndicator,
   store,
   announcement,
   onPlay,
@@ -57,6 +61,7 @@ export function DomFallback({
 
   return (
     <section aria-label="Lesson player">
+      {sceneIndicator}
       <button type="button" data-status={status} onClick={playing ? onPause : onPlay}>
         {playLabel(status)}
       </button>
