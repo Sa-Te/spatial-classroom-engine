@@ -16,7 +16,13 @@ export interface DomFallbackProps {
   readonly status: PlayerStatus;
   readonly error: PlayerError | null;
   readonly narrationText: string;
-  readonly manipulable: Manipulable;
+  /** One reusable parameter control; the reference surface still passes one. */
+  readonly manipulable?: Manipulable;
+  /**
+   * The active scene's whole list, one control each (T84). Wins over
+   * `manipulable` when both are supplied; absent and empty both render none.
+   */
+  readonly manipulables?: readonly Manipulable[];
   readonly store: WorldStore;
   readonly announcement: string | null;
   readonly onPlay: () => void;
@@ -39,6 +45,7 @@ export function DomFallback({
   error,
   narrationText,
   manipulable,
+  manipulables,
   store,
   announcement,
   onPlay,
@@ -46,6 +53,7 @@ export function DomFallback({
   onRestart,
 }: DomFallbackProps) {
   const playing = status === 'playing';
+  const controls = manipulables ?? (manipulable === undefined ? [] : [manipulable]);
 
   return (
     <section aria-label="Lesson player">
@@ -55,7 +63,9 @@ export function DomFallback({
       <button type="button" onClick={onRestart}>
         Restart
       </button>
-      <ManipulableControl manipulable={manipulable} store={store} />
+      {controls.map((control) => (
+        <ManipulableControl key={control.parameter} manipulable={control} store={store} />
+      ))}
       <p>{narrationText}</p>
       {error !== null ? <p>Playback error: {error.message}</p> : null}
       <div role="status" aria-live="polite">
