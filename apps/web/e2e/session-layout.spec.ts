@@ -19,6 +19,7 @@ const ASK_PATH = join(WEB_ROOT, 'src/features/learner/ask-panel.tsx');
 const NOTES_PATH = join(WEB_ROOT, 'src/features/learner/notes-view.tsx');
 const MODERATION_PATH = join(WEB_ROOT, 'src/features/learner/moderation-controls.tsx');
 const BUILD_PANEL_PATH = join(WEB_ROOT, 'src/features/learner/build-panel.tsx');
+const SESSION_WRAPPER_PATH = join(WEB_ROOT, 'src/features/learner/session-wrapper.tsx');
 
 const SESSION_ID = '6f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f70';
 const ANSWER_ID = '0f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f71';
@@ -92,6 +93,78 @@ function noteView(): unknown {
   };
 }
 
+function lessonScene(index: number, sceneId: string, durationMs: number, text: string): unknown {
+  return {
+    id: `00000000-0000-4000-8000-0000000000${String(index).padStart(2, '0')}`,
+    index,
+    idea: text,
+    sceneSpec: {
+      schemaVersion: 1,
+      sceneId,
+      anchors: ['sun', 'earth.patch'],
+      objects: [{ id: 'earth', kind: 'sphere' }],
+      lights: [{ id: 'sun', kind: 'sun' }],
+      manipulables: [],
+    },
+    cueSheet: {
+      schemaVersion: 1,
+      sceneId,
+      utterances: [{ id: `${sceneId}:u1`, text, voiceId: 'teacher.maya' }],
+      cues: [
+        {
+          id: `c-lock-${sceneId}`,
+          track: 'camera',
+          primitive: 'camera.lockOff',
+          params: { framing: 'mediumFront' },
+          at: { offsetMs: 0 },
+          motivation: 'hold the framing while the scene is explained',
+        },
+        {
+          id: `c-hold-${sceneId}`,
+          track: 'learner',
+          primitive: 'learner.holdSilence',
+          at: { offsetMs: 0 },
+          params: { ms: durationMs },
+        },
+      ],
+    },
+    utterances: [
+      { utteranceId: `${sceneId}:u1`, text, startMs: 0, durationMs: 300, wordTimings: null },
+    ],
+  };
+}
+
+/** T85: a playable stored lesson so the ready state is the asserted surface. */
+function lessonView(): unknown {
+  return {
+    id: LESSON_ID,
+    sessionId: SESSION_ID,
+    version: 1,
+    readyAt: GENERATED_AT,
+    plan: {
+      schemaVersion: 1,
+      id: 'plan-seasons',
+      evidencePacketId: PACKET_ID,
+      topic: { id: 'topic-seasons', rawText: 'Why does Earth have seasons?' },
+      audience: {
+        ageBand: '16+',
+        readingLevel: 'intro',
+        priorKnowledge: 'none',
+        pace: 'standard',
+      },
+      title: NOTE_TITLE,
+      objective: 'The learner can say that Earth’s tilt changes the noon Sun.',
+      estimatedMinutes: 6,
+      arc: { setup: ['tilt'], confrontation: ['seasons'], resolution: ['evidence'] },
+      scenes: [],
+    },
+    scenes: [
+      lessonScene(0, 'scene-one', 1_000, 'Scene one sets the room.'),
+      lessonScene(1, 'scene-two', 1_200, 'The axis tilts, so the light spreads.'),
+    ],
+  };
+}
+
 interface StubCounts {
   questions: number;
   notes: number;
@@ -116,21 +189,15 @@ async function stubSessionApi(page: Page): Promise<StubCounts> {
       await route.fulfill({ status: 204, headers: corsHeaders });
       return;
     }
-    // T82: the build panel probes getLesson on mount; 404 LESSON_NOT_READY
-    // leaves it in the not-built state with the Build lesson button.
+    // T82: the build panel probes getLesson on mount; T85 moves the probe into
+    // the session wrapper, and this spec answers 200 with a fixture lesson so the
+    // ready state's player and panels are the asserted surface.
     if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
       counts.lesson += 1;
       await route.fulfill({
-        status: 404,
+        status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          error: {
-            code: 'LESSON_NOT_READY',
-            message: 'Session has no ready lesson yet.',
-            requestId: 'req-t82-fixture',
-            retryable: false,
-          },
-        }),
+        body: JSON.stringify(lessonView()),
       });
       return;
     }
@@ -184,6 +251,7 @@ async function openSessionWithContent(page: Page, label: string): Promise<void> 
       name: 'Spatial Classroom Engine — ask about the lesson',
     }),
   ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Lesson player' })).toBeVisible();
 
   await page.getByRole('textbox', { name: 'Question' }).fill(QUESTION);
   await page.getByRole('button', { name: 'Ask' }).click();
@@ -372,6 +440,18 @@ function viewportSuite(
       expect(viewportWidth).toBeGreaterThan(0);
 
       const controls: ReadonlyArray<readonly [string, Locator]> = [
+        [
+          'Resume button (player)',
+          page
+            .getByRole('region', { name: 'Lesson player' })
+            .getByRole('button', { name: 'Resume' }),
+        ],
+        [
+          'Restart button (player)',
+          page
+            .getByRole('region', { name: 'Lesson player' })
+            .getByRole('button', { name: 'Restart' }),
+        ],
         ['Question textbox', page.getByRole('textbox', { name: 'Question' })],
         ['Ask button', page.getByRole('button', { name: 'Ask' })],
         ['Generate notes button', page.getByRole('button', { name: 'Generate notes' })],
@@ -379,8 +459,10 @@ function viewportSuite(
         ['Report button', page.getByRole('button', { name: 'Report' })],
         ['Pause lesson button', page.getByRole('button', { name: 'Pause lesson' })],
         ['Resume lesson button', page.getByRole('button', { name: 'Resume lesson' })],
-        ['Build lesson button', page.getByRole('button', { name: 'Build lesson' })],
       ];
+      // T85: the ready state unmounts BuildPanel, so Build lesson is not a
+      // ready-surface control; the not-built test below asserts it appears
+      // there instead.
 
       for (const [name, control] of controls) {
         await expect(control, name).toBeVisible();
@@ -466,7 +548,10 @@ function viewportSuite(
           page.getByRole('list', { name: 'Transcript' }).getByRole('listitem').first(),
         ],
         ['note document', page.getByRole('article', { name: `Note ${NOTE_ID}` })],
-        ['ask status helper', page.getByRole('status').first()],
+        [
+          'ask status helper',
+          page.locator('form[aria-label="Ask about this lesson"] + div[role="status"]'),
+        ],
       ];
 
       for (const [name, locator] of targets) {
@@ -495,7 +580,7 @@ function viewportSuite(
       }
     });
 
-    test('keeps the heading hierarchy h1 -> h2 Transcript -> h2 Notes -> h3 title -> h4 section -> h2 Moderation -> h2 Build', async ({
+    test('keeps the heading hierarchy h1 -> h2 Transcript -> h2 Notes -> h3 title -> h4 section -> h2 Moderation and no Build heading in the ready state', async ({
       page,
     }) => {
       await openSessionWithContent(page, label);
@@ -516,7 +601,6 @@ function viewportSuite(
         { level: 3, text: NOTE_TITLE },
         { level: 4, text: SECTION_HEADING },
         { level: 2, text: 'Moderation' },
-        { level: 2, text: 'Build' },
       ]);
     });
   });
@@ -524,6 +608,88 @@ function viewportSuite(
 
 viewportSuite('1280x720', { width: 1280, height: 720 }, 2);
 viewportSuite('375x812', { width: 375, height: 812 }, 1);
+
+test('T85 not-built: a 404 LESSON_NOT_READY mounts only the Build panel and hides the player and panels', async ({
+  page,
+}) => {
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Last-Event-ID',
+  };
+  let lessonCalls = 0;
+  await page.route('**/api/v1/**', async (route) => {
+    const method = route.request().method();
+    if (method === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    const pathname = new URL(route.request().url()).pathname;
+    if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
+      lessonCalls += 1;
+      await route.fulfill({
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          error: {
+            code: 'LESSON_NOT_READY',
+            message: 'Session has no ready lesson yet.',
+            requestId: 'req-t85-fixture',
+            retryable: false,
+          },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 404,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        error: {
+          code: 'NOT_FOUND',
+          message: 'not stubbed by the T85 not-built case',
+          requestId: 'req-t85-fixture',
+          retryable: false,
+        },
+      }),
+    });
+  });
+  await page.goto(`/sessions/${SESSION_ID}`);
+  await page.waitForLoadState('networkidle');
+
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Spatial Classroom Engine — ask about the lesson',
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Build' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Build' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build lesson' })).toBeEnabled();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Build state: not built.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Lesson player' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Question' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Notes' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Moderation controls' })).toHaveCount(0);
+
+  const headings = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('main.learner-shell h1, main.learner-shell h2')).map(
+      (heading) => ({
+        level: Number(heading.tagName.slice(1)),
+        text: (heading.textContent ?? '').trim(),
+      }),
+    ),
+  );
+  expect(headings).toEqual([
+    { level: 1, text: 'Spatial Classroom Engine — ask about the lesson' },
+    { level: 2, text: 'Build' },
+  ]);
+  expect(lessonCalls, 'wrapper probes getLesson once; BuildPanel reuses the cached outcome').toBe(
+    1,
+  );
+});
 
 const NAMED_COLOURS = [
   'aliceblue',
@@ -852,6 +1018,7 @@ test.describe('session surface source scans', () => {
     const moderation = readSource(MODERATION_PATH);
     const buildPanel = readSource(BUILD_PANEL_PATH);
     const page = readSource(PAGE_PATH);
+    const wrapper = readSource(SESSION_WRAPPER_PATH);
     const sources: ReadonlyArray<readonly [string, string]> = [
       ['session.module.css', cssModules[0]?.[1] ?? ''],
       ['note-document.module.css', cssModules[1]?.[1] ?? ''],
@@ -859,6 +1026,7 @@ test.describe('session surface source scans', () => {
       ['notes-view.tsx', notes],
       ['moderation-controls.tsx', moderation],
       ['build-panel.tsx', buildPanel],
+      ['session-wrapper.tsx', wrapper],
       ['sessions/[sessionId]/page.tsx', page],
     ];
 
@@ -900,9 +1068,21 @@ test.describe('session surface source scans', () => {
         /role\s*=\s*"(?:textbox|button|link)"/,
       );
     }
-    expect(ask).toContain('href={`/player?at=${entry.answer.resume.atMs}`}');
+    expect(ask).toContain('href={`/sessions/${sessionId}?atMs=${entry.answer.resume.atMs}`}');
+    expect(ask).not.toContain('/player?at=');
     expect(notes).toContain('href={`/notes/${note.id}`}');
     expect(notes).toContain('href={source.url}');
+    // T85 state regions: loading status with no controls, typed error alert and
+    // Retry, and the ready player plus panels behind the wrapper.
+    expect(wrapper).toContain('aria-label="Lesson"');
+    expect(wrapper).toContain('role="status"');
+    expect(wrapper).toContain('role="alert"');
+    expect(wrapper).toContain('Retry');
+    expect(wrapper).toContain('<StoredLessonPlayer');
+    expect(wrapper).toContain('<BuildPanel');
+    for (const state of ['loading', 'error', 'not-built', 'ready']) {
+      expect(wrapper, `wrapper state ${state}`).toContain(`kind: '${state}'`);
+    }
   });
 
   test('note-document.module.css is imported by notes-view.tsx and styles the shared NoteDocument with reusable document classes', () => {

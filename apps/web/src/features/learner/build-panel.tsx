@@ -21,7 +21,9 @@ import styles from './session.module.css';
 
 // The build panel (docs/TECHNICAL_DESIGN.md §14, §19, P6W-build-panel-mount,
 // P6W-build-stream-lifecycle). Mount probes getLesson; the EventSource opens
-// only after a 202 or a 409 attach, never on mount.
+// only after a 202 or a 409 attach, never on mount. A ready stream invokes the
+// optional onReady exactly once so the session wrapper can re-fetch and mount
+// the stored player (T85).
 
 type LessonProbe = (sessionId: string) => Promise<LessonOutcome>;
 type StartBuild = (sessionId: string) => Promise<BuildOutcome>;
@@ -60,6 +62,8 @@ export interface BuildPanelProps {
   readonly fetchLesson?: LessonProbe;
   readonly startBuild?: StartBuild;
   readonly eventSourceFactory?: EventSourceFactory;
+  /** Invoked once when the build stream reports ready (T85, P6W-build-to-ready). */
+  readonly onReady?: () => void;
 }
 
 type ProbeState =
@@ -91,6 +95,7 @@ export function BuildPanel({
   fetchLesson,
   startBuild,
   eventSourceFactory,
+  onReady,
 }: BuildPanelProps) {
   const beginBuild = startBuild ?? apiStartBuild;
   const createSource = eventSourceFactory ?? browserEventSourceFactory;
@@ -103,6 +108,11 @@ export function BuildPanel({
   const progressRef = useRef<BuildProgress>(INITIAL_BUILD_PROGRESS);
   const sourceRef = useRef<BuildEventSource | null>(null);
   const mountedRef = useRef(true);
+  const onReadyRef = useRef<(() => void) | undefined>(undefined);
+  const readyNotifiedRef = useRef(false);
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  });
   // The mount probe runs once per sessionId: a consumer passing a fresh inline
   // getLesson each render must not trigger another probe.
   const probeRef = useRef<LessonProbe>(apiGetLesson);
@@ -155,7 +165,15 @@ export function BuildPanel({
         if (next === progressRef.current) return;
         progressRef.current = next;
         setProgress(next);
-        if (isTerminalBuildState(parsed.frame.state)) closeThis();
+        if (isTerminalBuildState(parsed.frame.state)) {
+          const ready = parsed.frame.state === 'ready';
+          closeThis();
+          // Once per panel lifetime: a duplicate ready frame must not re-fire.
+          if (ready && !readyNotifiedRef.current) {
+            readyNotifiedRef.current = true;
+            onReadyRef.current?.();
+          }
+        }
       });
     }
     // No error listener: a close with no terminal event is a reconnect, not a

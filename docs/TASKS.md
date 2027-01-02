@@ -18,7 +18,27 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T85 — Session page learner loop: four states, the stored player, live atMs and the moderation clock
+
+- **Status:** ready
+- **Files:** apps/web/src/app/sessions/[sessionId]/page.tsx, apps/web/src/features/learner/session-wrapper.tsx (new) and its test, apps/web/src/features/player/stored-lesson-player.tsx and test (control ref only), apps/web/src/features/learner/ask-panel.tsx and test (readAtMs, resume href), apps/web/src/features/learner/moderation-controls.tsx and test (clock callbacks only if a prop must change), apps/web/src/features/learner/build-panel.tsx and test (onReady only), apps/web/src/features/learner/session.module.css only if minimal layout is needed (learner tokens only, no raw colours), apps/web/e2e/a11y.spec.ts, apps/web/e2e/session-layout.spec.ts, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §14 and §19, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, server, dependency or lockfile change; no audio; no `/player` or golden changes; T86 not started.
+- **Done when:**
+  - Session page stays a thin server component with no fetch at prerender (GOTCHAS 3.5); the client wrapper calls `getLesson` on mount and renders exactly one of four states.
+  - Loading: accessible status, no controls that would fail. Error (any non-404 failure, malformed body, network failure): code or generic message in `role="alert"` with a Retry that re-runs the probe. Not-built (`404 LESSON_NOT_READY`): BuildPanel only, no AskPanel, NotesView or ModerationControls. Ready: `StoredLessonPlayer` with the lesson plus AskPanel, NotesView and ModerationControls.
+  - BuildPanel `onReady` fires once; wrapper then re-fetches `getLesson` and renders the ready state with the lesson it got. BuildPanel is unmounted in ready state, so no Build lesson button exists once a lesson is ready (no rebuild control).
+  - `StoredLessonPlayer` exposes a control ref: `getGlobalAtMs()` returns active scene's playlist `startMs` plus current local time; `pause()` and `resume()` drive the real player. Test asserts `getGlobalAtMs()` equals offset arithmetic at a mid-scene instant in a later scene, not merely existence.
+  - AskPanel calls `readAtMs` at submit time when provided and sends that value as `atMs`; test proves sent body carries live instant, not `?atMs=` seed and not 0. Resume link href is `/sessions/<sessionId>?atMs=<ms>`; old `/player?at=` href no longer appears.
+  - ModerationControls' Pause lesson/Resume lesson call real player: test proves pause stops pending frame and resume restarts it through control ref.
+  - Page load with `?atMs=<ms>` passes it to player and player resumes at global instant (later scene shows right scene indicator/local time).
+  - Goldens byte-identical (20,628 / 20,365 bytes), `e2e/player.spec.ts` passes no regeneration; `/player` route/fixture unchanged.
+  - `a11y.spec.ts` and `session-layout.spec.ts` stub a ready lesson for main assertions, add a not-built case, update tab order/control counts/heading hierarchy for player and hidden Build button; no existing assertion deleted/weakened. §19 rows added for player region and state regions; human sign-off rows stay unticked.
+  - `docs/ROADMAP.md` P6W frozen decisions carry the six T85 rows verbatim; `docs/TECHNICAL_DESIGN.md` §14 and §19 record the wrapper states, control ref, live atMs, resume identity and moderation clock.
+  - No contract, schema, migration, server, dependency or lockfile change; no audio; T86 not started.
+- **Out of scope:** T86 evidence, `/player` or golden changes, rebuild control, audio, contract/schema/server changes, dependencies, T86+.
+- **Proving command:** `pnpm --filter @sce/web exec vitest run src/features/learner src/features/player && pnpm typecheck && pnpm format:check && pnpm build && pnpm --filter @sce/web exec playwright test e2e/a11y.spec.ts e2e/session-layout.spec.ts e2e/player.spec.ts`
+- **Skill:** frontend-ui-engineering, then test-driven-development.
+- **Estimated:** about 250 non-test lines. If the extraction puts it over 300, stop and report before writing code; the pre-approved split is T85A (wrapper states, player mount, onReady) and T85B (live atMs, moderation clock, resume href, e2e updates).
 
 ## In Review
 

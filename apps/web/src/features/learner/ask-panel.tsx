@@ -7,7 +7,8 @@ import styles from './session.module.css';
 
 // The session ask panel (docs/TECHNICAL_DESIGN.md §14, §19, P4-web-ask-*).
 // The transcript is client state only: no fetch on mount and no history read.
-// The resume control is a plain link to the player's deterministic instant mode.
+// The resume link carries session identity and the global lesson instant, so
+// the session page resumes the stored player there (P6W-resume-href).
 
 interface TranscriptEntry {
   readonly question: string;
@@ -21,10 +22,16 @@ interface AskError {
 
 export interface AskPanelProps {
   readonly sessionId: string;
+  /** The ?atMs= seed, used when no live reader is supplied. */
   readonly atMs: number;
+  /**
+   * Reads the live player instant at submit time only (T85, P6W-ask-live-atms);
+   * never per-frame React state. Absent falls back to the numeric atMs seed.
+   */
+  readonly readAtMs?: () => number;
 }
 
-export function AskPanel({ sessionId, atMs }: AskPanelProps) {
+export function AskPanel({ sessionId, atMs, readAtMs }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [transcript, setTranscript] = useState<readonly TranscriptEntry[]>([]);
   const [error, setError] = useState<AskError | null>(null);
@@ -37,7 +44,8 @@ export function AskPanel({ sessionId, atMs }: AskPanelProps) {
       return;
     }
     setError(null);
-    const outcome = await askTutor(sessionId, { text: question, atMs });
+    const submittedAtMs = readAtMs === undefined ? atMs : readAtMs();
+    const outcome = await askTutor(sessionId, { text: question, atMs: submittedAtMs });
     if (!outcome.ok) {
       setError({ code: outcome.code, message: outcome.message });
       return;
@@ -84,7 +92,10 @@ export function AskPanel({ sessionId, atMs }: AskPanelProps) {
             <p>Question: {entry.question}</p>
             <p>Answer: {entry.answer.answer}</p>
             <p>Claims: {entry.answer.groundedClaimIds.join(', ')}</p>
-            <a className={styles.link} href={`/player?at=${entry.answer.resume.atMs}`}>
+            <a
+              className={styles.link}
+              href={`/sessions/${sessionId}?atMs=${entry.answer.resume.atMs}`}
+            >
               Resume lesson at {entry.answer.resume.atMs} ms
             </a>
           </li>
