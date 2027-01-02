@@ -6,12 +6,7 @@ import { PerspectiveCamera } from 'three';
 import type { DirectionalLight } from 'three';
 import type { Vec3M } from './anchors';
 import { cameraPose } from './scene-description';
-import {
-  createReferenceScene,
-  sunLight,
-  type ReferenceSceneDescription,
-  type SurfaceDescription,
-} from './reference-scene';
+import { createReferenceScene, sunLight, type SunLightDescription } from './reference-scene';
 import { requireAnchorPositionM, type AnchorPositionMap } from './stored-layout';
 import { Teacher } from './teacher';
 import type { WorldStore } from './world-store';
@@ -22,23 +17,53 @@ import type { WorldStore } from './world-store';
 const UNLIT_LIGHT_POSITION_M: Vec3M = [0, 1, 0];
 
 /**
+ * What the renderer draws (T84, docs/TECHNICAL_DESIGN.md §11): anchor nodes,
+ * drawn surfaces and the initial light. Both the reference
+ * `ReferenceSceneDescription` and the stored description satisfy it
+ * structurally, so one renderer serves both without a second scene tree.
+ */
+export interface SceneRenderAnchor {
+  readonly name: string;
+  readonly positionM: Vec3M;
+}
+
+export interface SceneRenderSurface {
+  readonly anchor: string;
+  readonly geometry: 'sphere' | 'plane';
+  readonly sizeM: number;
+  /** When present the surface sits here; stored objects use it instead of an anchor. */
+  readonly positionM?: Vec3M;
+}
+
+export interface SceneRenderDescription {
+  readonly anchors: readonly SceneRenderAnchor[];
+  readonly surfaces: readonly SceneRenderSurface[];
+  readonly light: SunLightDescription;
+}
+
+/**
  * The 3D canvas is presentational (docs/TECHNICAL_DESIGN.md §19): every
  * essential action lives in the DOM (T37) and the pixels are T38's. The
  * component reads the world store once per frame and writes into the Three.js
  * objects directly, so React renders at UI frequency only (AGENTS.md §1.11).
+ * `description` defaults to the reference room so /player is unchanged; the
+ * stored player supplies one built from its SceneSpec and T83 layout.
  */
 export function ReferenceScene({
   store,
   anchorPositionsM,
+  description,
 }: {
   readonly store: WorldStore;
   readonly anchorPositionsM: AnchorPositionMap;
+  readonly description?: SceneRenderDescription;
 }) {
-  const description = useMemo(() => createReferenceScene(store.getSnapshot()), [store]);
+  const referenceDescription = useMemo(() => createReferenceScene(store.getSnapshot()), [store]);
+  const resolved = description ?? referenceDescription;
 
   return (
     <Canvas>
-      <SceneContents store={store} description={description} anchorPositionsM={anchorPositionsM} />
+      <SceneContents store={store} description={resolved} anchorPositionsM={anchorPositionsM} />
     </Canvas>
   );
 }
@@ -49,7 +74,7 @@ function SceneContents({
   anchorPositionsM,
 }: {
   readonly store: WorldStore;
-  readonly description: ReferenceSceneDescription;
+  readonly description: SceneRenderDescription;
   readonly anchorPositionsM: AnchorPositionMap;
 }) {
   const lightRef = useRef<DirectionalLight | null>(null);
@@ -92,11 +117,7 @@ function SceneContents({
         />
       ))}
       {description.surfaces.map((surface) => (
-        <Surface
-          key={surface.anchor}
-          surface={surface}
-          positionM={requireAnchorPositionM(anchorPositionsM, surface.anchor)}
-        />
+        <Surface key={surface.anchor} surface={surface} anchorPositionsM={anchorPositionsM} />
       ))}
       <Teacher store={store} anchorPositionsM={anchorPositionsM} />
       <directionalLight
@@ -110,11 +131,12 @@ function SceneContents({
 
 function Surface({
   surface,
-  positionM,
+  anchorPositionsM,
 }: {
-  readonly surface: SurfaceDescription;
-  readonly positionM: Vec3M;
+  readonly surface: SceneRenderSurface;
+  readonly anchorPositionsM: AnchorPositionMap;
 }) {
+  const positionM = surface.positionM ?? requireAnchorPositionM(anchorPositionsM, surface.anchor);
   return (
     <mesh position={positionM}>
       {surface.geometry === 'sphere' ? (

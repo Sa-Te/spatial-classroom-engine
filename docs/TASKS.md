@@ -18,7 +18,28 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 
 ## Ready
 
-(nothing)
+### T84 — Stored-lesson player with scene sequencing
+
+- **Status:** ready
+- **Files:** apps/web/src/features/player/stored-lesson-player.tsx (new), apps/web/src/features/player/stored-lesson-player.test.tsx (new), apps/web/src/features/player/stored-scene-description.ts (new, if the description adapter is separated), apps/web/src/features/player/dom-fallback.tsx only if a prop must be widened, apps/web/src/features/player/scene.tsx and apps/web/src/features/player/use-player.ts only for minimal shared-prop/atMs widening if required (reported deviations), docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §11 and §19, docs/TASKS.md.
+- **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change; no server, route, database or session-page change; no second renderer/control set; T85 not started.
+- **Done when:**
+  - Component takes `{ lesson: LessonView; atMs?: number; scene?: injectable boundary }`; derives playlist with `buildLessonPlaylist(lesson)` and never accepts a pre-built playlist.
+  - With no `atMs` starts at global 0. With `atMs` inside a later scene, `locateLessonInstant` places it: active scene index, resumed `localMs` and narration shown are asserted for an `atMs` inside scene 2 of a multi-scene fixture.
+  - Each scene runs through its own timeline, world and store created from that scene's `sceneSpec` and `cueSheet`. The player advances exactly at the boundary: at `durationMs - 1` active index is still n; at `durationMs` it is n + 1 with `localMs` 0. Asserted with `ManualClock` and injected frame scheduler for an interior boundary and the last scene.
+  - Restart returns to scene 0 at `localMs` 0 from any point including mid-scene. The final scene's end sets a finished state announced once in the status region, not on every subsequent frame.
+  - Essential controls are the existing `DomFallback` presentational controls driven by stored player callbacks: play, pause, resume, restart. Narration is the active scene's utterance text, visible, never `aria-hidden`. Scene indicator shows active scene position and total (e.g. `Scene 2 of 7`).
+  - One control per `Manipulable` the active scene declares — reused `ManipulableControl` — and none when a scene declares none. Changing a control changes the active world's scene params; declared bounds come from that scene's `Manipulable` entry, not a constant.
+  - No per-frame React state: a 120-frame silent run produces zero subscriber notifications, named as a count (T31/T32 technique).
+  - No audio element anywhere in the component tree and no speech synthesis call; a source scan asserts none with a positive control.
+  - Tests mount the player with the injectable scene boundary replaced by a placeholder; no WebGL mock and no `scene.tsx` render in jsdom.
+  - Goldens stay byte-identical (`player-at-1000.png` 20,628 bytes, `player-at-4600.png` 20,365 bytes), `e2e/player.spec.ts` passes with no regeneration; any pixel move stops and requests human sign-off.
+  - `/player` reference player-surface untouched apart from any shared-prop widening the component needs. `docs/ROADMAP.md` P6W frozen decisions carry the five T84 rows verbatim; `docs/TECHNICAL_DESIGN.md` §11 and §19 record the stored player, narration source, injectable boundary, reuse and discrete scene switch.
+  - No contract, schema, server, route, dependency or lockfile change; T85 not started.
+- **Out of scope:** mounting the player on the session page (T85), a second scene renderer or control set, reference `/player` behaviour changes, contract/schema/server changes, audio/TTS, dependencies, T85+.
+- **Proving command:** `pnpm --filter @sce/web exec vitest run src/features/player/stored-lesson-player.test.tsx && pnpm typecheck && pnpm format:check && pnpm build && pnpm --filter @sce/web exec playwright test e2e/player.spec.ts`
+- **Skill:** test-driven-development, then frontend-ui-engineering.
+- **Estimated:** about 230 non-test lines. If the extraction puts it over 300, stop and report before writing code; the pre-approved split is T84A (playlist consumption, scene sequencing, restart, atMs resume, boundary proofs) and T84B (DomFallback reuse, manipulable control, narration line, scene indicator).
 
 ## In Review
 
@@ -107,6 +128,9 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 - **T80 test-load observation (2027-01-01):** one full `pnpm test` run timed out two existing web tests (`ask-panel`, `learner-entry`) under parallel load while web alone (248 tests) and a full `pnpm verify` rerun were green with no test changed; recorded, not a defect claim.
 - **T82 control-list update (2027-01-01):** the new `Build lesson` control changes the tab order and control lists asserted by `a11y.spec.ts` and `session-layout.spec.ts`; both specs are updated in T82 for the new control and no existing assertion is dropped or weakened.
 - **T82 overage waiver (human, 2027-01-01):** the non-test extraction was 395 raw added lines (~353 non-blank) over the 300-line gate; the human waived the pre-approved T82A/T82B split and accepted one PR, still inside the ~400-line PR policy. The two out-of-list test files (`ask-panel.test.tsx`, `learner-entry.test.tsx`) are in T82's Files list and TD §14 as source-scan allowlist/scoping updates with existing assertions intact.
+- **T83 carried lows (2027-01-01):** the player source guard is a flat-directory scan and checks only `ANCHOR_POSITIONS_M` (not `referenceSceneSpec`/`ANCHOR_NAMES`), sufficient for today's flat directory; and `reference-scene.ts` `AnchorDescription.positionM` is now unused by `scene.tsx` (still exercised by tests). Neither blocks T84.
+- **T84 is not mounted anywhere yet (2027-01-02):** `stored-lesson-player.tsx` lands as an unmounted component; mounting it on `/sessions/[sessionId]` is T85's integration task.
+- **T84 overage waiver (human, 2027-01-02):** the non-test extraction was 361 added lines (stored-lesson-player 240 + stored-scene-description 49 + shared widenings dom-fallback +12/−2, scene.tsx +39/−17, use-player +21/−1) over the 300-line gate; the human waived the pre-approved T84A/T84B split and accepted one PR, still inside the ~400-line PR policy. `scene.tsx`, `dom-fallback.tsx` and `use-player.ts` widenings are minimal shared-prop/atMs extensions preferred to forking or a second playback loop.
 
 ## Done
 

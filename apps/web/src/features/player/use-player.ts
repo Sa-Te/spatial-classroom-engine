@@ -29,6 +29,12 @@ export interface UsePlayerOptions {
   readonly scheduler: FrameScheduler;
   /** Defaults to a BrowserClock; tests inject a ManualClock. */
   readonly clock?: Clock;
+  /**
+   * A scene-local instant to start at (T84, reported extension). Present makes
+   * the initial status `paused` with the world advanced once to that instant;
+   * absent keeps the idle zero state. One hook instance still owns one timeline.
+   */
+  readonly atMs?: number;
 }
 
 export interface PlayerHandle {
@@ -88,6 +94,13 @@ class LessonClock implements Clock {
     }
   }
 
+  /** Starts frozen at an explicit scene-local instant (T84 resume at atMs). */
+  seek(atMs: number): void {
+    this.started = true;
+    this.originMs = 0;
+    this.frozenMs = atMs;
+  }
+
   now(): number {
     if (!this.started) {
       return 0;
@@ -130,6 +143,11 @@ class PlayerRuntime {
       initialWorld: options.initialWorld,
     });
     this.store = createWorldStore(options.initialWorld);
+    if (options.atMs !== undefined) {
+      this.clock.seek(options.atMs);
+      this.player.advance();
+      this.store.setWorld(this.player.world());
+    }
     this.scheduler = options.scheduler;
     this.durationMs = options.timeline.durationMs;
     this.sink = sink;
@@ -209,7 +227,9 @@ class PlayerRuntime {
  * (docs/TECHNICAL_DESIGN.md §5.1).
  */
 export function usePlayer(options: UsePlayerOptions): PlayerHandle {
-  const [status, setStatus] = useState<PlayerStatus>('idle');
+  const [status, setStatus] = useState<PlayerStatus>(
+    options.atMs === undefined ? 'idle' : 'paused',
+  );
   const [error, setError] = useState<PlayerError | null>(null);
   // Player, store and clock are created once per hook instance; a re-render must
   // never rebuild the simulation. The setters are stable, so capturing them here
