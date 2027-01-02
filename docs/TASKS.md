@@ -21,7 +21,7 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 ### T84 — Stored-lesson player with scene sequencing
 
 - **Status:** ready
-- **Files:** apps/web/src/features/player/stored-lesson-player.tsx (new), apps/web/src/features/player/stored-lesson-player.test.tsx (new), apps/web/src/features/player/stored-scene-description.ts (new, if the description adapter is separated), apps/web/src/features/player/dom-fallback.tsx only if a prop must be widened, apps/web/src/features/player/scene.tsx / player-surface.tsx only for a minimal shared-prop widening if required, docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §11 and §19, docs/TASKS.md.
+- **Files:** apps/web/src/features/player/stored-lesson-player.tsx (new), apps/web/src/features/player/stored-lesson-player.test.tsx (new), apps/web/src/features/player/stored-scene-description.ts (new, if the description adapter is separated), apps/web/src/features/player/dom-fallback.tsx only if a prop must be widened, apps/web/src/features/player/scene.tsx and apps/web/src/features/player/use-player.ts only for minimal shared-prop/atMs widening if required (reported deviations), docs/ROADMAP.md, docs/TECHNICAL_DESIGN.md §11 and §19, docs/TASKS.md.
 - **Contract:** No public contract change: `packages/contracts` untouched, no schema, migration, dependency or lockfile change; no server, route, database or session-page change; no second renderer/control set; T85 not started.
 - **Done when:**
   - Component takes `{ lesson: LessonView; atMs?: number; scene?: injectable boundary }`; derives playlist with `buildLessonPlaylist(lesson)` and never accepts a pre-built playlist.
@@ -130,6 +130,7 @@ Phase definition of done: `docs/ROADMAP.md` P6W, with the frozen decisions recor
 - **T82 overage waiver (human, 2027-01-01):** the non-test extraction was 395 raw added lines (~353 non-blank) over the 300-line gate; the human waived the pre-approved T82A/T82B split and accepted one PR, still inside the ~400-line PR policy. The two out-of-list test files (`ask-panel.test.tsx`, `learner-entry.test.tsx`) are in T82's Files list and TD §14 as source-scan allowlist/scoping updates with existing assertions intact.
 - **T83 carried lows (2027-01-01):** the player source guard is a flat-directory scan and checks only `ANCHOR_POSITIONS_M` (not `referenceSceneSpec`/`ANCHOR_NAMES`), sufficient for today's flat directory; and `reference-scene.ts` `AnchorDescription.positionM` is now unused by `scene.tsx` (still exercised by tests). Neither blocks T84.
 - **T84 is not mounted anywhere yet (2027-01-02):** `stored-lesson-player.tsx` lands as an unmounted component; mounting it on `/sessions/[sessionId]` is T85's integration task.
+- **T84 overage waiver (human, 2027-01-02):** the non-test extraction was 361 added lines (stored-lesson-player 240 + stored-scene-description 49 + shared widenings dom-fallback +12/−2, scene.tsx +39/−17, use-player +21/−1) over the 300-line gate; the human waived the pre-approved T84A/T84B split and accepted one PR, still inside the ~400-line PR policy. `scene.tsx`, `dom-fallback.tsx` and `use-player.ts` widenings are minimal shared-prop/atMs extensions preferred to forking or a second playback loop.
 
 ## Done
 
