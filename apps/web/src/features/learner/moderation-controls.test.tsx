@@ -5,13 +5,20 @@ import { createRef, useEffect, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   ApiErrorSchema,
+  LessonViewSchema,
   ModerationDecisionSchema,
   ModerationSignalSchema,
+  type LessonView,
   type ModerationDecision,
   type ModerationSignal,
 } from '@sce/contracts';
 import type { PlayerOptions, Timeline, WorldState } from '@sce/timeline';
 import { ManualClock } from '../player/clock';
+import {
+  StoredLessonPlayer,
+  type StoredLessonPlayerControl,
+  type StoredSceneBoundaryProps,
+} from '../player/stored-lesson-player';
 import { usePlayer, type FrameScheduler, type PlayerHandle } from '../player/use-player';
 import { ModerationControls } from './moderation-controls';
 import { API_BASE, GENERIC_MODERATION_ERROR, postSignal } from './learner-api';
@@ -631,24 +638,197 @@ describe('Pause/Resume harness with the real usePlayer', () => {
   });
 });
 
+function playerLesson(): LessonView {
+  return LessonViewSchema.parse({
+    id: '2f1c0f7a-4e7b-4f3f-9f1a-2b3c4d5e6f73',
+    sessionId: SESSION_ID,
+    version: 1,
+    readyAt: '2027-01-01T00:00:00.000Z',
+    plan: {
+      schemaVersion: 1,
+      id: 'plan-pause',
+      evidencePacketId: 'packet-pause',
+      topic: { id: 'topic-pause', rawText: 'Why does the teacher pause?' },
+      audience: {
+        ageBand: '16+',
+        readingLevel: 'intro',
+        priorKnowledge: 'none',
+        pace: 'standard',
+      },
+      title: 'Pause proof',
+      objective: 'The learner can say the player clock stops on pause.',
+      estimatedMinutes: 5,
+      arc: { setup: ['pause'], confrontation: ['clock'], resolution: ['resume'] },
+      scenes: [],
+    },
+    scenes: [
+      {
+        id: '00000000-0000-4000-8000-000000000000',
+        index: 0,
+        idea: 'The held scene',
+        sceneSpec: {
+          schemaVersion: 1,
+          sceneId: 'scene-pause',
+          anchors: ['sun'],
+          objects: [],
+          lights: [],
+          manipulables: [],
+        },
+        cueSheet: {
+          schemaVersion: 1,
+          sceneId: 'scene-pause',
+          utterances: [
+            { id: 'scene-pause:u1', text: 'The clock test scene.', voiceId: 'teacher.maya' },
+          ],
+          cues: [
+            {
+              id: 'c-hold-pause',
+              track: 'learner',
+              primitive: 'learner.holdSilence',
+              at: { offsetMs: 0 },
+              params: { ms: 4_000 },
+            },
+          ],
+        },
+        utterances: [
+          {
+            utteranceId: 'scene-pause:u1',
+            text: 'The clock test scene.',
+            startMs: 0,
+            durationMs: 300,
+            wordTimings: null,
+          },
+        ],
+      },
+    ],
+  });
+}
+
+function StoredPlaceholderScene(props: StoredSceneBoundaryProps) {
+  return <div data-testid="stored-scene" data-scene-id={props.sceneSpec.sceneId} />;
+}
+
+function storedControl(
+  ref: RefObject<StoredLessonPlayerControl | null>,
+): StoredLessonPlayerControl {
+  const control = ref.current;
+  if (control === null) {
+    throw new Error('the stored player control ref was not set');
+  }
+  return control;
+}
+
+interface StoredHarnessProps {
+  readonly lesson: LessonView;
+  readonly scheduler: FrameScheduler;
+  readonly clock: ManualClock;
+  readonly controlRef: RefObject<StoredLessonPlayerControl | null>;
+}
+
+function StoredPlayerModerationHarness({
+  lesson,
+  scheduler,
+  clock,
+  controlRef,
+}: StoredHarnessProps) {
+  return (
+    <>
+      <StoredLessonPlayer
+        lesson={lesson}
+        atMs={0}
+        scene={StoredPlaceholderScene}
+        scheduler={scheduler}
+        clock={clock}
+        controlRef={controlRef}
+      />
+      <ModerationControls
+        sessionId={SESSION_ID}
+        onPauseLesson={() => controlRef.current?.pause()}
+        onResumeLesson={() => controlRef.current?.resume()}
+      />
+    </>
+  );
+}
+
+describe('Stored player moderation clock through the control ref', () => {
+  it('pauses and resumes the mounted stored player from the moderation buttons with pending-frame counts', async () => {
+    const fetchMock = stubFetch(() => jsonResponse(200, decisionFixture('paused', 'pause')));
+    const clock = new ManualClock();
+    const scheduler = new FakeScheduler();
+    const controlRef = createRef<StoredLessonPlayerControl | null>();
+    render(
+      <StoredPlayerModerationHarness
+        lesson={playerLesson()}
+        scheduler={scheduler}
+        clock={clock}
+        controlRef={controlRef}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(scheduler.pendingCount).toBe(1);
+    clock.advance(250);
+    act(() => {
+      scheduler.runFrame(0);
+    });
+    expect(storedControl(controlRef).getGlobalAtMs()).toBe(250);
+    expect(scheduler.pendingCount).toBe(1);
+
+    typeReport(SIGNAL_TEXT);
+    fireEvent.click(reportButton());
+    await waitFor(() => expect(moderationStateText()).toBe('Moderation state: pause'));
+
+    expect(scheduler.pendingCount).toBe(0);
+    expect(storedControl(controlRef).getGlobalAtMs()).toBe(250);
+    expect(postCalls(fetchMock)).toHaveLength(1);
+
+    clock.advance(500);
+    expect(scheduler.pendingCount).toBe(0);
+    expect(storedControl(controlRef).getGlobalAtMs()).toBe(250);
+    expect(() => scheduler.runFrame(0)).toThrow('no frame was scheduled');
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveAttribute('data-status', 'paused');
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resume lesson' }));
+    });
+    expect(scheduler.pendingCount).toBe(1);
+    clock.advance(250);
+    act(() => {
+      scheduler.runFrame(0);
+    });
+    expect(storedControl(controlRef).getGlobalAtMs()).toBe(500);
+    expect(postCalls(fetchMock)).toHaveLength(1);
+  });
+});
+
 describe('session page moderation wiring source', () => {
-  it('mounts ModerationControls beside NotesView and AskPanel on the thin session page', () => {
+  it('mounts the panels through the client wrapper and wires Pause/Resume to the player control ref', () => {
     const page = sourceOf('src/app/sessions/[sessionId]/page.tsx');
+    const wrapper = sourceOf('src/features/learner/session-wrapper.tsx');
     const controls = sourceOf('src/features/learner/moderation-controls.tsx');
 
     expect(controls.startsWith("'use client';")).toBe(true);
     expect(page).not.toContain("'use client'");
-    expect(page).toContain("from '@/features/learner/moderation-controls'");
-    expect(page).toContain('<AskPanel');
-    expect(page).toContain('<NotesView sessionId={sessionId} />');
-    expect(page).toContain('<ModerationControls sessionId={sessionId} />');
-    expect(page.indexOf('<AskPanel')).toBeLessThan(page.indexOf('<NotesView'));
-    expect(page.indexOf('<NotesView')).toBeLessThan(page.indexOf('<ModerationControls'));
-    expect(page).toContain('<h1');
+    expect(page).toContain("from '@/features/learner/session-wrapper'");
+    expect(page).toContain('<SessionWrapper');
     expect(page).not.toMatch(/\bfetch\s*\(/);
     expect(page).not.toContain('/api/');
     expect(page).not.toContain('process.env');
     expect(page).not.toMatch(/\buseState\b/);
     expect(page).not.toMatch(/\buseEffect\b/);
+    expect(page).toContain('<h1');
+
+    expect(wrapper).toContain("from './moderation-controls'");
+    expect(wrapper).toContain("from './ask-panel'");
+    expect(wrapper).toContain("from './notes-view'");
+    expect(wrapper).toContain('<AskPanel');
+    expect(wrapper).toContain('<NotesView sessionId={sessionId} />');
+    expect(wrapper).toContain('<ModerationControls');
+    expect(wrapper.indexOf('<AskPanel')).toBeLessThan(wrapper.indexOf('<NotesView'));
+    expect(wrapper.indexOf('<NotesView')).toBeLessThan(wrapper.indexOf('<ModerationControls'));
+    expect(wrapper).toContain('onPauseLesson={pauseLesson}');
+    expect(wrapper).toContain('onResumeLesson={resumeLesson}');
+    expect(wrapper).toContain('controlRef.current?.pause()');
+    expect(wrapper).toContain('controlRef.current?.resume()');
   });
 });

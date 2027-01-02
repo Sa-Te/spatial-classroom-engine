@@ -279,8 +279,9 @@ describe('AskPanel', () => {
     }
 
     const link = within(item).getByRole('link', { name: /resume/i });
-    expect(link).toHaveAttribute('href', `/player?at=${RESUME_AT_MS}`);
+    expect(link).toHaveAttribute('href', `/sessions/${SESSION_ID}?atMs=${RESUME_AT_MS}`);
     expect(link.getAttribute('href')).not.toBe('/player');
+    expect(link.getAttribute('href')).not.toContain('/player?at=');
 
     const children = Array.from(item.children);
     expect(children.map((child) => child.tagName)).toEqual(['P', 'P', 'P', 'A']);
@@ -303,6 +304,48 @@ describe('AskPanel', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
     expect(status.textContent).toContain(ANSWER_TEXT);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads readAtMs at submit time and sends two different live instants instead of the numeric seed', async () => {
+    let liveAtMs = 1_400;
+    const fetchMock = stubFetch(() => jsonResponse(200, answerFixture()));
+    const readAtMs = vi.fn(() => liveAtMs);
+    const { container } = render(<AskPanel sessionId={SESSION_ID} atMs={0} readAtMs={readAtMs} />);
+    expect(readAtMs).not.toHaveBeenCalled();
+
+    typeQuestion('First live question');
+    fireEvent.submit(formOf(container));
+    await waitFor(() => expect(questionPostCalls(fetchMock)).toHaveLength(1));
+
+    liveAtMs = 1_700;
+    typeQuestion('Second live question');
+    fireEvent.submit(formOf(container));
+    await waitFor(() => expect(questionPostCalls(fetchMock)).toHaveLength(2));
+
+    expect(postedBodies(fetchMock)).toEqual([
+      { text: 'First live question', atMs: 1_400 },
+      { text: 'Second live question', atMs: 1_700 },
+    ]);
+    expect(readAtMs).toHaveBeenCalledTimes(2);
+    expect(readAtMs).toHaveBeenCalledTimes(questionPostCalls(fetchMock).length);
+    const [firstBody] = postedBodies(fetchMock) as readonly { atMs: number }[];
+    expect(firstBody?.atMs).not.toBe(0);
+    expect(firstBody?.atMs).not.toBe(AT_MS);
+  });
+
+  it('refuses a non-integer live readAtMs without sending a request', async () => {
+    const fetchMock = stubFetch(() => jsonResponse(200, answerFixture()));
+    const { container } = render(
+      <AskPanel sessionId={SESSION_ID} atMs={AT_MS} readAtMs={() => Number.NaN} />,
+    );
+
+    typeQuestion();
+    fireEvent.submit(formOf(container));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/could not be answered/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(transcriptItems()).toHaveLength(0);
   });
 
   it('announces the newest answer exactly once and grows by zero on typing or rerender', async () => {
@@ -445,6 +488,7 @@ describe('AskPanel', () => {
 
 const ASK_SHIPPED = [
   'src/app/sessions/[sessionId]/page.tsx',
+  'src/features/learner/session-wrapper.tsx',
   'src/features/learner/ask-panel.tsx',
   'src/features/learner/learner-api.ts',
 ] as const;
@@ -466,15 +510,16 @@ function importsOf(source: string): string[] {
 }
 
 describe('ask panel source', () => {
-  it('keeps the session route a thin server page that parses ?atMs= and renders the client panel', () => {
+  it('keeps the session route a thin server page that parses ?atMs= and mounts the client wrapper', () => {
     const page = sourceOf('src/app/sessions/[sessionId]/page.tsx');
+    const wrapper = sourceOf('src/features/learner/session-wrapper.tsx');
     const panel = sourceOf('src/features/learner/ask-panel.tsx');
 
     expect(panel.startsWith("'use client';")).toBe(true);
+    expect(wrapper.startsWith("'use client';")).toBe(true);
     expect(page).not.toContain("'use client'");
-    expect(page).toContain("from '@/features/learner/ask-panel'");
-    expect(page).toContain("from '@/features/learner/learner-api'");
-    expect(page).toContain('<AskPanel');
+    expect(page).toContain("from '@/features/learner/session-wrapper'");
+    expect(page).toContain('<SessionWrapper');
     expect(page).toContain('sessionId={sessionId}');
     expect(page).toContain('atMs={atMs}');
     expect(page).toContain('await params');
@@ -487,6 +532,12 @@ describe('ask panel source', () => {
     expect(page).not.toContain('process.env');
     expect(page).not.toMatch(/\buseState\b/);
     expect(page).not.toMatch(/\buseEffect\b/);
+    // T85 moves the panels behind the four-state wrapper; the ask panel is
+    // mounted there, never in the server page.
+    expect(wrapper).toContain("from './ask-panel'");
+    expect(wrapper).toContain('<AskPanel');
+    expect(wrapper).toContain('sessionId={sessionId}');
+    expect(wrapper).toContain('readAtMs=');
   });
 
   it('calls no build, moderation or history endpoint and keeps fetch only in learner-api', () => {
@@ -536,6 +587,16 @@ describe('ask panel source', () => {
       '@/features/learner/notes-view',
       // T82 mounts the build panel on the session page.
       '@/features/learner/build-panel',
+      // T85 mounts the client session wrapper on the page.
+      '@/features/learner/session-wrapper',
+      '@/features/player/stored-lesson-player',
+      '@/features/player/use-player',
+      '@sce/timeline',
+      // T85's wrapper mounts the existing learner panels by relative import.
+      './ask-panel',
+      './build-panel',
+      './moderation-controls',
+      './notes-view',
       // T60 adds the session surface CSS module to the page and ask panel.
       './session.module.css',
       '@/features/learner/session.module.css',
@@ -559,5 +620,8 @@ describe('ask panel source', () => {
     const panel = sourceOf('src/features/learner/ask-panel.tsx');
     expect(panel).toContain('{entry.answer.answer}');
     expect(panel).not.toContain('aria-hidden');
+    expect(panel).toContain('readAtMs');
+    expect(panel).toContain('href={`/sessions/${sessionId}?atMs=${entry.answer.resume.atMs}`}');
+    expect(panel).not.toContain('/player?at=');
   });
 });

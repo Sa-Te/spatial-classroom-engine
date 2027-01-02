@@ -477,18 +477,21 @@ describe('notes view source', () => {
     }
   });
 
-  it('mounts the client NotesView beside AskPanel on the thin session page', () => {
+  it('mounts the client NotesView beside AskPanel inside the wrapper the thin session page mounts', () => {
     const page = sourceOf('src/app/sessions/[sessionId]/page.tsx');
+    const wrapper = sourceOf('src/features/learner/session-wrapper.tsx');
     const view = sourceOf('src/features/learner/notes-view.tsx');
 
     expect(view.startsWith("'use client';")).toBe(true);
     expect(page).not.toContain("'use client'");
     expect(page).not.toMatch(/\bfetch\s*\(/);
     expect(page).not.toContain('process.env');
-    expect(page).toContain("from '@/features/learner/notes-view'");
-    expect(page).toContain('<AskPanel');
-    expect(page).toContain('<NotesView sessionId={sessionId} />');
-    expect(page.indexOf('<AskPanel')).toBeLessThan(page.indexOf('<NotesView'));
+    expect(page).toContain("from '@/features/learner/session-wrapper'");
+    expect(page).toContain('<SessionWrapper');
+    expect(wrapper).toContain("from './notes-view'");
+    expect(wrapper).toContain('<AskPanel');
+    expect(wrapper).toContain('<NotesView sessionId={sessionId} />');
+    expect(wrapper.indexOf('<AskPanel')).toBeLessThan(wrapper.indexOf('<NotesView'));
   });
 
   it('reuses one fetch exchange, one error parser and the contracts in learner-api', () => {

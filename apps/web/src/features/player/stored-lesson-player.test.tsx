@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   LessonViewSchema,
@@ -18,6 +19,7 @@ import {
 import type { FrameScheduler } from './use-player';
 import {
   StoredLessonPlayer,
+  type StoredLessonPlayerControl,
   type StoredLessonPlayerProps,
   type StoredSceneBoundaryProps,
 } from './stored-lesson-player';
@@ -518,6 +520,91 @@ describe('StoredLessonPlayer playback', () => {
     const newStore = latestBoundary(boundaries).store;
     expect(newStore.getSnapshot().atMs).toBe(250);
     expect(newStore.getSnapshot().camera.framing).toBe('closeUpFace');
+  });
+});
+
+describe('StoredLessonPlayer control ref', () => {
+  function controlOf(ref: { readonly current: StoredLessonPlayerControl | null }) {
+    const control = ref.current;
+    if (control === null) {
+      throw new Error('the player control ref was not set');
+    }
+    return control;
+  }
+
+  it('reports the active scene playlist startMs plus its local instant for a mid-scene resume', () => {
+    const playlist = buildLessonPlaylist(lesson());
+    const second = playlist.scenes[1];
+    if (second === undefined) {
+      throw new Error('the fixture has no scene at index 1');
+    }
+    expect(second.startMs).toBe(1_000);
+
+    const controlRef = createRef<StoredLessonPlayerControl | null>();
+    mountPlayer({ atMs: 1_400, controlRef });
+
+    const control = controlOf(controlRef);
+    expect(control.getGlobalAtMs()).toBe(second.startMs + 400);
+    expect(control.getGlobalAtMs()).toBe(1_400);
+    expect(control.getGlobalAtMs()).not.toBe(400);
+  });
+
+  it('reports the global instant after crossing a scene boundary mid-play in a later scene', () => {
+    const playlist = buildLessonPlaylist(lesson());
+    const second = playlist.scenes[1];
+    if (second === undefined) {
+      throw new Error('the fixture has no scene at index 1');
+    }
+    const controlRef = createRef<StoredLessonPlayerControl | null>();
+    const { clock, scheduler } = mountPlayer({ controlRef });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    step(clock, scheduler, 1_000);
+    expect(sceneIndicator().textContent).toBe('Scene 2 of 3');
+    expect(controlOf(controlRef).getGlobalAtMs()).toBe(second.startMs);
+
+    step(clock, scheduler, 410);
+    const control = controlOf(controlRef);
+    expect(control.getGlobalAtMs()).toBe(second.startMs + 410);
+    expect(control.getGlobalAtMs()).toBe(1_410);
+  });
+
+  it('pauses and resumes the real player through the control ref', () => {
+    const controlRef = createRef<StoredLessonPlayerControl | null>();
+    const { clock, scheduler } = mountPlayer({ controlRef });
+    const control = controlOf(controlRef);
+    expect(control.getGlobalAtMs()).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    step(clock, scheduler, 250);
+    expect(scheduler.pendingCount).toBe(1);
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveAttribute('data-status', 'playing');
+
+    act(() => {
+      control.pause();
+    });
+    expect(scheduler.pendingCount).toBe(0);
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveAttribute('data-status', 'paused');
+    clock.advance(500);
+    expect(scheduler.pendingCount).toBe(0);
+    expect(control.getGlobalAtMs()).toBe(250);
+
+    act(() => {
+      control.resume();
+    });
+    expect(scheduler.pendingCount).toBe(1);
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveAttribute('data-status', 'playing');
+    step(clock, scheduler, 250);
+    expect(control.getGlobalAtMs()).toBe(500);
+  });
+
+  it('clears the control ref on unmount so a stale control cannot drive the disposed player', () => {
+    const controlRef = createRef<StoredLessonPlayerControl | null>();
+    const { view } = mountPlayer({ controlRef });
+    expect(controlOf(controlRef).getGlobalAtMs()).toBe(0);
+
+    view.unmount();
+    expect(controlRef.current).toBeNull();
   });
 });
 

@@ -76,6 +76,78 @@ async function reply(route: Route, status: number, body: unknown): Promise<void>
   });
 }
 
+function lessonScene(index: number, sceneId: string, durationMs: number, text: string): unknown {
+  return {
+    id: `00000000-0000-4000-8000-0000000000${String(index).padStart(2, '0')}`,
+    index,
+    idea: text,
+    sceneSpec: {
+      schemaVersion: 1,
+      sceneId,
+      anchors: ['sun', 'earth.patch'],
+      objects: [{ id: 'earth', kind: 'sphere' }],
+      lights: [{ id: 'sun', kind: 'sun' }],
+      manipulables: [],
+    },
+    cueSheet: {
+      schemaVersion: 1,
+      sceneId,
+      utterances: [{ id: `${sceneId}:u1`, text, voiceId: 'teacher.maya' }],
+      cues: [
+        {
+          id: `c-lock-${sceneId}`,
+          track: 'camera',
+          primitive: 'camera.lockOff',
+          params: { framing: 'mediumFront' },
+          at: { offsetMs: 0 },
+          motivation: 'hold the framing while the scene is explained',
+        },
+        {
+          id: `c-hold-${sceneId}`,
+          track: 'learner',
+          primitive: 'learner.holdSilence',
+          at: { offsetMs: 0 },
+          params: { ms: durationMs },
+        },
+      ],
+    },
+    utterances: [
+      { utteranceId: `${sceneId}:u1`, text, startMs: 0, durationMs: 300, wordTimings: null },
+    ],
+  };
+}
+
+/** T85: a playable stored lesson so the ready state is the asserted surface. */
+function lessonView(): unknown {
+  return {
+    id: LESSON_ID,
+    sessionId: SESSION_ID,
+    version: 1,
+    readyAt: GENERATED_AT,
+    plan: {
+      schemaVersion: 1,
+      id: 'plan-seasons',
+      evidencePacketId: PACKET_ID,
+      topic: { id: 'topic-seasons', rawText: 'Why does Earth have seasons?' },
+      audience: {
+        ageBand: '16+',
+        readingLevel: 'intro',
+        priorKnowledge: 'none',
+        pace: 'standard',
+      },
+      title: NOTE_TITLE,
+      objective: 'The learner can say that Earth’s tilt changes the noon Sun.',
+      estimatedMinutes: 6,
+      arc: { setup: ['tilt'], confrontation: ['seasons'], resolution: ['evidence'] },
+      scenes: [],
+    },
+    scenes: [
+      lessonScene(0, 'scene-one', 1_000, 'Scene one sets the room.'),
+      lessonScene(1, 'scene-two', 1_200, 'The axis tilts, so the light spreads.'),
+    ],
+  };
+}
+
 function notStubbed(route: Route): Promise<void> {
   return reply(route, 404, {
     error: {
@@ -99,18 +171,12 @@ async function stubSessionApi(
       await route.fulfill({ status: 204, headers: CORS_HEADERS });
       return;
     }
-    // T82: the build panel probes getLesson on mount; 404 LESSON_NOT_READY
-    // leaves it in the not-built state with the Build lesson button.
+    // T82: the build panel probes getLesson on mount; T85 moves that probe into the
+    // session wrapper and this spec answers 200 with a fixture lesson so the
+    // ready state's player and panels are the asserted surface.
     if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
       counts.lesson += 1;
-      await reply(route, 404, {
-        error: {
-          code: 'LESSON_NOT_READY',
-          message: 'Session has no ready lesson yet.',
-          requestId: 'req-t76',
-          retryable: false,
-        },
-      });
+      await reply(route, 200, lessonView());
       return;
     }
     if (method === 'POST' && pathname === `/api/v1/sessions/${SESSION_ID}/questions`) {
@@ -171,6 +237,7 @@ async function openRoute(page: Page, route: RouteKey, fillQuestion = false): Pro
     const counts = await stubSessionApi(page);
     await page.goto(`/sessions/${SESSION_ID}`);
     await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('region', { name: 'Lesson player' })).toBeVisible();
     await page.getByRole('textbox', { name: 'Question' }).fill(QUESTION);
     await page.getByRole('button', { name: 'Ask' }).click();
     const entry = page.getByRole('list', { name: 'Transcript' }).getByRole('listitem').first();
@@ -224,6 +291,10 @@ const EXPECTED_CONTROLS: Record<RouteKey, readonly ControlExpectation[]> = {
     { role: 'button', name: 'Start session' },
   ],
   session: [
+    // T85: ready mounts the stored player before the ask, notes and moderation
+    // panels; BuildPanel is unmounted in the ready state.
+    { role: 'button', name: 'Resume' },
+    { role: 'button', name: 'Restart' },
     { role: 'textbox', name: 'Question' },
     { role: 'button', name: 'Ask' },
     { role: 'link', name: 'Resume lesson at 3100 ms' },
@@ -234,7 +305,6 @@ const EXPECTED_CONTROLS: Record<RouteKey, readonly ControlExpectation[]> = {
     { role: 'button', name: 'Report' },
     { role: 'button', name: 'Pause lesson' },
     { role: 'button', name: 'Resume lesson' },
-    { role: 'button', name: 'Build lesson' },
   ],
   notes: [{ role: 'link', name: SOURCE_URL }],
   player: [
@@ -747,6 +817,43 @@ test('T82 /sessions/[sessionId]: build panel exposes its heading, polite progres
   await expect(alert).toBeVisible();
   await expect(alert).toContainText('VALIDATION_FAILED: The build request was refused.');
   await expect(buildButton).toBeEnabled();
+});
+
+test('T85 /sessions/[sessionId]: the not-built state mounts only the Build panel and its Build lesson button', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    if (method === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    if (method === 'GET' && pathname === `/api/v1/sessions/${SESSION_ID}/lesson`) {
+      await reply(route, 404, {
+        error: {
+          code: 'LESSON_NOT_READY',
+          message: 'Session has no ready lesson yet.',
+          requestId: 'req-t85',
+          retryable: false,
+        },
+      });
+      return;
+    }
+    await notStubbed(route);
+  });
+  await page.goto(`/sessions/${SESSION_ID}`);
+  await page.waitForLoadState('networkidle');
+
+  await expect(page.getByRole('heading', { level: 2, name: 'Build' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build lesson' })).toBeEnabled();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Build state: not built.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Lesson player' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Question' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Notes' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Moderation controls' })).toHaveCount(0);
 });
 
 // Text contrast from resolved computed colour and background. Evidence for the

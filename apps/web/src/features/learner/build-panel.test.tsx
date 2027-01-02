@@ -523,6 +523,77 @@ describe('BuildPanel', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('calls onReady exactly once when the stream reports ready and never on the mount probe', async () => {
+    const streams = makeStreams();
+    const probe = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => NOT_READY);
+    const build = vi.fn<(sessionId: string) => Promise<BuildOutcome>>(async () => started());
+    const onReady = vi.fn();
+    render(
+      <BuildPanel
+        sessionId={SESSION_ID}
+        getLesson={probe}
+        startBuild={build}
+        eventSourceFactory={streams.factory}
+        onReady={onReady}
+      />,
+    );
+
+    await screen.findByRole('button', { name: 'Build lesson' });
+    expect(onReady).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build lesson' }));
+    await waitFor(() => expect(streams.sources).toHaveLength(1));
+    const source = streamOf(streams.sources);
+
+    act(() => {
+      source.emit(1, 'queued');
+      source.emit(2, 'ready');
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(source.closed).toBe(true);
+
+    // A repeated ready frame cannot fire the callback a second time.
+    act(() => {
+      source.emit(3, 'ready');
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onReady when the mount probe is already ready or the stream fails', async () => {
+    const onReady = vi.fn();
+    const readyProbe = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => READY);
+    const first = render(
+      <BuildPanel sessionId={SESSION_ID} getLesson={readyProbe} onReady={onReady} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Build state: ready.'),
+    );
+    expect(onReady).not.toHaveBeenCalled();
+    first.unmount();
+
+    const streams = makeStreams();
+    const probe = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => NOT_READY);
+    const build = vi.fn<(sessionId: string) => Promise<BuildOutcome>>(async () => started());
+    render(
+      <BuildPanel
+        sessionId={SESSION_ID}
+        getLesson={probe}
+        startBuild={build}
+        eventSourceFactory={streams.factory}
+        onReady={onReady}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Build lesson' }));
+    await waitFor(() => expect(streams.sources).toHaveLength(1));
+    const source = streamOf(streams.sources);
+    act(() => {
+      source.emit(1, 'queued');
+      source.emit(2, 'failed', { code: 'PLAN_FAILED', message: 'the PLAN_FAILED stage failed' });
+    });
+    expect(onReady).not.toHaveBeenCalled();
+    expect(source.closed).toBe(true);
+  });
+
   it('closes the EventSource on unmount', async () => {
     const streams = makeStreams();
     const probe = vi.fn<(sessionId: string) => Promise<LessonOutcome>>(async () => NOT_READY);

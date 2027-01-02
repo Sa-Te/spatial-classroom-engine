@@ -4,9 +4,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type { LessonView, SceneSpec } from '@sce/contracts';
 import {
@@ -36,16 +38,35 @@ export interface StoredSceneBoundaryProps {
 
 export type StoredSceneBoundary = ComponentType<StoredSceneBoundaryProps>;
 
+/** The imperative handle a mounted player exposes (T85, §14, §19). */
+export interface StoredLessonPlayerControl {
+  /** The global lesson instant: active scene playlist startMs plus its local time. */
+  getGlobalAtMs(): number;
+  /** Stops the real player loop and leaves it paused. */
+  pause(): void;
+  /** Restarts the real player loop from the frozen instant. */
+  resume(): void;
+}
+
 export interface StoredLessonPlayerProps {
   readonly lesson: LessonView;
   /** A global lesson instant to resume at; absent starts at global 0. */
   readonly atMs?: number;
+  /** Imperative control seam for the session wrapper; absent exposes no handle. */
+  readonly controlRef?: RefObject<StoredLessonPlayerControl | null>;
   /** Injectable scene boundary; defaults to the stored 3D scene. */
   readonly scene?: StoredSceneBoundary;
   /** Frame source; production defaults to requestAnimationFrame, tests inject a fake. */
   readonly scheduler?: FrameScheduler;
   /** Time source; defaults to BrowserClock, tests inject a ManualClock. */
   readonly clock?: Clock;
+}
+
+/** One active scene's control surface registered by its SceneSession. */
+interface SceneControl {
+  getLocalMs(): number;
+  pause(): void;
+  resume(): void;
 }
 
 type PlayerGraph = Parameters<typeof usePlayer>[0]['graph'];
@@ -100,6 +121,7 @@ interface SceneSessionProps {
   readonly boundary: StoredSceneBoundary;
   readonly scheduler: FrameScheduler;
   readonly clock?: Clock;
+  readonly controlRef: RefObject<SceneControl | null>;
   readonly onPlayingChange: (playing: boolean) => void;
   readonly onSceneEnd: () => void;
   readonly onRestart: () => void;
@@ -115,6 +137,7 @@ function SceneSession({
   boundary: Boundary,
   scheduler,
   clock,
+  controlRef,
   onPlayingChange,
   onSceneEnd,
   onRestart,
@@ -128,6 +151,31 @@ function SceneSession({
     atMs: startLocalMs,
   });
   const { status, error, store, play, pause } = player;
+
+  // The wrapper's Pause lesson and Resume lesson drive this real player, and
+  // the parent's playing state follows so the next scene boundary auto-plays.
+  const pauseFromControl = useCallback(() => {
+    onPlayingChange(false);
+    pause();
+  }, [onPlayingChange, pause]);
+  const resumeFromControl = useCallback(() => {
+    onPlayingChange(true);
+    play();
+  }, [onPlayingChange, play]);
+
+  useEffect(() => {
+    const control: SceneControl = {
+      getLocalMs: () => store.getSnapshot().atMs,
+      pause: pauseFromControl,
+      resume: resumeFromControl,
+    };
+    controlRef.current = control;
+    return () => {
+      if (controlRef.current === control) {
+        controlRef.current = null;
+      }
+    };
+  }, [controlRef, store, pauseFromControl, resumeFromControl]);
 
   // Only an intermediate scene's finished status ends the scene; the final
   // scene derives its finished announcement on the status itself (no effect).
@@ -185,6 +233,7 @@ export function StoredLessonPlayer(props: StoredLessonPlayerProps) {
 function LessonPlayerBody({
   lesson,
   atMs,
+  controlRef,
   scene: SceneBoundary = StoredScene,
   scheduler = RAF_SCHEDULER,
   clock,
@@ -229,7 +278,26 @@ function LessonPlayerBody({
     }));
   }, []);
 
+  const sceneControlRef = useRef<SceneControl | null>(null);
+
   const activeScene = playlist.scenes[position.sceneIndex];
+  const sceneStartMs = activeScene?.startMs ?? 0;
+  useEffect(() => {
+    if (controlRef === undefined) return;
+    controlRef.current = {
+      getGlobalAtMs: () => sceneStartMs + (sceneControlRef.current?.getLocalMs() ?? 0),
+      pause: () => {
+        sceneControlRef.current?.pause();
+      },
+      resume: () => {
+        sceneControlRef.current?.resume();
+      },
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef, sceneStartMs]);
+
   if (activeScene === undefined) {
     throw new Error(`the lesson playlist has no scene at index ${position.sceneIndex}`);
   }
@@ -252,6 +320,7 @@ function LessonPlayerBody({
       boundary={SceneBoundary}
       scheduler={scheduler}
       clock={clock}
+      controlRef={sceneControlRef}
       onPlayingChange={setPlaying}
       onSceneEnd={onSceneEnd}
       onRestart={onRestart}
